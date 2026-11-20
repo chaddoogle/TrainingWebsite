@@ -18,6 +18,42 @@
   </div>
 </div>
 
+<!-- Readiness hero -->
+<section class="card readiness-hero">
+  <div class="ring-wrap">
+    <svg viewBox="0 0 120 120" class="ring">
+      <circle cx="60" cy="60" r="52" class="ring-track"/>
+      <circle cx="60" cy="60" r="52" class="ring-fill" id="rdRing" stroke-dasharray="0 327"/>
+    </svg>
+    <div class="ring-center">
+      <div class="ring-score" id="rdScore">—</div>
+      <div class="ring-label" id="rdLabel">Readiness</div>
+    </div>
+  </div>
+  <div class="readiness-body">
+    <div class="eyebrow">Today's readiness</div>
+    <h2 class="readiness-advice" id="rdAdvice">Loading…</h2>
+    <div class="rd-flags" id="rdFlags"></div>
+    <div class="rd-parts" id="rdParts"></div>
+  </div>
+  <div class="today-plan" id="todayPlan">
+    <div class="eyebrow">Suggested today</div>
+    <div class="loading-text">Loading…</div>
+  </div>
+</section>
+
+<!-- This week -->
+<section class="card week-card">
+  <div class="card-header-row">
+    <div>
+      <div class="eyebrow">This week</div>
+      <div class="week-headline" id="weekHeadline">—</div>
+    </div>
+    <div class="week-progress"><div class="week-progress-fill" id="weekProgress"></div></div>
+  </div>
+  <div class="week-strip" id="weekStrip"></div>
+</section>
+
 <!-- Training Summary -->
 <div class="card" id="summaryCard" style="border-left:3px solid var(--accent); padding:1rem 1.25rem;">
   <p id="summaryText" style="margin:0; color:var(--text-muted); font-size:0.92rem; line-height:1.6;">Loading summary...</p>
@@ -190,6 +226,75 @@
 {% block scripts %}
 <script src="{{ url_for('static', filename='js/app.js') }}"></script>
 <script>
+// ── Readiness / today / week ──────────────────────────────────────────────────
+function rdColor(score) {
+  const css = getComputedStyle(document.documentElement);
+  if (score >= 75) return css.getPropertyValue('--success').trim();
+  if (score >= 50) return css.getPropertyValue('--warning').trim();
+  return css.getPropertyValue('--danger').trim();
+}
+
+async function loadReadiness() {
+  const r = await (await fetch('/api/readiness')).json();
+  const ring = document.getElementById('rdRing');
+  if (r.score == null) {
+    document.getElementById('rdAdvice').textContent = r.advice;
+    document.getElementById('rdLabel').textContent = 'No data';
+    return;
+  }
+  const C = 2 * Math.PI * 52, col = rdColor(r.score);
+  ring.setAttribute('stroke-dasharray', `${C * r.score / 100} ${C}`);
+  ring.style.stroke = col;
+  document.getElementById('rdScore').textContent = r.score;
+  document.getElementById('rdScore').style.color = col;
+  document.getElementById('rdLabel').textContent = r.label;
+  document.getElementById('rdAdvice').textContent = r.advice;
+  const flags = [];
+  if (r.hard_mt_yesterday) flags.push('🥊 Hard Muay Thai yesterday');
+  if (r.hard_mt_today) flags.push('🥊 Hard Muay Thai today');
+  document.getElementById('rdFlags').innerHTML = flags.map(f => `<span class="chip">${f}</span>`).join('');
+  document.getElementById('rdParts').innerHTML = r.parts.map(p => `
+    <div class="rd-part">
+      <div class="rd-part-top"><span>${grEsc(p.name)}</span><strong style="color:${rdColor(p.score)}">${p.score}</strong></div>
+      <div class="rd-bar"><div style="width:${p.score}%;background:${rdColor(p.score)}"></div></div>
+      <div class="rd-detail">${grEsc(p.detail)}</div>
+    </div>`).join('');
+}
+
+async function loadTodayPlan() {
+  const data = await (await fetch('/api/suggestions')).json();
+  const s = (data.suggestions || [])[0];
+  const el = document.getElementById('todayPlan');
+  if (!s) { el.innerHTML = '<div class="eyebrow">Suggested today</div><p class="muted">Log a few runs to get suggestions.</p>'; return; }
+  el.innerHTML = `<div class="eyebrow">Suggested today</div>
+    <div class="plan-type">${s.icon || '🏃'} ${grEsc(s.type)}</div>
+    <div class="plan-big">${s.distance_km}<small> km</small></div>
+    <div class="plan-line">${grEsc(s.target_pace)}</div>
+    ${s.target_hr ? `<div class="plan-line">♥ ${grEsc(s.target_hr)}</div>` : ''}
+    <p class="plan-desc">${grEsc(s.description)}</p>
+    <a href="/training?tab=calendar" class="btn btn-ghost btn-sm">Plan it on the calendar →</a>`;
+}
+
+async function loadWeek() {
+  const w = await (await fetch('/api/week')).json();
+  document.getElementById('weekHeadline').innerHTML =
+    `<strong>${w.runs_done}</strong> / ${w.run_target} runs · <strong>${w.km}</strong> km · <strong>${w.mt_count}</strong> Muay Thai`;
+  document.getElementById('weekProgress').style.width = Math.min(100, w.runs_done / w.run_target * 100) + '%';
+  document.getElementById('weekStrip').innerHTML = w.days.map(d => {
+    const isToday = d.date === w.today, past = d.date < w.today;
+    const pills = d.runs.map(r => `<span class="pill pill-run">🏃 ${r.km} km</span>`).join('')
+      + d.mt.map(m => `<span class="pill pill-mt${m.done ? '' : ' pill-planned'}">🥊 ${m.time || 'MT'}</span>`).join('');
+    const empty = !pills ? `<span class="day-empty">${past ? 'Rest' : ''}</span>` : '';
+    return `<div class="day-cell${isToday ? ' is-today' : ''}">
+      <div class="day-name">${grDate(d.date, {weekday: 'short'})}<span>${Number(d.date.slice(8))}</span></div>
+      ${pills}${empty}</div>`;
+  }).join('');
+}
+
+loadReadiness();
+loadTodayPlan();
+loadWeek();
+
 // ── Timeframe selector ────────────────────────────────────────────────────────
 let currentDays = 30;
 
@@ -210,6 +315,7 @@ async function loadSummary() {
 }
 
 async function loadPeriodStats() {
+  if (!window._runsLoaded) { window._runsLoaded = true; loadRecentRunsForDashboard(); }
   const res = await fetch(`/api/stats?days=${currentDays}`);
   const data = await res.json();
   const p = data.period || {};

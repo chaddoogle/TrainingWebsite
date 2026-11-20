@@ -9,9 +9,10 @@ Every pace and distance is derived from your own recent runs (last 8 weeks):
     your average weekly volume, with at most ~10 % progression.
 """
 
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from statistics import median
 import database as db
+import readiness as rd
 
 HISTORY_DAYS = 56          # look back 8 weeks
 MIN_RUN_KM = 1.0           # ignore tiny / mis-recorded activities
@@ -116,9 +117,159 @@ def _paces(p):
     }
 
 
+# ── Day context: readiness + Muay Thai ────────────────────────────────────────
+
+def _expected_session_re(ev, stats):
+    """Expected effort score for a scheduled (not yet rated) Muay Thai session,
+    using your average rating for that calendar (6/10 if unknown)."""
+    rating = (stats.get(ev.get("_calendar"), {}) or {}).get("avg_rating") or 6
+    try:
+        s = datetime.strptime(ev["start"]["dateTime"][:19], "%Y-%m-%dT%H:%M:%S")
+        e = datetime.strptime(ev["end"]["dateTime"][:19], "%Y-%m-%dT%H:%M:%S")
+        minutes = (e - s).total_seconds() / 60
+    except Exception:
+        minutes = 60
+    return rating / 10 * minutes / 60 * 100
+
+
+def _hard_mt_days(day):
+    """Return (hard session the day before, hard session on the day)."""
+    prev, same = (day - timedelta(days=1)).isoformat(), day.isoformat()
+    hard = {prev: False, same: False}
+    # Sessions already done (rated or assumed) from the Sessions tracker
+    for d, x in rd.daily_loads(days=max(3, (date.today() - day).days + 3)).items():
+        if d in hard and x["mt_hard"]:
+            hard[d] = True
+    # Scheduled sessions from Outlook (today / future)
+    if day >= date.today() - timedelta(days=1):
+        try:
+            import outlook
+            if outlook.is_connected():
+                stats = db.get_session_manual_stats()
+                for ev in outlook.get_events_in_range(prev, (day + timedelta(days=1)).isoformat()):
+                    start = (ev.get("start") or {}).get("dateTime") or ""
+                    if start[:10] in hard and outlook.is_locked_calendar(ev.get("_calendar")) \
+                            and _expected_session_re(ev, stats) >= rd.HARD_SESSION_RE:
+                        hard[start[:10]] = True
+        except Exception:
+            pass
+    return hard[prev], hard[same]
+
+
+def _day_context(day):
+    ctx = {"date": day.isoformat(), "readiness": None, "notes": []}
+    if day == date.today():
+        try:
+            r = rd.get_readiness()
+            ctx["readiness"] = r["score"]
+            if r["score"] is not None:
+                ctx["notes"].append(f"Readiness {r['score']} ({r['label'].lower()})")
+        except Exception:
+            pass
+    prev_hard, same_hard = _hard_mt_days(day)
+    if prev_hard:
+        ctx["notes"].append("hard Muay Thai the day before")
+    if same_hard:
+        ctx["notes"].append("hard Muay Thai that day")
+    ctx["mt_block"] = prev_hard or same_hard
+    return ctx
+
+
 # ── Main entry point ───────────────────────────────────────────────────────────
 
-def get_suggestions():
+def get_suggestions(for_date=None):
+    return get_suggestions_with_context(for_date)["suggestions"]
+
+
+def get_suggestions_with_context(for_date=None):
+    """Suggestions tailored to a day: readiness (today only), Muay Thai the day
+    before / same day, quality sessions already done this week, HR targets."""
+    day = date.fromisoformat(for_date) if for_date else date.today()
+    ctx = _day_context(day)
+    base = _base_suggestions()
+    if not base or base[0].get("type", "").startswith("Start Here"):
+        return {"suggestions": base, "context": ctx}
+    return {"suggestions": _adjust(base, ctx), "context": ctx}
+
+
+def _adjust(suggestions, ctx):
+    hr = rd.hr_profile()
+    z = {zn["zone"]: zn for zn in hr["zones"]} if hr else None
+    hr_targets = {
+        "Recovery Run": f"under {z[1]['high']} bpm" if z else None,
+        "Easy Run": f"under {z[2]['high']} bpm" if z else None,
+        "Long Run": f"under {z[2]['high']} bpm" if z else None,
+        "Mileage Builder": f"under {z[2]['high']} bpm" if z else None,
+        "Tempo Run": f"{z[4]['low']}–{z[4]['high']} bpm" if z else None,
+        "Interval Session": f"{z[4]['high']}+ bpm by the end of each rep" if z else None,
+    }
+    score = ctx["readiness"]
+    low = ctx["mt_block"] or (score is not None and score < 50)
+    moderate = not low and score is not None and score < 75
+    quality_done = _quality_runs_this_week()
+
+    out = []
+    for s in suggestions:
+        s = dict(s)
+        hard = s["type"] in ("Tempo Run", "Interval Session")
+        if hard and low:
+            continue
+        if s["type"] == "Interval Session" and moderate:
+            continue
+        if s["type"] == "Mileage Builder" and low:
+            continue
+        if hard and quality_done:
+            s["priority"] += 3
+            s["tips"] = [f"You've already done {quality_done} hard run{'s' if quality_done > 1 else ''} this week — "
+                         "one is plenty when running 5+ days"] + s["tips"]
+        if s["type"] == "Long Run" and low:
+            s["distance_km"] = _round_km(max(s["distance_km"] * 0.75, 3))
+            s["description"] = f"Shortened to {s['distance_km']} km today — keep it fully easy."
+            s["priority"] += 2
+        if hr_targets.get(s["type"]):
+            s["target_hr"] = hr_targets[s["type"]]
+            s["tips"] = [f"Heart rate: {s['target_hr']}"] + s["tips"]
+        out.append(s)
+
+    if low:
+        easy = next((s for s in out if s["type"] == "Easy Run"), None)
+        if easy:
+            rec_km = _round_km(max(easy["distance_km"] * 0.6, 3))
+            slow_pace = easy["pace_sec_km"] + 15
+            out.insert(0, {
+                **easy,
+                "type": "Recovery Run",
+                "icon": "💤",
+                "distance_km": rec_km,
+                "target_pace": f"{_fmt_pace(slow_pace)[:-4]} or slower /km",
+                "pace_sec_km": slow_pace,
+                "effort": "Very easy (3/10)",
+                "description": f"Short and very easy — {', '.join(ctx['notes'])}. Rest is also fine.",
+                "tips": ([f"Heart rate: {hr_targets['Recovery Run']}"] if hr_targets["Recovery Run"] else [])
+                        + ["No watch-checking for pace — go by feel"],
+                "target_hr": hr_targets["Recovery Run"],
+                "priority": 0,
+            })
+    for s in out:
+        if ctx["notes"]:
+            s["context"] = "; ".join(ctx["notes"])
+    out.sort(key=lambda x: x["priority"])
+    return out[:5]
+
+
+def _quality_runs_this_week():
+    """Runs this week that were hard (tempo/interval effort)."""
+    monday = (date.today() - timedelta(days=date.today().weekday())).isoformat()
+    runs = [r for r in db.get_recent_runs(days=8) if r["date"] >= monday]
+    if not runs:
+        return 0
+    hr = rd.hr_profile()
+    paces = [r["avg_pace_sec_km"] for r in db.get_recent_runs(days=56) if r.get("avg_pace_sec_km")]
+    typical = median(paces) if paces else None
+    return sum(1 for r in runs if rd.run_effort(r, hr, typical) >= 0.8)
+
+
+def _base_suggestions():
     goal = db.get_setting("goal_type", "general")
     runs = [r for r in db.get_recent_runs(days=HISTORY_DAYS)
             if (r.get("distance_km") or 0) >= MIN_RUN_KM and r.get("duration_sec")

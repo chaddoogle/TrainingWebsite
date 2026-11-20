@@ -43,7 +43,7 @@ def sync_activities():
     for a in activities:
         distance_m = a.get("distance") or 0
         distance_km = round(distance_m / 1000, 2)
-        duration_sec = int(a.get("duration") or 0)
+        duration_sec = int(a.get("movingDuration") or a.get("duration") or 0)
         avg_pace = int(duration_sec / distance_km) if distance_km > 0 else 0
         inserted = db.upsert_garmin_activity({
             "garmin_id": a.get("activityId"),
@@ -54,6 +54,8 @@ def sync_activities():
             "duration_sec": duration_sec,
             "avg_pace_sec_km": avg_pace,
             "elevation_m": round(a.get("elevationGain") or 0, 1),
+            "avg_hr": int(a["averageHR"]) if a.get("averageHR") else None,
+            "max_hr": int(a["maxHR"]) if a.get("maxHR") else None,
             "type": "Run",
             "source": "garmin",
         })

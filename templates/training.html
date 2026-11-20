@@ -130,6 +130,9 @@
 {% if suggestions and suggestions[0].basis %}
 <p style="font-size:0.85rem; color:var(--text-muted); margin:0 0 0.75rem;">{{ suggestions[0].basis }}</p>
 {% endif %}
+{% if suggestion_context and suggestion_context.notes %}
+<p style="margin:0 0 0.75rem;"><span class="chip">Adjusted for today: {{ suggestion_context.notes | join('; ') }}</span></p>
+{% endif %}
 <div class="suggestions-grid">
   {% if suggestions %}
     {% for s in suggestions %}
@@ -144,6 +147,7 @@
           <div class="suggestion-dist">{{ s.distance_km }} km</div>
           {% if s.target_pace != '—' and s.target_pace != 'Comfortable' %}
           <div class="suggestion-pace">{{ s.target_pace }}</div>
+          {% if s.target_hr %}<div class="suggestion-pace">&#9829; {{ s.target_hr }}</div>{% endif %}
           {% endif %}
         </div>
       </div>
@@ -528,10 +532,29 @@ function sugLabel(s) {
 }
 
 let overlayEvent = null;
+const sugByDate = {};   // date -> {suggestions, context}
 
-function openRunOverlay(ev, anchorEl) {
+async function suggestionsFor(dateStr) {
+  if (!sugByDate[dateStr]) {
+    sugByDate[dateStr] = fetch(`/api/suggestions?date=${dateStr}`).then(r => r.json())
+      .catch(() => ({suggestions: calSuggestions, context: {notes: []}}));
+  }
+  return sugByDate[dateStr];
+}
+
+let overlaySuggestions = [];
+async function openRunOverlay(ev, anchorEl) {
   overlayEvent = ev; overlayActivity = null;
   const box = document.getElementById('runOverlay');
+  const dateStr = ev.start.dateTime.slice(0, 10);
+  if (!isLockedCalendar(ev._calendar)) {
+    box.innerHTML = '<div class="muted" style="font-size:0.85rem;">Loading suggestions…</div>';
+    box.style.display = 'block'; positionOverlay(box, anchorEl);
+    const data = await suggestionsFor(dateStr);
+    if (overlayEvent !== ev) return;   // closed or another event opened meanwhile
+    overlaySuggestions = data.suggestions || [];
+    overlayNotes = (data.context && data.context.notes) || [];
+  }
   const locked = isLockedCalendar(ev._calendar);
   const slotMin = ev.end?.dateTime ? Math.round((new Date(ev.end.dateTime.slice(0,19)+'Z') - new Date(ev.start.dateTime.slice(0,19)+'Z')) / 60000) : null;
   let html = `<div style="display:flex;justify-content:space-between;align-items:start;gap:0.5rem;margin-bottom:0.6rem;">
@@ -540,12 +563,13 @@ function openRunOverlay(ev, anchorEl) {
       <button class="btn btn-ghost" style="padding:0 0.4rem;font-size:1rem;line-height:1.4;" onclick="closeRunOverlay()">×</button></div>`;
   if (locked) {
     html += `<div style="font-size:0.82rem;color:var(--text-muted);padding:0.5rem 0.6rem;background:var(--surface-2);border-radius:6px;">🔒 This run is in your Muay Thai calendar, so it can't be changed.</div>`;
-  } else if (!calSuggestions.length) {
+  } else if (!overlaySuggestions.length) {
     html += `<div style="font-size:0.82rem;color:var(--text-muted);">No suggested sessions yet — log a few runs first.</div>`;
   } else {
+    if (overlayNotes.length) html += `<div class="chip" style="margin-bottom:0.5rem;">Adjusted: ${escHtml(overlayNotes.join('; '))}</div>`;
     html += `<label style="font-size:0.75rem;color:var(--text-muted);display:block;margin-bottom:0.25rem;">Suggested session</label>
       <select id="overlaySugSelect" style="width:100%;background:var(--surface-2);border:1px solid var(--border);border-radius:6px;padding:0.4rem 0.5rem;color:var(--text);font-size:0.85rem;margin-bottom:0.5rem;">`
-      + calSuggestions.map((s,i) => `<option value="${i}">${s.icon||'🏃'} ${escHtml(sugLabel(s))}</option>`).join('')
+      + overlaySuggestions.map((s,i) => `<option value="${i}">${s.icon||'🏃'} ${escHtml(sugLabel(s))}</option>`).join('')
       + `</select><div id="overlaySugDesc" style="font-size:0.78rem;color:var(--text-muted);margin-bottom:0.6rem;"></div>
       <button id="overlayApplyBtn" class="btn btn-primary" style="width:100%;padding:0.4rem;font-size:0.85rem;" onclick="applyRunSuggestion()">Use this session</button>`;
   }
@@ -620,11 +644,13 @@ async function saveActivityEdit() {
   } catch { btn.disabled = false; btn.textContent = 'Error'; btn.style.background = 'var(--danger)'; }
 }
 
+let overlayNotes = [];
 function showSugDesc(slotMin) {
-  const s = calSuggestions[document.getElementById('overlaySugSelect').value];
+  const s = overlaySuggestions[document.getElementById('overlaySugSelect').value];
   const dur = sugDurationMin(s);
   const warn = (dur && slotMin && dur > slotMin) ? ` <span style="color:var(--danger);">(~${dur} min — longer than this slot)</span>` : (dur ? ` (~${dur} min)` : '');
-  document.getElementById('overlaySugDesc').innerHTML = escHtml(s.description || '') + warn;
+  document.getElementById('overlaySugDesc').innerHTML = escHtml(s.description || '') + warn
+    + (s.target_hr ? `<div style="margin-top:0.3rem;">♥ ${escHtml(s.target_hr)}</div>` : '');
 }
 
 function closeRunOverlay() {
@@ -634,11 +660,12 @@ function closeRunOverlay() {
 
 async function applyRunSuggestion() {
   const ev = overlayEvent; if (!ev) return;
-  const s = calSuggestions[document.getElementById('overlaySugSelect').value];
+  const s = overlaySuggestions[document.getElementById('overlaySugSelect').value];
   const btn = document.getElementById('overlayApplyBtn');
   btn.disabled = true; btn.textContent = 'Updating...';
   const title = `🏃 ${s.type}${s.distance_km ? ` – ${s.distance_km} km` : ''}`;
   const description = [s.description, s.target_pace && s.target_pace !== '—' ? `Target pace: ${s.target_pace}` : null,
+                       s.target_hr ? `Target heart rate: ${s.target_hr}` : null,
                        ...(s.tips || []).map(t => `• ${t}`)].filter(Boolean).join('\n');
   try {
     const res = await fetch(`/api/calendar/events/${encodeURIComponent(ev.id)}`, {

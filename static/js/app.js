@@ -241,24 +241,7 @@ function renderRecentRuns(activities) {
     return;
   }
 
-  const rows = activities.slice(0, 8).map(a => `
-    <tr>
-      <td>${fmtDate(a.date)}</td>
-      <td>${a.name}</td>
-      <td>${a.distance_km} km</td>
-      <td>${fmtDuration(a.duration_sec)}</td>
-      <td>${fmtPace(a.avg_pace_sec_km)}</td>
-      <td>${a.elevation_m ? a.elevation_m + ' m' : '—'}</td>
-      <td><span class="badge badge-${a.source}">${a.source}</span></td>
-    </tr>`).join('');
-
-  el.innerHTML = `
-    <div class="table-wrap">
-      <table>
-        <thead><tr><th>Date</th><th>Name</th><th>Distance</th><th>Duration</th><th>Pace</th><th>Elev.</th><th>Source</th></tr></thead>
-        <tbody>${rows}</tbody>
-      </table>
-    </div>`;
+  el.innerHTML = `<div class="run-feed">${activities.slice(0, 6).map(grRunCard).join('')}</div>`;
 }
 
 // ── Strava Sync ───────────────────────────────────────────────────────────────

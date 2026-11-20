@@ -13,6 +13,7 @@ import garmin
 import outlook
 import sessions as sess
 import suggestions as sug
+import readiness as rd
 
 app = Flask(__name__)
 app.secret_key = config.SECRET_KEY
@@ -41,12 +42,13 @@ def dashboard():
 def training():
     outlook_connected = outlook.is_connected()
     goal = db.get_setting("goal_type", "general")
-    suggestion_list = sug.get_suggestions()
+    result = sug.get_suggestions_with_context()
     return render_template(
         "training.html",
         outlook_connected=outlook_connected,
         goal=goal,
-        suggestions=suggestion_list,
+        suggestions=result["suggestions"],
+        suggestion_context=result["context"],
     )
 
 
@@ -406,7 +408,55 @@ def api_garmin_wellness():
 
 @app.route("/api/suggestions")
 def api_suggestions():
-    return jsonify({"suggestions": sug.get_suggestions()})
+    for_date = request.args.get("date")
+    result = sug.get_suggestions_with_context(for_date)
+    return jsonify(result)
+
+
+@app.route("/api/week")
+def api_week():
+    """This week (Mon–Sun): runs and Muay Thai sessions per day, vs run target."""
+    from datetime import date, timedelta
+    today = date.today()
+    monday = today - timedelta(days=today.weekday())
+    days = [{"date": (monday + timedelta(days=i)).isoformat(), "runs": [], "mt": []} for i in range(7)]
+    by_date = {d["date"]: d for d in days}
+    for r in db.get_activities_in_range(monday.isoformat(), (monday + timedelta(days=7)).isoformat()):
+        if r.get("type") == "Run":
+            by_date[r["date"]]["runs"].append({"km": r["distance_km"], "name": r["name"]})
+    seen = set()
+    try:
+        for s in sess.get_sessions_with_assumptions(days=8):
+            attended = s["attended"] if s.get("attended") is not None else s.get("assumed_attended")
+            if s["session_date"] in by_date and attended:
+                by_date[s["session_date"]]["mt"].append({"title": s.get("title"), "time": s.get("session_time"),
+                                                         "re": s.get("re_score"), "done": True})
+                seen.add((s["session_date"], s.get("session_time")))
+    except Exception:
+        pass
+    if outlook.is_connected():
+        try:
+            for ev in outlook.get_events_in_range(today.isoformat(), (monday + timedelta(days=7)).isoformat()):
+                start = (ev.get("start") or {}).get("dateTime") or ""
+                if start[:10] in by_date and outlook.is_locked_calendar(ev.get("_calendar")) \
+                        and (start[:10], start[11:16]) not in seen:
+                    by_date[start[:10]]["mt"].append({"title": ev.get("subject"), "time": start[11:16], "done": False})
+        except Exception:
+            pass
+    target = int(db.get_setting("runs_per_week", "5") or 5)
+    runs_done = sum(len(d["runs"]) for d in days)
+    return jsonify({
+        "days": days, "today": today.isoformat(), "run_target": target, "runs_done": runs_done,
+        "km": round(sum(r["km"] for d in days for r in d["runs"]), 1),
+        "mt_count": sum(len(d["mt"]) for d in days),
+    })
+
+
+@app.route("/api/readiness")
+def api_readiness():
+    result = rd.get_readiness()
+    result["hr"] = rd.hr_profile()
+    return jsonify(result)
 
 
 @app.route("/api/settings/goal", methods=["POST"])

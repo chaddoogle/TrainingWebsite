@@ -116,6 +116,8 @@ def sync_activities():
                 "duration_sec": duration_sec,
                 "avg_pace_sec_km": avg_pace,
                 "elevation_m": round(a.get("total_elevation_gain", 0), 1),
+                "avg_hr": int(a["average_heartrate"]) if a.get("average_heartrate") else None,
+                "max_hr": int(a["max_heartrate"]) if a.get("max_heartrate") else None,
                 "type": "Run",
                 "source": "strava",
             })

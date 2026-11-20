@@ -235,3 +235,101 @@ tr:hover td { background: var(--surface-2); }
 .btn-primary:hover { background: var(--accent-hover); }
 a { color: var(--secondary); }
 a:hover { color: var(--accent); }
+
+/* ══════════════════════════════════════════════════════════════════════════
+   Redesign — Strava/Garmin-style: big numbers, quiet chrome, data-first
+   ══════════════════════════════════════════════════════════════════════════ */
+body { font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; line-height: 1.45; }
+.stat-value, .metric-value, .ring-score, .plan-big, .pr-item-value, .suggestion-dist, .week-headline strong { font-variant-numeric: tabular-nums; }
+.muted { color: var(--text-muted); }
+
+/* Navbar: quiet bar, underline active tab */
+.navbar { border-bottom: 1px solid var(--border); height: 56px; }
+.nav-brand .nav-logo { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 8px; background: var(--accent); font-size: 1rem; }
+.nav-link { border-radius: 0; padding: 1.05rem 0.9rem; font-weight: 500; border-bottom: 2px solid transparent; }
+.nav-link:hover { background: none; color: var(--text); }
+.nav-link.active { background: none; color: var(--text); border-bottom-color: var(--accent); }
+.page-container { max-width: 1180px; padding-top: 1.75rem; }
+.page-title { font-size: 1.75rem; letter-spacing: -0.02em; }
+
+/* Cards */
+.card { border-radius: 12px; border-color: color-mix(in srgb, var(--border) 70%, transparent); box-shadow: 0 1px 2px rgba(0,0,0,0.25); }
+.card-title { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-muted); font-weight: 600; }
+.eyebrow { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-muted); font-weight: 600; margin-bottom: 0.35rem; }
+.stat-card { border-radius: 12px; }
+.stat-label { font-size: 0.7rem; letter-spacing: 0.08em; }
+.stat-value { font-size: 1.85rem; letter-spacing: -0.02em; }
+.chip { display: inline-block; font-size: 0.78rem; padding: 0.2rem 0.6rem; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border); color: var(--text); margin-right: 0.35rem; }
+
+/* Readiness hero */
+.readiness-hero { display: grid; grid-template-columns: 170px minmax(0, 1fr) 260px; gap: 1.75rem; align-items: start; padding: 1.5rem; }
+.ring-wrap { position: relative; width: 160px; height: 160px; }
+.ring { width: 160px; height: 160px; transform: rotate(-90deg); }
+.ring-track { fill: none; stroke: var(--surface-2); stroke-width: 10; }
+.ring-fill { fill: none; stroke: var(--accent); stroke-width: 10; stroke-linecap: round; transition: stroke-dasharray 0.8s ease; }
+.ring-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.ring-score { font-size: 3rem; font-weight: 800; line-height: 1; letter-spacing: -0.03em; }
+.ring-label { font-size: 0.8rem; color: var(--text-muted); margin-top: 0.3rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; }
+.readiness-advice { font-size: 1.35rem; font-weight: 700; letter-spacing: -0.01em; margin-bottom: 0.6rem; }
+.rd-flags { margin-bottom: 0.75rem; }
+.rd-parts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.9rem 1.5rem; }
+.rd-part-top { display: flex; justify-content: space-between; font-size: 0.85rem; margin-bottom: 0.3rem; }
+.rd-bar { height: 6px; border-radius: 3px; background: var(--surface-2); overflow: hidden; }
+.rd-bar > div { height: 100%; border-radius: 3px; transition: width 0.8s ease; }
+.rd-detail { font-size: 0.75rem; color: var(--text-muted); margin-top: 0.3rem; }
+.today-plan { background: var(--surface-2); border-radius: 10px; padding: 1rem 1.1rem; align-self: stretch; }
+.plan-type { font-weight: 600; margin-bottom: 0.2rem; }
+.plan-big { font-size: 2.2rem; font-weight: 800; letter-spacing: -0.02em; color: var(--accent); line-height: 1.1; }
+.plan-big small, .metric-value small { font-size: 0.55em; font-weight: 600; color: var(--text-muted); }
+.plan-line { font-size: 0.85rem; color: var(--text); margin-top: 0.15rem; }
+.plan-desc { font-size: 0.8rem; color: var(--text-muted); margin: 0.6rem 0 0.8rem; line-height: 1.45; }
+
+/* This week strip */
+.week-headline { font-size: 1.05rem; color: var(--text-muted); }
+.week-headline strong { color: var(--text); font-size: 1.25rem; }
+.week-progress { width: 220px; height: 8px; background: var(--surface-2); border-radius: 4px; overflow: hidden; }
+.week-progress-fill { height: 100%; width: 0; background: var(--accent); border-radius: 4px; transition: width 0.8s ease; }
+.week-strip { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 0.5rem; }
+.day-cell { background: var(--surface-2); border-radius: 10px; padding: 0.6rem; min-height: 92px; display: flex; flex-direction: column; gap: 0.3rem; border: 1px solid transparent; }
+.day-cell.is-today { border-color: var(--accent); }
+.day-name { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); font-weight: 600; display: flex; justify-content: space-between; }
+.day-name span { color: var(--text); }
+.day-empty { font-size: 0.75rem; color: var(--text-muted); margin-top: auto; }
+.pill { font-size: 0.75rem; font-weight: 600; padding: 0.2rem 0.45rem; border-radius: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pill-run { background: color-mix(in srgb, var(--cal-run-done) 18%, transparent); color: var(--cal-run-done); }
+.pill-mt { background: color-mix(in srgb, var(--cal-locked) 18%, transparent); color: var(--cal-locked); }
+.pill-planned { background: transparent; border: 1px dashed var(--cal-locked); }
+
+/* Run feed (activity cards) */
+.run-feed { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 0.85rem; }
+.run-card { background: var(--surface-2); border-radius: 12px; padding: 0.95rem 1.1rem; border: 1px solid transparent; transition: border-color 0.15s; }
+.run-card:hover { border-color: var(--border); }
+.run-card-head { display: flex; align-items: center; gap: 0.7rem; margin-bottom: 0.75rem; }
+.run-avatar { width: 34px; height: 34px; border-radius: 50%; background: color-mix(in srgb, var(--accent) 18%, transparent); display: grid; place-items: center; font-size: 1rem; flex-shrink: 0; }
+.run-card-titles { flex: 1; min-width: 0; }
+.run-title { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.run-sub { font-size: 0.78rem; color: var(--text-muted); }
+.run-metrics { display: flex; gap: 1.25rem; flex-wrap: wrap; }
+.metric { display: flex; flex-direction: column; }
+.metric-label { font-size: 0.7rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em; }
+.metric-value { font-size: 1.15rem; font-weight: 700; }
+
+/* Suggestion cards */
+.suggestion-card { border-radius: 12px; }
+.suggestion-dist { font-size: 1.5rem; font-weight: 800; color: var(--accent); }
+
+@media (max-width: 980px) {
+  .readiness-hero { grid-template-columns: 170px minmax(0, 1fr); }
+  .today-plan { grid-column: 1 / -1; }
+}
+@media (max-width: 640px) {
+  .readiness-hero { grid-template-columns: 1fr; justify-items: center; }
+  .rd-parts { grid-template-columns: 1fr; }
+  .week-strip { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .week-progress { width: 120px; }
+}
+a { color: var(--accent); }
+a:hover { color: var(--accent-hover); }
+.stats-grid { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }
+.suggestions-grid { margin-bottom: 1.25rem; }
+.run-metrics { flex-wrap: nowrap; gap: 1.1rem; }

@@ -106,6 +106,8 @@ def init_db():
         "ALTER TABLE activities ADD COLUMN outlook_event_id TEXT",
         "ALTER TABLE activities ADD COLUMN outlook_account_id INTEGER",
         "ALTER TABLE activities ADD COLUMN outlook_synced TEXT",
+        "ALTER TABLE activities ADD COLUMN avg_hr INTEGER",
+        "ALTER TABLE activities ADD COLUMN max_hr INTEGER",
     ):
         try:
             conn.execute(col_sql)
@@ -390,18 +392,37 @@ def delete_setting(key):
 def upsert_activity(act):
     """Insert or update an activity. Returns True if newly inserted.
     Existing Strava activities are updated so edits made in Strava flow through."""
-    act = {"start_time": None, **act}
+    act = {"start_time": None, "avg_hr": None, "max_hr": None, **act}
     conn = get_db()
     if act.get("strava_id"):
         existing = conn.execute(
-            "SELECT id FROM activities WHERE strava_id = ?", (act["strava_id"],)
+            "SELECT id, garmin_id FROM activities WHERE strava_id = ?", (act["strava_id"],)
         ).fetchone()
+        if existing and existing["garmin_id"]:
+            # Garmin is the trusted source for the numbers; only take the name from Strava
+            conn.execute("UPDATE activities SET name = ? WHERE id = ?", (act["name"], existing["id"]))
+            conn.commit()
+            conn.close()
+            return False
+        if not existing and act.get("date") and act.get("distance_km"):
+            garmin_twin = conn.execute(
+                "SELECT id FROM activities WHERE garmin_id IS NOT NULL AND strava_id IS NULL "
+                "AND date = ? AND ABS(distance_km - ?) < 0.15",
+                (act["date"], act["distance_km"]),
+            ).fetchone()
+            if garmin_twin:
+                conn.execute("UPDATE activities SET strava_id = ?, name = ? WHERE id = ?",
+                             (act["strava_id"], act["name"], garmin_twin["id"]))
+                conn.commit()
+                conn.close()
+                return False
         if existing:
             conn.execute(
                 """UPDATE activities SET name = :name, date = :date,
                        start_time = COALESCE(:start_time, start_time),
                        distance_km = :distance_km, duration_sec = :duration_sec,
-                       avg_pace_sec_km = :avg_pace_sec_km, elevation_m = :elevation_m
+                       avg_pace_sec_km = :avg_pace_sec_km, elevation_m = :elevation_m,
+                       avg_hr = COALESCE(:avg_hr, avg_hr), max_hr = COALESCE(:max_hr, max_hr)
                    WHERE strava_id = :strava_id""",
                 act,
             )
@@ -411,8 +432,8 @@ def upsert_activity(act):
 
     conn.execute(
         """INSERT OR IGNORE INTO activities
-           (strava_id, name, date, start_time, distance_km, duration_sec, avg_pace_sec_km, elevation_m, type, source)
-           VALUES (:strava_id, :name, :date, :start_time, :distance_km, :duration_sec, :avg_pace_sec_km, :elevation_m, :type, :source)""",
+           (strava_id, name, date, start_time, distance_km, duration_sec, avg_pace_sec_km, elevation_m, type, source, avg_hr, max_hr)
+           VALUES (:strava_id, :name, :date, :start_time, :distance_km, :duration_sec, :avg_pace_sec_km, :elevation_m, :type, :source, :avg_hr, :max_hr)""",
         act
     )
     conn.commit()
@@ -574,26 +595,33 @@ def get_5k_times():
 
 
 def upsert_garmin_activity(act):
-    """Insert a Garmin activity, skipping if garmin_id or same-day/distance already exists."""
-    act = {"start_time": None, **act}
+    """Insert or update a Garmin activity. Garmin is the trusted source: if the
+    same run already exists (e.g. from Strava) its numbers are replaced with
+    Garmin's, keeping the Strava link and name. Returns True if newly inserted."""
+    act = {"start_time": None, "avg_hr": None, "max_hr": None, **act}
+    garmin_fields = """garmin_id = :garmin_id, date = :date,
+                       start_time = COALESCE(:start_time, start_time),
+                       distance_km = :distance_km, duration_sec = :duration_sec,
+                       avg_pace_sec_km = :avg_pace_sec_km, elevation_m = :elevation_m,
+                       avg_hr = :avg_hr, max_hr = :max_hr, source = 'garmin'"""
     conn = get_db()
+    row = None
     if act.get("garmin_id"):
-        if conn.execute(
-            "SELECT id FROM activities WHERE garmin_id = ?", (act["garmin_id"],)
-        ).fetchone():
-            conn.close()
-            return False
-    if act.get("date") and act.get("distance_km"):
-        if conn.execute(
-            "SELECT id FROM activities WHERE date = ? AND ABS(distance_km - ?) < 0.1",
+        row = conn.execute("SELECT id FROM activities WHERE garmin_id = ?", (act["garmin_id"],)).fetchone()
+    if not row and act.get("date") and act.get("distance_km"):
+        row = conn.execute(
+            "SELECT id FROM activities WHERE garmin_id IS NULL AND date = ? AND ABS(distance_km - ?) < 0.15",
             (act["date"], act["distance_km"]),
-        ).fetchone():
-            conn.close()
-            return False
+        ).fetchone()
+    if row:
+        conn.execute(f"UPDATE activities SET {garmin_fields} WHERE id = :row_id", {**act, "row_id": row["id"]})
+        conn.commit()
+        conn.close()
+        return False
     conn.execute(
         """INSERT OR IGNORE INTO activities
-           (garmin_id, name, date, start_time, distance_km, duration_sec, avg_pace_sec_km, elevation_m, type, source)
-           VALUES (:garmin_id, :name, :date, :start_time, :distance_km, :duration_sec, :avg_pace_sec_km, :elevation_m, :type, :source)""",
+           (garmin_id, name, date, start_time, distance_km, duration_sec, avg_pace_sec_km, elevation_m, type, source, avg_hr, max_hr)
+           VALUES (:garmin_id, :name, :date, :start_time, :distance_km, :duration_sec, :avg_pace_sec_km, :elevation_m, :type, :source, :avg_hr, :max_hr)""",
         act,
     )
     conn.commit()

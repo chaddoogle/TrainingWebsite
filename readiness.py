@@ -1,0 +1,218 @@
+"""
+Readiness score (0–100) and heart-rate zones.
+
+Readiness combines four parts, each scored 0–100 against your own baseline:
+  - Sleep               last night's sleep vs 8 h and your recent average
+  - Body Battery/stress Garmin's Body Battery high and average stress
+  - Resting HR & HRV    today vs your 30-day baseline
+  - Training load       last 7 days vs your 4-week norm (runs + Muay Thai),
+                        plus how hard yesterday was
+
+Training load uses one unit for everything: hours × effort (0–1) × 100.
+  - Runs: effort from heart rate if available, otherwise from pace.
+  - Muay Thai: your session rating / 10 (the same "RE" score the Sessions
+    tracker shows), so a session you rated 8/10 for 90 min = 120.
+
+Missing data is skipped and the remaining parts are re-weighted.
+"""
+
+from datetime import date, timedelta
+from statistics import median, mean
+
+import database as db
+import sessions as sess
+
+WEIGHTS = {"sleep": 0.25, "energy": 0.20, "heart": 0.25, "load": 0.30}
+HARD_SESSION_RE = 55   # Sessions tracker labels 55+ as "Hard"
+
+
+def _clamp(v, lo=0, hi=100):
+    return max(lo, min(hi, v))
+
+
+# ── Heart rate ────────────────────────────────────────────────────────────────
+
+def hr_profile():
+    """Max HR (highest recorded on a run in the last 6 months), resting HR
+    (median of the last 14 days) and Karvonen zones. None if no HR data."""
+    runs = db.get_recent_runs(days=180)
+    maxes = [r["max_hr"] for r in runs if r.get("max_hr")]
+    if not maxes:
+        return None
+    max_hr = max(maxes)
+    rests = [w["resting_hr"] for w in db.get_wellness(14) if w.get("resting_hr")]
+    rest_hr = round(median(rests)) if rests else 60
+    reserve = max_hr - rest_hr
+
+    def bpm(frac):
+        return round(rest_hr + reserve * frac)
+
+    zones = [
+        {"zone": 1, "name": "Recovery",  "low": bpm(0.50), "high": bpm(0.60)},
+        {"zone": 2, "name": "Easy",      "low": bpm(0.60), "high": bpm(0.70)},
+        {"zone": 3, "name": "Steady",    "low": bpm(0.70), "high": bpm(0.80)},
+        {"zone": 4, "name": "Threshold", "low": bpm(0.80), "high": bpm(0.90)},
+        {"zone": 5, "name": "Max",       "low": bpm(0.90), "high": max_hr},
+    ]
+    return {"max_hr": max_hr, "rest_hr": rest_hr, "zones": zones}
+
+
+def run_effort(run, hr=None, typical_pace=None):
+    """0–1 effort for a run: heart-rate reserve if known, else pace-based."""
+    if hr and run.get("avg_hr"):
+        return _clamp((run["avg_hr"] - hr["rest_hr"]) / max(hr["max_hr"] - hr["rest_hr"], 1), 0.3, 1.0)
+    pace = run.get("avg_pace_sec_km") or 0
+    if pace and typical_pace:
+        # typical (easy) pace ≈ 0.6 effort; faster runs scale up
+        return _clamp(0.6 * typical_pace / pace, 0.4, 1.0)
+    return 0.6
+
+
+# ── Training load ─────────────────────────────────────────────────────────────
+
+def daily_loads(days=42):
+    """{date: {"run": load, "mt": load, "mt_hard": bool}} for the last N days."""
+    since = (date.today() - timedelta(days=days)).isoformat()
+    hr = hr_profile()
+    runs = [r for r in db.get_recent_runs(days=days) if r["date"] >= since]
+    paces = [r["avg_pace_sec_km"] for r in runs if r.get("avg_pace_sec_km")]
+    typical = median(paces) if paces else None
+
+    loads = {}
+    for r in runs:
+        hours = (r.get("duration_sec") or 0) / 3600
+        d = loads.setdefault(r["date"], {"run": 0, "mt": 0, "mt_hard": False})
+        d["run"] += hours * run_effort(r, hr, typical) * 100
+
+    try:
+        sessions = sess.get_sessions_with_assumptions(days=days)
+    except Exception:
+        sessions = []
+    for s in sessions:
+        attended = s["attended"] if s.get("attended") is not None else s.get("assumed_attended")
+        if not attended or s["session_date"] < since or not s.get("re_score"):
+            continue
+        d = loads.setdefault(s["session_date"], {"run": 0, "mt": 0, "mt_hard": False})
+        d["mt"] += s["re_score"]
+        d["mt_hard"] = d["mt_hard"] or s["re_score"] >= HARD_SESSION_RE
+    return loads
+
+
+def _load_total(loads, start, end):
+    """Sum of load for dates in [start, end)."""
+    total = 0
+    d = start
+    while d < end:
+        x = loads.get(d.isoformat())
+        if x:
+            total += x["run"] + x["mt"]
+        d += timedelta(days=1)
+    return total
+
+
+# ── Readiness ─────────────────────────────────────────────────────────────────
+
+def _latest(rows, key):
+    """Most recent value for key within the last 2 days."""
+    cutoff = (date.today() - timedelta(days=1)).isoformat()
+    for w in reversed(rows):
+        if w["date"] >= cutoff and w.get(key) is not None:
+            return w[key]
+    return None
+
+
+def _baseline(rows, key):
+    cutoff = (date.today() - timedelta(days=1)).isoformat()
+    vals = [w[key] for w in rows if w["date"] < cutoff and w.get(key) is not None]
+    return mean(vals) if len(vals) >= 5 else None
+
+
+def get_readiness():
+    wellness = db.get_wellness(35)
+    parts = []
+
+    # Sleep
+    sleep = _latest(wellness, "sleep_sec")
+    if sleep:
+        hrs = sleep / 3600
+        base = _baseline(wellness, "sleep_sec")
+        score = _clamp(hrs / 8 * 100)
+        if base and hrs < base / 3600 - 1:
+            score -= 10
+        detail = f"{int(hrs)}h {round((hrs % 1) * 60):02d}m"
+        if base:
+            detail += f" · avg {base / 3600:.1f}h"
+        parts.append({"key": "sleep", "name": "Sleep", "score": round(_clamp(score)), "detail": detail})
+
+    # Body Battery & stress
+    bb, stress = _latest(wellness, "body_battery_high"), _latest(wellness, "avg_stress")
+    if bb is not None or stress is not None:
+        bits, scores = [], []
+        if bb is not None:
+            scores.append((bb, 0.6)); bits.append(f"Body Battery {bb}")
+        if stress is not None:
+            scores.append((_clamp(100 - stress * 1.2), 0.4)); bits.append(f"stress {stress}")
+        score = sum(v * w for v, w in scores) / sum(w for _, w in scores)
+        parts.append({"key": "energy", "name": "Body Battery & stress", "score": round(score), "detail": " · ".join(bits)})
+
+    # Resting HR & HRV vs baseline
+    rhr, rhr_base = _latest(wellness, "resting_hr"), _baseline(wellness, "resting_hr")
+    hrv, hrv_base = _latest(wellness, "hrv_weekly_avg"), _baseline(wellness, "hrv_weekly_avg")
+    heart_scores, bits = [], []
+    if rhr and rhr_base:
+        diff = rhr - rhr_base
+        heart_scores.append(_clamp(80 - diff * 8))
+        bits.append(f"RHR {rhr} ({'+' if diff >= 0 else ''}{diff:.0f})")
+    if hrv and hrv_base:
+        ratio = hrv / hrv_base
+        heart_scores.append(_clamp(75 + (ratio - 1) * 250))
+        bits.append(f"HRV {hrv:.0f} ({(ratio - 1) * 100:+.0f}%)")
+    if heart_scores:
+        parts.append({"key": "heart", "name": "Resting HR & HRV", "score": round(mean(heart_scores)),
+                      "detail": " · ".join(bits)})
+
+    # Training load: acute (7 d) vs chronic (28 d, per week) + yesterday
+    loads = daily_loads(42)
+    today = date.today()
+    acute = _load_total(loads, today - timedelta(days=7), today + timedelta(days=1))
+    chronic_week = _load_total(loads, today - timedelta(days=28), today + timedelta(days=1)) / 4
+    yesterday = loads.get((today - timedelta(days=1)).isoformat(), {"run": 0, "mt": 0, "mt_hard": False})
+    today_l = loads.get(today.isoformat(), {"run": 0, "mt": 0, "mt_hard": False})
+    if chronic_week > 0 or acute > 0:
+        ratio = acute / chronic_week if chronic_week else 1.5
+        if ratio <= 1.0:
+            score = 90
+        elif ratio <= 1.3:
+            score = 90 - (ratio - 1.0) / 0.3 * 25
+        else:
+            score = _clamp(65 - (ratio - 1.3) / 0.5 * 35, 20, 65)
+        y_total = yesterday["run"] + yesterday["mt"]
+        if y_total > 60:
+            score -= min(25, (y_total - 60) * 0.3)
+        parts.append({"key": "load", "name": "Training load", "score": round(_clamp(score)),
+                      "detail": f"7-day load {acute:.0f} vs usual {chronic_week:.0f}/wk"})
+
+    if not parts:
+        return {"score": None, "label": "No data yet",
+                "advice": "Connect Garmin and sync wellness data to see your readiness.",
+                "parts": [], "hard_mt_yesterday": False, "hard_mt_today": False}
+
+    weight = sum(WEIGHTS[p["key"]] for p in parts)
+    score = round(sum(p["score"] * WEIGHTS[p["key"]] for p in parts) / weight)
+    if score >= 75:
+        label, advice = "Ready", "Good day for a quality session."
+    elif score >= 50:
+        label, advice = "Moderate", "Keep today steady — easy or moderate."
+    else:
+        label, advice = "Low", "Recover today — easy run or rest."
+
+    return {
+        "score": score,
+        "label": label,
+        "advice": advice,
+        "parts": parts,
+        "hard_mt_yesterday": yesterday["mt_hard"],
+        "hard_mt_today": today_l["mt_hard"],
+        "acute_load": round(acute),
+        "chronic_week_load": round(chronic_week),
+    }
