@@ -58,11 +58,6 @@
 <!-- Run-session overlay (positioned next to the clicked run event) -->
 <div id="runOverlay" style="display:none; position:fixed; z-index:1000; width:280px; background:var(--surface); border:1px solid var(--border); border-radius:10px; box-shadow:0 10px 30px rgba(0,0,0,0.45); padding:0.85rem;"></div>
 
-<!-- Add to Calendar -->
-<div class="card">
-  <h2 class="card-title">Add Past Runs to Calendar</h2>
-  <div id="tabActivity"><div style="color:var(--text-muted);">Loading recent runs...</div></div>
-</div>
 {% endif %}
 </div>
 
@@ -579,38 +574,7 @@ function updateLegend(events,activities) {
 }
 
 // Add-to-calendar helpers
-let calActivities=[], calSuggestions=[];
-async function loadCalActivities(){
-  const res=await fetch('/api/activities?limit=10');
-  calActivities=(await res.json()).activities||[];
-  renderCalRuns();
-}
-
-function renderCalRuns(){
-  const c=document.getElementById('tabActivity');
-  if(!calActivities.length){c.innerHTML='<div style="color:var(--text-muted);">No activities yet.</div>';return;}
-  let html='<div style="display:flex;flex-direction:column;gap:0.5rem;">';
-  calActivities.forEach((act,i)=>{
-    const meta=[act.distance_km?`${act.distance_km} km`:null,act.avg_pace_sec_km?fmtPaceC(act.avg_pace_sec_km):null,act.duration_sec?fmtDurationC(act.duration_sec):null].filter(Boolean).join(' · ');
-    html+=`<div style="display:flex;align-items:center;gap:0.75rem;padding:0.6rem 0.75rem;background:var(--surface-2);border-radius:8px;flex-wrap:wrap;">
-      <div style="flex:1;min-width:160px;"><div style="font-weight:500;">${escHtml(act.name)}</div><div style="font-size:0.8rem;color:var(--text-muted);">${fmtShortDate(act.date)}${meta?' · '+meta:''}</div></div>
-      <div style="display:flex;align-items:center;gap:0.5rem;">
-        <input type="time" id="time_act_${i}" value="07:00" style="background:var(--surface-2);border:1px solid var(--border);border-radius:6px;padding:0.3rem 0.5rem;color:var(--text);font-size:0.85rem;" />
-        <button id="btn_act_${i}" class="btn btn-primary" style="padding:0.35rem 0.75rem;font-size:0.85rem;white-space:nowrap;" onclick="pushCalActivity(${i})">Add to Calendar</button>
-      </div></div>`;
-  });
-  document.getElementById('tabActivity').innerHTML=html+'</div>';
-}
-
-function pushCalActivity(idx){
-  const act=calActivities[idx];
-  const btn=document.getElementById(`btn_act_${idx}`);
-  const time=document.getElementById(`time_act_${idx}`).value;
-  const dur=Math.round(act.duration_sec/60);
-  const desc=[act.distance_km?`${act.distance_km} km`:null,act.avg_pace_sec_km?fmtPaceC(act.avg_pace_sec_km):null,act.source?`via ${act.source}`:null].filter(Boolean).join(' · ');
-  pushToCalendar(btn,act.name,act.date,time,dur,desc,act.id);
-}
-
+let calSuggestions=[];
 async function loadCalSuggestions(){
   const res=await fetch('/api/suggestions');
   calSuggestions=(await res.json()).suggestions||[];
@@ -741,7 +705,7 @@ async function saveActivityEdit() {
   try {
     const res = await fetch(`/api/activities/${act.id}`, {method:'PATCH', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
     const data = await res.json();
-    if (data.ok && data.calendar !== 'error') { closeRunOverlay(); loadWeekView(); loadCalActivities(); }
+    if (data.ok && data.calendar !== 'error') { closeRunOverlay(); loadWeekView(); }
     else { btn.disabled = false; btn.textContent = data.error || 'Error'; btn.style.background = 'var(--danger)'; }
   } catch { btn.disabled = false; btn.textContent = 'Error'; btn.style.background = 'var(--danger)'; }
 }
@@ -859,20 +823,8 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') closeRunOver
 let _ignoreScrollClose = false;
 document.getElementById('calScrollArea')?.addEventListener('scroll', () => { if (!_ignoreScrollClose) closeRunOverlay(); });
 
-async function pushToCalendar(btn,title,date,time,durationMin,description,activityId){
-  btn.disabled=true;btn.textContent='Adding...';
-  try{
-    const res=await fetch('/api/calendar/push',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title,date,time,duration_min:durationMin,description,activity_id:activityId||null})});
-    const data=await res.json();
-    if(data.ok){btn.textContent='✓ Added';btn.style.background='var(--success)';loadWeekView();}
-    else{btn.textContent='Error';btn.style.background='var(--danger)';}
-  }catch{btn.textContent='Error';btn.style.background='var(--danger)';}
-  setTimeout(()=>{btn.disabled=false;btn.textContent='Add to Calendar';btn.style.background='';},4000);
-}
-
 // Init calendar tab
 loadWeekView();
-loadCalActivities();
 loadCalSuggestions();
 {% endif %}
 
