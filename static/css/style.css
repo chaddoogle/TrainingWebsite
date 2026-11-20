@@ -469,3 +469,16 @@ button.day-cell:hover { border-color: var(--border); }
 .sync-progress.done .sync-fill { background: var(--success); }
 .sync-progress.failed .sync-fill { background: var(--warning); }
 .sync-label { font-size: 0.82rem; padding: 0.4rem 1.25rem; color: var(--text); max-width: 1180px; margin: 0 auto; }
+
+/* Sleep */
+.sleep-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 2rem; }
+.stage-bar { display: flex; height: 14px; border-radius: 7px; overflow: hidden; background: var(--surface-2); }
+.stage-legend { display: flex; flex-wrap: wrap; gap: 0.3rem 1rem; font-size: 0.78rem; color: var(--text-muted); margin: 0.5rem 0 0.9rem; }
+.stage-legend i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 0.35rem; }
+.sleep-stats { display: flex; flex-wrap: wrap; gap: 0.75rem 1.6rem; }
+.sleep-bars { display: flex; align-items: flex-end; gap: 4px; height: 150px; margin: 0.4rem 0 0.7rem; }
+.sleep-col { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; gap: 4px; }
+.sleep-col span { font-size: 0.65rem; color: var(--text-muted); height: 14px; }
+.sleep-stack { width: 100%; max-height: calc(100% - 18px); display: flex; flex-direction: column; border-radius: 4px; overflow: hidden; }
+.sleep-summary { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+@media (max-width: 900px) { .sleep-grid { grid-template-columns: 1fr; } }

@@ -694,6 +694,11 @@ def api_event_target_weight(event_id):
     return jsonify({"ok": True})
 
 
+@app.route("/api/sleep")
+def api_sleep():
+    return jsonify(life.sleep_report(max(7, min(30, int(request.args.get("nights", 14))))))
+
+
 @app.route("/api/balance")
 def api_balance():
     weeks = max(1, min(26, int(request.args.get("weeks", 8))))

@@ -334,3 +334,35 @@ def balance_week(monday):
 def balance(weeks=8):
     monday = date.today() - timedelta(days=date.today().weekday())
     return [balance_week(monday - timedelta(weeks=i)) for i in range(weeks - 1, -1, -1)]
+
+
+# ── Sleep detail ──────────────────────────────────────────────────────────────
+
+def sleep_report(nights=14, target_h=8.0):
+    """Last night in detail, recent nights for a chart, averages and sleep debt."""
+    end = date.today()
+    rows = [r for r in db.get_wellness_range((end - timedelta(days=nights - 1)).isoformat(),
+                                             (end + timedelta(days=1)).isoformat()) if r.get("sleep_sec")]
+    if not rows:
+        return {"has_data": False}
+    last = rows[-1]
+
+    def stages(r):
+        return {k: r.get(f"{k}_sleep_sec") or 0 for k in ("deep", "light", "rem", "awake")}
+
+    week = rows[-7:]
+    avg = lambda key: (round(mean([r[key] for r in week if r.get(key) is not None]), 1)
+                       if any(r.get(key) is not None for r in week) else None)
+    debt_h = round(sum(max(target_h - r["sleep_sec"] / 3600, 0) for r in week), 1)
+    return {
+        "has_data": True,
+        "last": {**{k: last.get(k) for k in ("date", "sleep_sec", "sleep_score", "sleep_start", "sleep_end",
+                                             "avg_respiration", "avg_spo2", "avg_sleep_stress", "restless_moments",
+                                             "hrv_last_night", "resting_hr")}, "stages": stages(last)},
+        "nights": [{"date": r["date"], "sleep_sec": r["sleep_sec"], "score": r.get("sleep_score"),
+                    "stages": stages(r)} for r in rows],
+        "avg7": {"sleep_h": round(mean([r["sleep_sec"] for r in week]) / 3600, 2), "score": avg("sleep_score"),
+                 "respiration": avg("avg_respiration"), "spo2": avg("avg_spo2")},
+        "debt_h": debt_h, "target_h": target_h,
+        "consistency": sleep_consistency(),
+    }

@@ -116,6 +116,12 @@ def sync_wellness(days=30):
             row["deep_sleep_sec"] = dto.get("deepSleepSeconds")
             row["rem_sleep_sec"] = dto.get("remSleepSeconds")
             row["light_sleep_sec"] = dto.get("lightSleepSeconds")
+            row["awake_sleep_sec"] = dto.get("awakeSleepSeconds")
+            row["sleep_score"] = (((dto.get("sleepScores") or {}).get("overall") or {}).get("value"))
+            row["avg_respiration"] = dto.get("averageRespirationValue")
+            row["avg_spo2"] = dto.get("averageSpO2Value")
+            row["avg_sleep_stress"] = dto.get("avgSleepStress")
+            row["restless_moments"] = (sleep or {}).get("restlessMomentsCount")
             # Bed / wake times (Garmin gives local time as epoch ms) — for sleep consistency
             for key, field in (("sleep_start", "sleepStartTimestampLocal"), ("sleep_end", "sleepEndTimestampLocal")):
                 if dto.get(field):
@@ -127,6 +133,7 @@ def sync_wellness(days=30):
             hrv = client.get_hrv_data(d)
             summary = (hrv or {}).get("hrvSummary") or {}
             row["hrv_weekly_avg"] = summary.get("weeklyAvg") or summary.get("lastNight")
+            row["hrv_last_night"] = summary.get("lastNightAvg") or summary.get("lastNight")
         except Exception:
             pass
 

@@ -117,6 +117,13 @@ def init_db():
         "ALTER TABLE outlook_calendar_prefs ADD COLUMN session_kind TEXT",
         "ALTER TABLE garmin_daily ADD COLUMN sleep_start TEXT",
         "ALTER TABLE garmin_daily ADD COLUMN sleep_end TEXT",
+        "ALTER TABLE garmin_daily ADD COLUMN awake_sleep_sec INTEGER",
+        "ALTER TABLE garmin_daily ADD COLUMN sleep_score INTEGER",
+        "ALTER TABLE garmin_daily ADD COLUMN avg_respiration REAL",
+        "ALTER TABLE garmin_daily ADD COLUMN avg_spo2 REAL",
+        "ALTER TABLE garmin_daily ADD COLUMN avg_sleep_stress REAL",
+        "ALTER TABLE garmin_daily ADD COLUMN restless_moments INTEGER",
+        "ALTER TABLE garmin_daily ADD COLUMN hrv_last_night REAL",
         "ALTER TABLE events ADD COLUMN target_weight_kg REAL",
         "ALTER TABLE events ADD COLUMN weigh_in TEXT",
         "ALTER TABLE events ADD COLUMN weigh_in_time TEXT",
@@ -674,7 +681,9 @@ def upsert_wellness(row):
     ).fetchone()
     cols = ["date", "steps", "avg_stress", "resting_hr", "sleep_sec",
             "deep_sleep_sec", "rem_sleep_sec", "light_sleep_sec",
-            "body_battery_high", "hrv_weekly_avg", "sleep_start", "sleep_end"]
+            "body_battery_high", "hrv_weekly_avg", "sleep_start", "sleep_end",
+            "awake_sleep_sec", "sleep_score", "avg_respiration", "avg_spo2", "avg_sleep_stress",
+            "restless_moments", "hrv_last_night"]
     vals = {c: row.get(c) for c in cols}
     if existing:
         sets = ", ".join(f"{c} = :{c}" for c in cols if c != "date")

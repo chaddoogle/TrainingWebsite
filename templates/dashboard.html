@@ -109,6 +109,12 @@
   </section>
 </div>
 
+<!-- Sleep -->
+<section class="card" id="sleepCard">
+  <div class="card-header-row"><h2 class="card-title">&#127769; Sleep</h2><span class="muted" id="sleepSub" style="font-size:0.8rem;"></span></div>
+  <div id="sleepBody"><div class="loading-text">Loading…</div></div>
+</section>
+
 <!-- Balance -->
 <section class="card" id="balanceCard">
   <div class="card-header-row">
@@ -748,6 +754,56 @@ async function loadBalance() {
     + (data.sleep ? `<div class="rd-detail" style="margin-top:0.5rem;">Sleep: usually ${data.sleep.avg_bed}–${data.sleep.avg_wake}, ±${data.sleep.spread_min} min</div>` : '');
 }
 
+// ── Sleep ───────────────────────────────────────────────────────
+const STAGE_COL = {deep: '#3b5bdb', light: '#2aa7ff', rem: '#8b6cff', awake: '#ff9f1c'};
+function hm(sec) { if (!sec) return '—'; const h = Math.floor(sec / 3600), m = Math.round((sec % 3600) / 60); return `${h}h ${String(m).padStart(2,'0')}m`; }
+async function loadSleep() {
+  const s = await (await fetch('/api/sleep')).json();
+  const el = document.getElementById('sleepBody');
+  if (!s.has_data) { el.innerHTML = '<p class="muted" style="font-size:0.88rem;">No sleep data yet — it syncs from Garmin.</p>'; return; }
+  const L = s.last, st = L.stages, tot = Object.values(st).reduce((a, b) => a + b, 0) || 1;
+  document.getElementById('sleepSub').textContent = `Last night · ${grDate(L.date)}`;
+  const bed = L.sleep_start ? L.sleep_start.slice(11, 16) : null, wake = L.sleep_end ? L.sleep_end.slice(11, 16) : null;
+  const stat = (lbl, v) => v == null || v === '' ? '' : `<div class="metric"><span class="metric-label">${lbl}</span><span class="metric-value">${v}</span></div>`;
+  const maxSec = Math.max(...s.nights.map(n => n.sleep_sec), s.target_h * 3600);
+  const name = k => k === 'rem' ? 'REM' : k[0].toUpperCase() + k.slice(1);
+  el.innerHTML = `<div class="sleep-grid">
+    <div>
+      <div style="display:flex;align-items:flex-end;gap:1.5rem;flex-wrap:wrap;margin-bottom:0.8rem;">
+        <div class="metric"><span class="metric-label">Slept</span><span class="metric-value" style="font-size:1.7rem;">${hm(L.sleep_sec)}</span></div>
+        ${L.sleep_score ? `<div class="metric"><span class="metric-label">Sleep score</span><span class="metric-value" style="font-size:1.7rem;color:${rdColor(L.sleep_score)}">${L.sleep_score}</span></div>` : ''}
+        ${bed && wake ? stat('Bed → wake', `${bed} → ${wake}`) : ''}
+      </div>
+      <div class="stage-bar">${Object.entries(st).filter(([, v]) => v).map(([k, v]) => `<div style="width:${v / tot * 100}%;background:${STAGE_COL[k]}" title="${name(k)}: ${hm(v)}"></div>`).join('')}</div>
+      <div class="stage-legend">${Object.entries(st).filter(([, v]) => v).map(([k, v]) =>
+        `<span><i style="background:${STAGE_COL[k]}"></i>${name(k)} ${hm(v)} · ${Math.round(v / tot * 100)}%</span>`).join('')}</div>
+      <div class="sleep-stats">
+        ${stat('HRV', L.hrv_last_night ? `${Math.round(L.hrv_last_night)}<small> ms</small>` : null)}
+        ${stat('Resting HR', L.resting_hr ? `${L.resting_hr}<small> bpm</small>` : null)}
+        ${stat('Breathing', L.avg_respiration ? `${Number(L.avg_respiration).toFixed(1)}<small> /min</small>` : null)}
+        ${stat('SpO₂', L.avg_spo2 ? `${Math.round(L.avg_spo2)}<small>%</small>` : null)}
+        ${stat('Sleep stress', L.avg_sleep_stress != null ? Math.round(L.avg_sleep_stress) : null)}
+        ${stat('Restless', L.restless_moments != null ? L.restless_moments : null)}
+      </div>
+    </div>
+    <div>
+      <div class="eyebrow">Last ${s.nights.length} nights</div>
+      <div class="sleep-bars">${s.nights.map(n => {
+        const h = n.sleep_sec / maxSec * 100, t = Object.values(n.stages).reduce((a, b) => a + b, 0) || n.sleep_sec;
+        const segs = ['awake', 'rem', 'light', 'deep'].map(k => n.stages[k] ? `<div style="flex:${n.stages[k] / t};background:${STAGE_COL[k]}"></div>` : '').join('');
+        return `<div class="sleep-col" title="${grDate(n.date)}: ${hm(n.sleep_sec)}${n.score ? ' · score ' + n.score : ''}">
+          <div class="sleep-stack" style="height:${h}%">${segs || `<div style="flex:1;background:${STAGE_COL.light}"></div>`}</div>
+          <span>${grDate(n.date, {weekday: 'narrow'})}</span></div>`;
+      }).join('')}</div>
+      <div class="sleep-summary">
+        <span class="chip">7-night avg ${s.avg7.sleep_h} h${s.avg7.score ? ` · score ${Math.round(s.avg7.score)}` : ''}</span>
+        <span class="chip" style="${s.debt_h >= 5 ? 'color:var(--warning)' : ''}">Sleep debt ${s.debt_h} h this week (vs ${s.target_h} h/night)</span>
+        ${s.consistency ? `<span class="chip">Usually ${s.consistency.avg_bed}–${s.consistency.avg_wake} · ±${s.consistency.spread_min} min</span>` : ''}
+      </div>
+    </div></div>`;
+}
+
+loadSleep();
 loadInjuries();
 loadBalance();
 loadPending();

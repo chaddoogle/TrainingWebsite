@@ -228,9 +228,12 @@ def get_readiness():
         hrs = sleep / 3600
         base = _baseline(wellness, "sleep_sec")
         score = _clamp(hrs / 8 * 100)
+        g_score = _latest(wellness, "sleep_score")
+        if g_score:
+            score = (score + g_score) / 2          # hours vs 8 h, and Garmin's sleep quality score
         if base and hrs < base / 3600 - 1:
             score -= 10
-        detail = f"{int(hrs)}h {round((hrs % 1) * 60):02d}m"
+        detail = f"{int(hrs)}h {round((hrs % 1) * 60):02d}m" + (f" · score {g_score}" if g_score else "")
         if base:
             detail += f" · avg {base / 3600:.1f}h"
         # Regular bed/wake times matter as well as hours: 70 % duration, 30 % consistency
