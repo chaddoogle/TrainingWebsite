@@ -392,7 +392,10 @@ async function loadWeek() {
           <span class="chip phase-${pl.phase}">${grEsc(pl.phase_label)}</span>
           <span class="muted">${pl.weeks_to_go} week${pl.weeks_to_go === 1 ? '' : 's'} to go</span>`
         : `<span class="plan-event">🥊 ${grEsc(pl.phase_label)}</span>`}
-        <span class="muted">· ${pl.planned_km} km planned${pl.long_km ? ` · long run ${pl.long_km} km` : ''}</span></div>
+        <span class="muted">· ${pl.planned_km} km planned${pl.long_km ? ` · long run ${pl.long_km} km` : ''}</span>
+        ${pl.event ? `<span class="chip goal-chip" onclick="editGoal(${pl.event_id}, '${pl.goal_time || ''}')" title="Click to change">🎯 ${pl.goal_time
+            ? `Goal ${pl.goal_time.replace(/:00$/, '')} (${grEsc(pl.goal_pace)}) · predicted ${pl.predicted_time} ${pl.goal_gap_min > 0 ? `<span style="color:var(--warning)">+${pl.goal_gap_min} min</span>` : '<span style="color:var(--success)">on track</span>'}`
+            : `Set a goal time · predicted ${pl.predicted_time}`}</span>` : ''}</div>
       ${(pl.notes || []).map(n => `<span class="chip">${grEsc(n)}</span>`).join('')}`;
   } else pb.style.display = 'none';
 
@@ -410,6 +413,15 @@ async function loadWeek() {
   }).join('');
   if (!selectedDay && w.is_current) selectedDay = w.today;
   if (selectedDay) renderDayDetail(selectedDay); else document.getElementById('dayDetail').style.display = 'none';
+}
+
+async function editGoal(eventId, current) {
+  const v = prompt('Goal finish time (h:mm, e.g. 3:36). Leave empty to remove.', current ? current.replace(/:00$/, '') : '');
+  if (v === null) return;
+  const r = await (await fetch(`/api/events/${eventId}/goal`, {method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({goal_time: v})})).json();
+  if (!r.ok) { alert(r.error); return; }
+  loadWeek(); loadTodayPlan();
 }
 
 function shortType(t) {

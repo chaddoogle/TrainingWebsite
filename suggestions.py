@@ -592,7 +592,14 @@ def _variants(p, z, basis):
         f"Warm up, 5 × 1 km at {_fmt_range(*z['interval'])} with 2 min jog, cool down.",
         ["Classic 5K/10K session"], 11, hard=True)
     long_fast = _round_km(_clamp(p["usual_long_km"], 10, 30))
-    add("Long Run, Fast Finish", "🔵", round(long_fast * easy_mid / 60), easy_mid, f"easy → last 3 km at {_fmt_pace(tempo_mid * 1.05)}", 3,
-        f"{long_fast} km easy with the final 3 km at around marathon effort.",
+    try:
+        import plan as _plan
+        ev = _plan.target_event()
+        gs = _plan.goal_seconds(ev)
+        mp_finish = gs / _plan.race_distance(ev) if gs else tempo_mid * 1.05
+    except Exception:
+        mp_finish = tempo_mid * 1.05
+    add("Long Run, Fast Finish", "🔵", round(long_fast * easy_mid / 60), easy_mid, f"easy → last 3 km at {_fmt_pace(mp_finish)}", 3,
+        f"{long_fast} km easy with the final 3 km at marathon pace ({_fmt_pace(mp_finish)}).",
         ["Only if your legs feel good at halfway"], 12, hard=True, km=long_fast)
     return out

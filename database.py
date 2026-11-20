@@ -126,6 +126,7 @@ def init_db():
         "ALTER TABLE garmin_daily ADD COLUMN hrv_last_night REAL",
         "ALTER TABLE events ADD COLUMN target_weight_kg REAL",
         "ALTER TABLE events ADD COLUMN weigh_in TEXT",
+        "ALTER TABLE events ADD COLUMN goal_time TEXT",
         "ALTER TABLE events ADD COLUMN weigh_in_time TEXT",
     ):
         try:
@@ -933,6 +934,25 @@ def seed_defaults():
     if not exists:
         upsert_event("London Marathon", "2027-04-25", "race", 10, "Marathon · 42.2 km")
     set_setting("seeded_london_marathon_2027", "1")
+
+
+def seed_goal_time():
+    """London Marathon goal: 3:36 (set once; editable on the Dashboard)."""
+    if get_setting("seeded_lm_goal_336"):
+        return
+    conn = get_db()
+    conn.execute("UPDATE events SET goal_time = '3:36:00' WHERE LOWER(name) LIKE '%london marathon%' "
+                 "AND (goal_time IS NULL OR goal_time = '')")
+    conn.commit()
+    conn.close()
+    set_setting("seeded_lm_goal_336", "1")
+
+
+def set_event_goal_time(event_id, goal):
+    conn = get_db()
+    conn.execute("UPDATE events SET goal_time = ? WHERE id = ?", (goal, event_id))
+    conn.commit()
+    conn.close()
 
 
 def set_event_outlook(event_id, outlook_event_id, account_id, source=None):

@@ -128,14 +128,34 @@ def _hr(zone_lo, zone_hi=None):
     return f"{z[zone_lo]['low']}–{z[zone_hi]['high']} bpm"
 
 
+def goal_seconds(ev):
+    g = (ev or {}).get("goal_time")
+    if not g:
+        return None
+    parts = [int(x) for x in g.split(":")]
+    while len(parts) < 3:
+        parts.append(0)
+    return parts[0] * 3600 + parts[1] * 60 + parts[2]
+
+
+def predicted_seconds(p, dist):
+    return p["five_k_sec"] * (dist / 5) ** 1.06
+
+
+def _fmt_hms(sec):
+    sec = int(round(sec))
+    return f"{sec // 3600}:{(sec % 3600) // 60:02d}:{sec % 60:02d}" if sec >= 3600 else f"{sec // 60}:{sec % 60:02d}"
+
+
 def _workout(kind, km, z, p, phase, dist):
     easy = z["easy"]
-    mp = p["five_k_sec"] * (42.195 / 5) ** 1.06 / 42.195          # predicted marathon pace
+    # Marathon pace: your goal pace if you've set a goal time, else predicted from fitness
+    mp = p.get("goal_mp") or p["five_k_sec"] * (42.195 / 5) ** 1.06 / 42.195
     if kind == "long":
         return {"type": "Long Run", "icon": "🔵", "distance_km": km, "target_pace": _fmt_range(*z["long"]),
                 "pace_sec_km": round(sum(z["long"]) / 2), "target_hr": _hr(2), "effort": "Easy, steady (5/10)",
-                "description": f"Long run — {km} km easy." + (" Last 3 km at marathon pace if you feel good."
-                                                               if phase == "peak" and dist == 42.2 else "")}
+                "description": f"Long run — {km} km easy." + (f" Last 3 km at marathon pace ({sug._fmt_pace(mp)}) if you feel good."
+                                                               if phase in ("build", "peak") and dist == 42.2 else "")}
     if kind == "easy":
         return {"type": "Easy Run", "icon": "🟢", "distance_km": km, "target_pace": _fmt_range(*easy),
                 "pace_sec_km": round(sum(easy) / 2), "target_hr": _hr(2), "effort": "Easy (conversational)",
@@ -243,9 +263,16 @@ def week_plan(any_day=None):
         vols, longs = _progression(p, dist, total)
         vol, long_km = vols[min(k, len(vols) - 1)], longs[min(k, len(longs) - 1)]
         phase, phase_label = _phase(weeks_left, total)
-        summary.update(event=event["name"], event_date=event["event_date"], distance_km=dist,
+        summary.update(event=event["name"], event_id=event["id"], event_date=event["event_date"], distance_km=dist,
                        weeks_to_go=weeks_left, week_number=k + 1, total_weeks=total + 1,
                        phase=phase, phase_label=phase_label, target_km=vol, long_km=long_km)
+        gs = goal_seconds(event)
+        pred = predicted_seconds(p, dist)
+        summary.update(predicted_time=_fmt_hms(pred), predicted_pace=sug._fmt_pace(pred / dist))
+        if gs:
+            p = {**p, "goal_mp": gs / dist}
+            summary.update(goal_time=_fmt_hms(gs), goal_pace=sug._fmt_pace(gs / dist),
+                           goal_gap_min=round((pred - gs) / 60, 1))
     else:
         dist, phase, phase_label = 10.0, "build", "Fight prep"
         vol = round(max(p["weekly_km"], 15))
@@ -327,6 +354,8 @@ def week_plan(any_day=None):
     club_km = sum((club_runs[d]["km"] or p["typical_km"]) for d, r in layout.items() if r == "club")
 
     quality_km = sug._round_km(min(max(p["typical_km"] * 1.1, 6), 16 if dist == 42.2 else 12))
+    if dist == 42.2 and phase == "peak":
+        quality_km = sug._round_km(min(max(vol * 0.25, 12), 20))   # marathon-pace runs need some length
     n_easy_days = sum(1 for v in layout.values() if v == "easy") or 1
     easy_km = sug._round_km(max((vol - club_km - (long_km if long_needed else 0) - (quality_km if quality_needed else 0))
                                 / n_easy_days, 4))

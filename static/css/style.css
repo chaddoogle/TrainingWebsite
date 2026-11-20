@@ -492,3 +492,5 @@ button.sleep-col, button.bal-col { background: none; border: none; padding: 0; f
 .spark-hit:hover { fill: var(--accent); fill-opacity: 0.35; }
 .clickable { cursor: pointer; }
 .clickable .run-card:hover { border-color: var(--accent); }
+.goal-chip { cursor: pointer; }
+.goal-chip:hover { border-color: var(--accent); }

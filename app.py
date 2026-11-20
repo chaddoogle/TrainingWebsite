@@ -22,6 +22,7 @@ app.secret_key = config.SECRET_KEY
 
 db.init_db()
 db.seed_defaults()
+db.seed_goal_time()
 app.jinja_env.globals['guess_kind'] = db.guess_session_kind
 
 
@@ -697,6 +698,19 @@ def api_event_target_weight(event_id):
 @app.route("/api/sleep")
 def api_sleep():
     return jsonify(life.sleep_report(max(7, min(30, int(request.args.get("nights", 14))))))
+
+
+@app.route("/api/events/<int:event_id>/goal", methods=["POST"])
+def api_event_goal(event_id):
+    raw = (request.get_json(force=True).get("goal_time") or "").strip()
+    if raw:
+        parts = raw.split(":")
+        if not (2 <= len(parts) <= 3 and all(x.isdigit() for x in parts)):
+            return jsonify({"ok": False, "error": "Use h:mm or h:mm:ss, e.g. 3:36"}), 400
+        h, m, sec = (int(parts[0]), int(parts[1]), int(parts[2]) if len(parts) == 3 else 0)
+        raw = f"{h}:{m:02d}:{sec:02d}"
+    db.set_event_goal_time(event_id, raw or None)
+    return jsonify({"ok": True, "goal_time": raw or None})
 
 
 @app.route("/api/balance")
