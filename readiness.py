@@ -45,12 +45,21 @@ def hr_profile():
     """HR zones for workout targets.
 
     Priority:
-      1. Strava athlete/zones (user-configured, most accurate)
-      2. Karvonen formula from recorded max HR + Garmin resting HR
+      1. Garmin Connect zones (what your watch uses)
+      2. Strava athlete/zones
+      3. Karvonen formula from a robust recorded max HR + Garmin resting HR
     Returns None if no HR data available at all."""
     import strava as _strava
+    import garmin as _garmin
 
-    # ── 1. Strava-configured zones ────────────────────────────────────────────
+    # ── 1. Garmin Connect zones ───────────────────────────────────────────────
+    g = _garmin.get_cached_hr_zones()
+    if g and len(g.get("zones") or []) >= 5:
+        rests = [w["resting_hr"] for w in db.get_wellness(14) if w.get("resting_hr")]
+        rest_hr = round(median(rests)) if rests else (g.get("rest_hr") or 60)
+        return {"max_hr": g["max_hr"], "rest_hr": rest_hr, "zones": g["zones"], "source": "garmin"}
+
+    # ── 2. Strava-configured zones ────────────────────────────────────────────
     strava_zones = _strava.get_cached_hr_zones()
     if strava_zones and len(strava_zones) >= 5:
         z = strava_zones
@@ -64,7 +73,9 @@ def hr_profile():
     maxes = [r["max_hr"] for r in runs if r.get("max_hr")]
     if not maxes:
         return None
-    max_hr = max(maxes)
+    # Ignore one-off sensor spikes: use the 3rd-highest reading when there are enough runs
+    maxes.sort(reverse=True)
+    max_hr = maxes[2] if len(maxes) >= 10 else maxes[0]
     rests = [w["resting_hr"] for w in db.get_wellness(14) if w.get("resting_hr")]
     rest_hr = round(median(rests)) if rests else 60
     reserve = max_hr - rest_hr
@@ -85,7 +96,8 @@ def hr_profile():
 def run_effort(run, hr=None, typical_pace=None):
     """0–1 effort for a run: heart-rate reserve if known, else pace-based."""
     if hr and run.get("avg_hr"):
-        return _clamp((run["avg_hr"] - hr["rest_hr"]) / max(hr["max_hr"] - hr["rest_hr"], 1), 0.3, 1.0)
+        rest = hr.get("rest_hr") or 60
+        return _clamp((run["avg_hr"] - rest) / max(hr["max_hr"] - rest, 1), 0.3, 1.0)
     pace = run.get("avg_pace_sec_km") or 0
     if pace and typical_pace:
         # typical (easy) pace ≈ 0.6 effort; faster runs scale up

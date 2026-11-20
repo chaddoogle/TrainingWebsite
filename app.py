@@ -937,6 +937,10 @@ def api_sync_all():
         except Exception:
             pass
         try:
+            garmin.fetch_hr_zones()
+        except Exception as e:
+            print(f"[garmin] HR zones: {e}")
+        try:
             result["weight"] = {"synced": garmin.sync_weight()}
         except Exception as e:
             result["weight"] = {"error": str(e)}

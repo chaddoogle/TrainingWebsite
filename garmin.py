@@ -1,3 +1,4 @@
+import json
 from datetime import date, datetime, timedelta
 import database as db
 
@@ -151,3 +152,34 @@ def sync_weight(days=120):
         db.upsert_weight(d[:10], round(grams / 1000, 2), w.get("bodyFat"))
         added += 1
     return added
+
+
+def fetch_hr_zones():
+    """Heart-rate zones set in Garmin Connect (the ones your watch uses).
+    Prefers the running zones, else the default zones. Cached in settings."""
+    client = _get_client()
+    data = client.connectapi("/biometric-service/heartRateZones") or []
+    if isinstance(data, dict):
+        data = [data]
+    pick = (next((z for z in data if (z.get("sport") or "").upper() == "RUNNING"), None)
+            or next((z for z in data if (z.get("sport") or "").upper() == "DEFAULT"), None)
+            or (data[0] if data else None))
+    if not pick or not pick.get("zone1Floor"):
+        return None
+    floors = [int(pick[f"zone{i}Floor"]) for i in range(1, 6)]
+    max_hr = int(pick.get("maxHeartRateUsed") or floors[4] + 15)
+    names = ["Warm up", "Easy", "Aerobic", "Threshold", "Maximum"]
+    zones = [{"zone": i + 1, "name": names[i], "low": floors[i],
+              "high": (floors[i + 1] - 1) if i < 4 else max_hr} for i in range(5)]
+    db.set_setting("garmin_hr_zones", json.dumps({
+        "zones": zones, "max_hr": max_hr, "rest_hr": pick.get("restingHeartRateUsed"),
+        "method": pick.get("trainingMethod")}))
+    return zones
+
+
+def get_cached_hr_zones():
+    raw = db.get_setting("garmin_hr_zones")
+    try:
+        return json.loads(raw) if raw else None
+    except Exception:
+        return None
