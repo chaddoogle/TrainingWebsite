@@ -426,10 +426,16 @@ function renderWeek(events, activities) {
     const dtStr = ev.start.dateTime; if (!dtStr) continue;
     const dayIdx = days.findIndex(d => isoDate(d) === dtStr.slice(0,10));
     if (dayIdx < 0) continue;
-    const sh = parseInt(dtStr.slice(11,13)), sm = parseInt(dtStr.slice(14,16));
+    let sh = parseInt(dtStr.slice(11,13)), sm = parseInt(dtStr.slice(14,16));
     const endStr = ev.end?.dateTime || dtStr;
     const eh = parseInt(endStr.slice(11,13)), em = parseInt(endStr.slice(14,16));
-    const dur = Math.max((eh*60+em) - (sh*60+sm), 20);
+    let dur = Math.max((eh*60+em) - (sh*60+sm), 20);
+    // Completed runs are drawn for the time you actually ran, not the planned slot
+    const ranAct = actByEventId[ev.id] || ev._activity;
+    if (ranAct && ranAct.start_time && ranAct.duration_sec) {
+      sh = parseInt(ranAct.start_time.slice(0,2)); sm = parseInt(ranAct.start_time.slice(3,5));
+      dur = Math.max(Math.round(ranAct.duration_sec / 60), 20);
+    }
     ev._top    = Math.max((sh - CAL_START) * HOUR_PX + (sm / 60) * HOUR_PX, 0);
     ev._height = Math.max((dur / 60) * HOUR_PX, 20);
     ev._startLabel = `${String(sh).padStart(2,'0')}:${String(sm).padStart(2,'0')}`;
