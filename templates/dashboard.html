@@ -46,12 +46,18 @@
 <section class="card week-card">
   <div class="card-header-row">
     <div>
-      <div class="eyebrow">This week</div>
+      <div class="week-nav">
+        <button class="btn btn-ghost btn-sm" onclick="shiftDashWeek(-1)" aria-label="Previous week">&#8249;</button>
+        <div class="eyebrow" id="weekTitle" style="margin:0;">This week</div>
+        <button class="btn btn-ghost btn-sm" onclick="shiftDashWeek(1)" aria-label="Next week">&#8250;</button>
+        <button class="btn btn-ghost btn-sm" id="weekTodayBtn" onclick="shiftDashWeek(0)" style="display:none;">Today</button>
+      </div>
       <div class="week-headline" id="weekHeadline">—</div>
     </div>
     <div class="week-progress"><div class="week-progress-fill" id="weekProgress"></div></div>
   </div>
   <div class="week-strip" id="weekStrip"></div>
+  <div class="day-detail" id="dayDetail" style="display:none;"></div>
 </section>
 
 <!-- Training Summary -->
@@ -275,20 +281,146 @@ async function loadTodayPlan() {
     <a href="/training?tab=calendar" class="btn btn-ghost btn-sm">Plan it on the calendar →</a>`;
 }
 
+// ── Week strip + day detail ─────────────────────────────────────────────────
+let weekData = null, weekOffset = 0, selectedDay = null;
+
+function isoLocal(d) { return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; }
+
+function shiftDashWeek(delta) {
+  weekOffset = delta === 0 ? 0 : weekOffset + delta;
+  selectedDay = null;
+  loadWeek();
+}
+
+function mtStatus(m) {
+  const att = m.attended != null ? m.attended : m.assumed_attended;
+  if (!m.past) return {cls: 'pill-planned', icon: '🥊', txt: m.time || 'MT'};
+  if (att === 0 || att === false) return {cls: 'pill-missed', icon: '✗', txt: m.time || 'MT'};
+  const r = m.rating != null ? m.rating : m.assumed_rating;
+  const q = m.attended == null ? '?' : '';
+  return {cls: '', icon: '🥊', txt: `${m.time || 'MT'}${att ? ' ✓' + q : ' ?'}${r != null && att ? ' ' + Math.round(r) : ''}`};
+}
+
 async function loadWeek() {
-  const w = await (await fetch('/api/week')).json();
+  const anchor = new Date(); anchor.setDate(anchor.getDate() + weekOffset * 7);
+  const w = await (await fetch(`/api/week?start=${isoLocal(anchor)}`)).json();
+  weekData = w;
+  const startLbl = grDate(w.start, {day: 'numeric', month: 'short'});
+  document.getElementById('weekTitle').textContent =
+    w.is_current ? 'This week' : weekOffset === -1 ? 'Last week' : weekOffset === 1 ? 'Next week' : `Week of ${startLbl}`;
+  document.getElementById('weekTodayBtn').style.display = w.is_current ? 'none' : '';
   document.getElementById('weekHeadline').innerHTML =
     `<strong>${w.runs_done}</strong> / ${w.run_target} runs · <strong>${w.km}</strong> km · <strong>${w.mt_count}</strong> Muay Thai`;
   document.getElementById('weekProgress').style.width = Math.min(100, w.runs_done / w.run_target * 100) + '%';
   document.getElementById('weekStrip').innerHTML = w.days.map(d => {
     const isToday = d.date === w.today, past = d.date < w.today;
-    const pills = d.runs.map(r => `<span class="pill pill-run">🏃 ${r.km} km</span>`).join('')
-      + d.mt.map(m => `<span class="pill pill-mt${m.done ? '' : ' pill-planned'}">🥊 ${m.time || 'MT'}</span>`).join('');
+    const pills = d.runs.map(r => `<span class="pill pill-run">🏃 ${r.distance_km} km</span>`).join('')
+      + d.mt.map(m => { const st = mtStatus(m); return `<span class="pill pill-mt ${st.cls}">${st.icon} ${st.txt}</span>`; }).join('')
+      + d.planned.map(p => `<span class="pill pill-plan${past ? ' pill-missed' : ''}">○ ${grEsc(p.time)} run</span>`).join('');
     const empty = !pills ? `<span class="day-empty">${past ? 'Rest' : ''}</span>` : '';
-    return `<div class="day-cell${isToday ? ' is-today' : ''}">
+    return `<button class="day-cell${isToday ? ' is-today' : ''}${d.date === selectedDay ? ' is-selected' : ''}" onclick="selectDay('${d.date}')">
       <div class="day-name">${grDate(d.date, {weekday: 'short'})}<span>${Number(d.date.slice(8))}</span></div>
-      ${pills}${empty}</div>`;
+      ${pills}${empty}</button>`;
   }).join('');
+  if (!selectedDay && w.is_current) selectedDay = w.today;
+  if (selectedDay) renderDayDetail(selectedDay); else document.getElementById('dayDetail').style.display = 'none';
+}
+
+function selectDay(dateStr) {
+  selectedDay = selectedDay === dateStr ? null : dateStr;
+  document.querySelectorAll('.day-cell').forEach(c => c.classList.toggle('is-selected', c.getAttribute('onclick').includes(`'${selectedDay}'`)));
+  if (selectedDay) renderDayDetail(selectedDay); else document.getElementById('dayDetail').style.display = 'none';
+}
+
+function fmtSleep(sec) { if (!sec) return null; const h = Math.floor(sec/3600), m = Math.round((sec%3600)/60); return `${h}h ${String(m).padStart(2,'0')}m`; }
+
+async function renderDayDetail(dateStr) {
+  const d = weekData.days.find(x => x.date === dateStr); if (!d) return;
+  const el = document.getElementById('dayDetail');
+  const isPast = dateStr < weekData.today, isToday = dateStr === weekData.today;
+  const w = d.wellness || {};
+  const well = [
+    w.sleep_sec && ['Sleep', fmtSleep(w.sleep_sec)],
+    w.body_battery_high != null && ['Body Battery', w.body_battery_high],
+    w.resting_hr && ['Resting HR', `${w.resting_hr} bpm`],
+    w.hrv_weekly_avg && ['HRV', `${Math.round(w.hrv_weekly_avg)} ms`],
+    w.avg_stress != null && ['Stress', w.avg_stress],
+    w.steps && ['Steps', Number(w.steps).toLocaleString('en-GB')],
+  ].filter(Boolean);
+
+  let html = `<div class="day-detail-head">
+      <h3>${grDate(dateStr, {weekday: 'long', day: 'numeric', month: 'long'})}</h3>
+      <button class="btn btn-ghost btn-sm" onclick="selectDay('${dateStr}')">Close</button></div>`;
+  if (well.length) html += `<div class="day-well">${well.map(([l, v]) => `<div class="metric"><span class="metric-label">${l}</span><span class="metric-value">${v}</span></div>`).join('')}</div>`;
+
+  html += `<div class="day-section"><div class="eyebrow">Runs</div>`;
+  html += d.runs.length ? `<div class="run-feed">${d.runs.map(grRunCard).join('')}</div>`
+                        : `<p class="muted day-none">${isPast ? 'No runs logged.' : 'No runs yet.'}</p>`;
+  html += `</div>`;
+
+  if (d.planned.length) {
+    html += `<div class="day-section"><div class="eyebrow">Planned runs</div>` + d.planned.map(p => `
+      <div class="day-row"><div><strong>${grEsc(p.title)}</strong><div class="muted" style="font-size:0.8rem;">${grEsc(p.time)} · ${p.duration_min || '?'} min · ${grEsc(p.calendar)}</div></div>
+      <span class="chip">${isPast ? 'Missed — removed on next sync' : 'Planned'}</span></div>`).join('') + `</div>`;
+  }
+
+  html += `<div class="day-section"><div class="eyebrow">Muay Thai</div>`;
+  if (!d.mt.length) html += `<p class="muted day-none">No sessions.</p>`;
+  d.mt.forEach((m, i) => {
+    const att = m.attended != null ? m.attended : m.assumed_attended;
+    const r = m.rating != null ? m.rating : m.assumed_rating;
+    const on = (x) => x ? ' is-on' : '';
+    html += `<div class="session-row${att === 0 || att === false ? ' is-missed' : ''}">
+      <div class="session-info"><strong>🥊 ${grEsc(m.title || 'Session')}</strong>
+        <div class="muted" style="font-size:0.8rem;">${grEsc(m.time || '')}${m.duration_min ? ` · ${m.duration_min} min` : ''} · ${grEsc(m.calendar_name || '')}
+        ${m.re_score != null && att ? ` · Effort ${m.re_score} (${grEsc(m.recovery_label || '')})` : ''}</div></div>`;
+    if (!m.past) {
+      html += `<span class="chip">Upcoming</span>`;
+    } else {
+      html += `<div class="session-controls">
+        <div class="seg">
+          <button class="seg-btn${on(m.attended === 1)}" onclick="saveDaySession('${dateStr}', ${i}, {attended:true})">✓ Went</button>
+          <button class="seg-btn${on(m.attended === 0)}" onclick="saveDaySession('${dateStr}', ${i}, {attended:false, rating:null})">✗ Didn't go</button>
+        </div>
+        ${m.attended == null && att != null ? `<span class="muted" style="font-size:0.72rem;">assumed ${att ? 'went' : 'missed'}</span>` : ''}
+        ${att === 0 || att === false ? '' : `<div class="rate-row">${Array.from({length: 10}, (_, k) => k + 1).map(n =>
+          `<button class="rate-btn${on(m.rating != null && Math.round(m.rating) === n)}${m.rating == null && r != null && Math.round(r) === n ? ' is-assumed' : ''}"
+             onclick="saveDaySession('${dateStr}', ${i}, {attended:true, rating:${n}})">${n}</button>`).join('')}</div>`}
+      </div>`;
+    }
+    html += `</div>`;
+  });
+  html += `</div>`;
+
+  if (!isPast) html += `<div class="day-section"><div class="eyebrow">Suggested ${isToday ? 'today' : 'for this day'}</div><div id="daySug" class="muted">Loading…</div></div>`;
+  el.innerHTML = html;
+  el.style.display = '';
+
+  if (!isPast) {
+    const data = await (await fetch(`/api/suggestions?date=${dateStr}`)).json();
+    if (selectedDay !== dateStr) return;
+    const notes = (data.context && data.context.notes) || [];
+    document.getElementById('daySug').innerHTML =
+      (notes.length ? `<div style="margin-bottom:0.5rem;"><span class="chip">Adjusted: ${grEsc(notes.join('; '))}</span></div>` : '')
+      + `<div class="sug-mini-grid">` + (data.suggestions || []).slice(0, 3).map(s => `
+        <div class="sug-mini"><div style="font-weight:600;">${s.icon || '🏃'} ${grEsc(s.type)}</div>
+          <div class="plan-big" style="font-size:1.5rem;">${s.distance_km}<small> km</small></div>
+          <div class="plan-line">${grEsc(s.target_pace)}</div>
+          ${s.target_hr ? `<div class="plan-line">♥ ${grEsc(s.target_hr)}</div>` : ''}</div>`).join('') + `</div>`;
+  }
+}
+
+async function saveDaySession(dateStr, idx, fields) {
+  const m = weekData.days.find(x => x.date === dateStr).mt[idx];
+  const res = await fetch(`/api/calendar/session/${encodeURIComponent(m.event_id)}`, {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({account_id: m.account_id, calendar_name: m.calendar_name, title: m.title,
+                          date: dateStr, time: m.time, duration_min: m.duration_min, ...fields}),
+  });
+  const data = await res.json();
+  if (!data.ok) { alert(data.error || 'Could not save'); return; }
+  await loadWeek();          // refresh pills, counts and the open day
+  loadReadiness(); loadTodayPlan();   // ratings change load → readiness/suggestions
 }
 
 loadReadiness();

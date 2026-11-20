@@ -859,3 +859,14 @@ def link_activity_event(activity_id, event_id, account_id, synced):
 
 def unlink_activity_event(activity_id):
     link_activity_event(activity_id, None, None, None)
+
+
+def get_wellness_range(start_date, end_date):
+    """Garmin daily wellness rows for dates in [start_date, end_date)."""
+    conn = get_db()
+    rows = conn.execute(
+        "SELECT * FROM garmin_daily WHERE date >= ? AND date < ? ORDER BY date ASC",
+        (start_date, end_date),
+    ).fetchall()
+    conn.close()
+    return [dict(r) for r in rows]

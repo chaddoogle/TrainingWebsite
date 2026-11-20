@@ -157,7 +157,9 @@ def _hard_mt_days(day):
 
 
 def _day_context(day):
-    ctx = {"date": day.isoformat(), "readiness": None, "notes": []}
+    today = date.today()
+    ctx = {"date": day.isoformat(), "readiness": None, "notes": [],
+           "same_week": day - timedelta(days=day.weekday()) == today - timedelta(days=today.weekday())}
     if day == date.today():
         try:
             r = rd.get_readiness()
@@ -206,7 +208,8 @@ def _adjust(suggestions, ctx):
     score = ctx["readiness"]
     low = ctx["mt_block"] or (score is not None and score < 50)
     moderate = not low and score is not None and score < 75
-    quality_done = _quality_runs_this_week()
+    # "This week" rules only make sense for days in the current week
+    quality_done = _quality_runs_this_week() if ctx.get("same_week") else 0
 
     out = []
     for s in suggestions:
@@ -216,7 +219,7 @@ def _adjust(suggestions, ctx):
             continue
         if s["type"] == "Interval Session" and moderate:
             continue
-        if s["type"] == "Mileage Builder" and low:
+        if s["type"] == "Mileage Builder" and (low or not ctx.get("same_week")):
             continue
         if hard and quality_done:
             s["priority"] += 3

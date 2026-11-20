@@ -419,40 +419,94 @@ def api_suggestions():
 
 @app.route("/api/week")
 def api_week():
-    """This week (Mon–Sun): runs and Muay Thai sessions per day, vs run target."""
+    """A week (Mon–Sun): runs, Muay Thai sessions (with attendance/rating),
+    planned runs and Garmin wellness per day. ?start=YYYY-MM-DD picks the week."""
     from datetime import date, timedelta
     today = date.today()
-    monday = today - timedelta(days=today.weekday())
-    days = [{"date": (monday + timedelta(days=i)).isoformat(), "runs": [], "mt": []} for i in range(7)]
-    by_date = {d["date"]: d for d in days}
-    for r in db.get_activities_in_range(monday.isoformat(), (monday + timedelta(days=7)).isoformat()):
-        if r.get("type") == "Run":
-            by_date[r["date"]]["runs"].append({"km": r["distance_km"], "name": r["name"]})
-    seen = set()
     try:
-        for s in sess.get_sessions_with_assumptions(days=8):
-            attended = s["attended"] if s.get("attended") is not None else s.get("assumed_attended")
-            if s["session_date"] in by_date and attended:
-                by_date[s["session_date"]]["mt"].append({"title": s.get("title"), "time": s.get("session_time"),
-                                                         "re": s.get("re_score"), "done": True})
-                seen.add((s["session_date"], s.get("session_time")))
+        anchor = date.fromisoformat(request.args["start"]) if request.args.get("start") else today
+    except ValueError:
+        anchor = today
+    monday = anchor - timedelta(days=anchor.weekday())
+    end = monday + timedelta(days=7)
+    days = [{"date": (monday + timedelta(days=i)).isoformat(), "runs": [], "mt": [], "planned": [],
+             "wellness": None} for i in range(7)]
+    by_date = {d["date"]: d for d in days}
+
+    for r in db.get_activities_in_range(monday.isoformat(), end.isoformat()):
+        if r.get("type") == "Run":
+            by_date[r["date"]]["runs"].append(r)
+
+    for w in db.get_wellness_range(monday.isoformat(), end.isoformat()):
+        by_date[w["date"]]["wellness"] = w
+
+    # Sessions already in the tracker (past), with attendance assumptions
+    sessions = {}
+    try:
+        lookback = max(8, (today - monday).days + 8)
+        for s in sess.get_sessions_with_assumptions(days=lookback):
+            if s["session_date"] in by_date:
+                sessions[s["event_id"]] = s
     except Exception:
         pass
+
+    # Outlook: scheduled sessions not yet in the tracker, and planned runs
     if outlook.is_connected():
+        tracked = {c["calendar_name"] for c in db.get_tracked_session_calendars()}
+        linked = db.get_linked_outlook_event_ids()
         try:
-            for ev in outlook.get_events_in_range(today.isoformat(), (monday + timedelta(days=7)).isoformat()):
+            for ev in outlook.get_events_in_range(monday.isoformat(), end.isoformat()):
                 start = (ev.get("start") or {}).get("dateTime") or ""
-                if start[:10] in by_date and outlook.is_locked_calendar(ev.get("_calendar")) \
-                        and (start[:10], start[11:16]) not in seen:
-                    by_date[start[:10]]["mt"].append({"title": ev.get("subject"), "time": start[11:16], "done": False})
+                if ev.get("isAllDay") or start[:10] not in by_date:
+                    continue
+                endt = (ev.get("end") or {}).get("dateTime") or start
+                mins = None
+                try:
+                    from datetime import datetime as _dt
+                    mins = int((_dt.fromisoformat(endt[:19]) - _dt.fromisoformat(start[:19])).total_seconds() // 60)
+                except Exception:
+                    pass
+                cal = ev.get("_calendar") or ""
+                if cal in tracked or outlook.is_locked_calendar(cal):
+                    if ev["id"] not in sessions:
+                        sessions[ev["id"]] = {
+                            "event_id": ev["id"], "account_id": ev.get("_account_id"), "calendar_name": cal,
+                            "title": ev.get("subject"), "session_date": start[:10], "session_time": start[11:16],
+                            "duration_min": mins, "attended": None, "rating": None,
+                            "assumed_attended": None, "assumed_rating": None, "re_score": None, "recovery_label": None,
+                        }
+                elif outlook.is_run_event(ev) and ev["id"] not in linked and not (ev.get("subject") or "").startswith("✅"):
+                    by_date[start[:10]]["planned"].append({
+                        "event_id": ev["id"], "title": ev.get("subject"), "time": start[11:16],
+                        "duration_min": mins, "calendar": cal})
         except Exception:
             pass
+
+    for s in sessions.values():
+        d = by_date.get(s["session_date"])
+        if d is None:
+            continue
+        past = s["session_date"] <= today.isoformat()
+        attended = s["attended"] if s.get("attended") is not None else s.get("assumed_attended")
+        d["mt"].append({
+            "event_id": s["event_id"], "account_id": s.get("account_id"), "calendar_name": s.get("calendar_name"),
+            "title": s.get("title"), "time": s.get("session_time"), "duration_min": s.get("duration_min"),
+            "attended": s.get("attended"), "rating": s.get("rating"),
+            "assumed_attended": s.get("assumed_attended"), "assumed_rating": s.get("assumed_rating"),
+            "re_score": s.get("re_score"), "recovery_label": s.get("recovery_label"),
+            "past": past, "counted": bool(past and attended),
+        })
+    for d in days:
+        d["mt"].sort(key=lambda m: m.get("time") or "")
+        d["runs"].sort(key=lambda r: r.get("start_time") or "")
+
     target = int(db.get_setting("runs_per_week", "5") or 5)
-    runs_done = sum(len(d["runs"]) for d in days)
     return jsonify({
-        "days": days, "today": today.isoformat(), "run_target": target, "runs_done": runs_done,
-        "km": round(sum(r["km"] for d in days for r in d["runs"]), 1),
-        "mt_count": sum(len(d["mt"]) for d in days),
+        "days": days, "today": today.isoformat(), "start": monday.isoformat(),
+        "is_current": monday <= today < end,
+        "run_target": target, "runs_done": sum(len(d["runs"]) for d in days),
+        "km": round(sum(r["distance_km"] for d in days for r in d["runs"]), 1),
+        "mt_count": sum(1 for d in days for m in d["mt"] if m["counted"]),
     })
 
 
