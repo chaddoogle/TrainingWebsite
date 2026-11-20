@@ -708,7 +708,50 @@ def api_calendar_week():
             pass
 
     activities = db.get_activities_in_range(start_str, end_str)
-    return jsonify({"events": events, "activities": activities, "start": start_str})
+
+    # Martial arts sessions this week (attendance / rating), keyed by Outlook event id
+    session_calendars = sorted({c["calendar_name"] for c in db.get_tracked_session_calendars()})
+    sessions = {}
+    try:
+        lookback = max(7, (date.today() - start_dt.date()).days + 7)
+        for s in sess.get_sessions_with_assumptions(days=lookback):
+            if start_str <= s["session_date"] < end_str:
+                sessions[s["event_id"]] = {k: s.get(k) for k in (
+                    "attended", "rating", "assumed_attended", "assumed_rating", "re_score", "recovery_label")}
+    except Exception:
+        pass
+    return jsonify({"events": events, "activities": activities, "start": start_str,
+                    "sessions": sessions, "session_calendars": session_calendars})
+
+
+@app.route("/api/calendar/session/<path:event_id>", methods=["POST"])
+def api_calendar_session(event_id):
+    """Mark attendance and/or rate a Muay Thai/kickboxing session from the calendar.
+    Creates the session record if it hasn't been synced yet (e.g. today's session)."""
+    data = request.get_json(force=True)
+    required = ("account_id", "calendar_name", "date")
+    if any(not data.get(k) for k in required):
+        return jsonify({"ok": False, "error": "Missing session details"}), 400
+    from datetime import date as _date
+    if data["date"] > _date.today().isoformat():
+        return jsonify({"ok": False, "error": "You can log this session once it has started"}), 400
+    cal = next((c for c in db.get_outlook_calendars(int(data["account_id"]))
+                if c["calendar_name"] == data["calendar_name"]), None)
+    db.upsert_martial_arts_session(
+        event_id=event_id, account_id=int(data["account_id"]),
+        calendar_id=cal["calendar_id"] if cal else "", calendar_name=data["calendar_name"],
+        session_date=data["date"], session_time=data.get("time"),
+        duration_min=data.get("duration_min"), title=data.get("title") or data["calendar_name"],
+    )
+    if "attended" in data:
+        a = data["attended"]
+        db.set_session_attendance(event_id, None if a is None else (1 if a else 0))
+    if "rating" in data:
+        r = data["rating"]
+        db.set_session_rating(event_id, None if r is None else max(1.0, min(10.0, float(r))))
+    saved = next((s for s in sess.get_sessions_with_assumptions(days=120) if s["event_id"] == event_id), None)
+    return jsonify({"ok": True, "session": saved and {k: saved.get(k) for k in (
+        "attended", "rating", "assumed_attended", "assumed_rating", "re_score", "recovery_label")}})
 
 
 if __name__ == "__main__":
