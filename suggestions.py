@@ -287,7 +287,7 @@ def _adjust(suggestions, ctx):
                 "distance_km": rec_km,
                 "target_pace": f"{_fmt_pace(slow_pace)[:-4]} or slower /km",
                 "pace_sec_km": slow_pace,
-                "effort": "Very easy (3/10)",
+                "effort": "Very easy (3/10)", "intensity_level": 1, "time_based": False,
                 "description": f"Short and very easy — {', '.join(ctx['notes'])}. Rest is also fine.",
                 "tips": ([f"Heart rate: {hr_targets['Recovery Run']}"] if hr_targets["Recovery Run"] else [])
                         + ["No watch-checking for pace — go by feel"],
@@ -297,8 +297,14 @@ def _adjust(suggestions, ctx):
     for s in out:
         if ctx["notes"]:
             s["context"] = "; ".join(ctx["notes"])
-    out.sort(key=lambda x: x["priority"])
-    return out[:5]
+    seen, uniq = set(), []
+    for sg in sorted(out, key=lambda x: x["priority"]):
+        if sg["type"] in seen:
+            continue
+        seen.add(sg["type"])
+        _finish(sg)
+        uniq.append(sg)
+    return uniq[:16]
 
 
 def _quality_runs_this_week():
@@ -451,8 +457,11 @@ def _base_suggestions():
             "priority": 3,
         })
 
+    suggestions += _variants(p, z, basis)
+    for sg in suggestions:
+        _finish(sg)
     suggestions.sort(key=lambda x: x["priority"])
-    return suggestions[:5]
+    return suggestions
 
 
 def _long_run_cap(goal):
@@ -497,3 +506,76 @@ def _default_suggestions(goal):
             "priority": 3,
         },
     ]
+
+
+# ── More options: different lengths, times and intensities ────────────────────
+
+INTENSITY = {1: "Very easy", 2: "Easy", 3: "Moderate", 4: "Hard", 5: "Very hard"}
+TYPE_INTENSITY = {"Recovery Run": 1, "Easy Run": 2, "Long Run": 2, "Mileage Builder": 2, "Shakeout": 1,
+                  "Club Run": 2, "Hills & Strides": 3, "Marathon-pace Run": 3, "Tempo Run": 4,
+                  "Interval Session": 5, "Fight Conditioning": 5}
+
+
+def _finish(sg):
+    """Every suggestion gets a duration and an intensity level."""
+    if sg.get("distance_km") and sg.get("pace_sec_km") and not sg.get("time_based"):
+        sg["duration_min"] = round(sg["distance_km"] * sg["pace_sec_km"] / 60)
+    lvl = sg.get("intensity_level") or TYPE_INTENSITY.get(sg["type"], 2)
+    sg["intensity_level"], sg["intensity"] = lvl, INTENSITY[lvl]
+
+
+def _variants(p, z, basis):
+    """Extra choices around your usual runs: time-based easy runs, and a range of
+    quality sessions, all from your own paces."""
+    easy_mid = sum(z["easy"]) / 2
+    tempo_mid = sum(z["tempo"]) / 2
+    int_mid = sum(z["interval"]) / 2
+    km_for = lambda minutes, pace: _round_km(minutes * 60 / pace)
+    out = []
+
+    def add(type_, icon, minutes, pace_mid, target, level, desc, tips, prio, hard=False, km=None):
+        km = km or km_for(minutes, pace_mid)
+        out.append({"type": type_, "icon": icon, "distance_km": km, "duration_min": minutes, "time_based": True,
+                    "target_pace": target, "pace_sec_km": round(minutes * 60 / km) if km else round(pace_mid),
+                    "effort": INTENSITY[level], "intensity_level": level, "hard": hard,
+                    "description": desc, "tips": tips, "basis": basis, "priority": prio})
+
+    add("Recovery Run", "💤", 25, easy_mid + 20, f"{_fmt_pace(easy_mid + 20)[:-4]} or slower /km", 1,
+        "25 minutes very easy — for the day after a hard session.", ["Go by feel, not pace"], 6)
+    add("Easy 30 min", "🟢", 30, easy_mid, _fmt_range(*z["easy"]), 2,
+        "A short easy run when you're busy.", ["Conversational the whole way"], 6)
+    add("Easy 45 min", "🟢", 45, easy_mid, _fmt_range(*z["easy"]), 2,
+        "45 minutes at easy pace — the bread and butter of marathon training.", ["Relaxed, steady rhythm"], 6)
+    add("Easy 60 min", "🟢", 60, easy_mid, _fmt_range(*z["easy"]), 2,
+        "An hour easy for extra aerobic volume.", ["Take water if it's warm"], 7)
+    add("Easy + Strides", "🟢", 40, easy_mid, _fmt_range(*z["easy"]), 2,
+        "35 minutes easy, then 6 × 20 s relaxed fast strides with full recovery.",
+        ["Strides are quick but smooth, not sprints"], 7)
+
+    prog_km = _round_km(_clamp(p["typical_km"], 5, 12))
+    add("Progression Run", "🟠", round(prog_km * (easy_mid + tempo_mid) / 2 / 60), (easy_mid + tempo_mid) / 2,
+        f"{_fmt_pace(z['easy'][1])[:-4]} → {_fmt_pace(z['tempo'][0])}", 3,
+        f"{prog_km} km starting easy and finishing the last third at tempo pace.",
+        ["Each third a little quicker", "Should finish strong, not wrecked"], 8, hard=True, km=prog_km)
+    add("Fartlek", "🟠", 40, easy_mid * 0.92, f"easy / {_fmt_pace(int_mid)}", 4,
+        "40 minutes: 10 min easy, then 8 × (1 min fast / 1 min easy), then easy to finish.",
+        ["Fast = about 5K effort", "Great for fighters — it's like rounds"], 9, hard=True)
+    add("Hill Repeats", "🟠", 40, easy_mid, "hard uphill effort", 4,
+        "Warm up 15 min, 8 × 60 s hard up a hill, jog down to recover, cool down.",
+        ["Drive the arms, stay tall", "Builds strength and power"], 9, hard=True)
+    cruise = 3 * 10 * 60 / tempo_mid
+    add("Cruise Intervals", "🟠", 55, (cruise * tempo_mid + (55 * 60 - cruise * tempo_mid)) / (cruise + (55 * 60 - cruise * tempo_mid) / easy_mid),
+        _fmt_range(*z["tempo"]), 4,
+        f"Warm up, 3 × 10 min at threshold ({_fmt_range(*z['tempo'])}) with 2 min jog, cool down.",
+        ["Easier to hold than one long tempo"], 10, hard=True)
+    add("400s", "🔴", 45, easy_mid * 0.95, _fmt_pace(int_mid * 0.97), 5,
+        f"Warm up, 10 × 400 m at {_fmt_pace(int_mid * 0.97)} with 200 m jog, cool down.",
+        ["Fast but controlled — same pace every rep"], 11, hard=True)
+    add("1 km Repeats", "🔴", 50, easy_mid * 0.95, _fmt_range(*z["interval"]), 5,
+        f"Warm up, 5 × 1 km at {_fmt_range(*z['interval'])} with 2 min jog, cool down.",
+        ["Classic 5K/10K session"], 11, hard=True)
+    long_fast = _round_km(_clamp(p["longest_km"], 10, 30))
+    add("Long Run, Fast Finish", "🔵", round(long_fast * easy_mid / 60), easy_mid, f"easy → last 3 km at {_fmt_pace(tempo_mid * 1.05)}", 3,
+        f"{long_fast} km easy with the final 3 km at around marathon effort.",
+        ["Only if your legs feel good at halfway"], 12, hard=True, km=long_fast)
+    return out

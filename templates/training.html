@@ -150,6 +150,7 @@
           <div class="suggestion-dist">{{ s.distance_km }} km</div>
           {% if s.target_pace != '—' and s.target_pace != 'Comfortable' %}
           <div class="suggestion-pace">{{ s.target_pace }}</div>
+          {% if s.duration_min %}<div class="suggestion-pace">&#9201; ~{{ s.duration_min }} min &middot; {{ s.intensity }}</div>{% endif %}
           {% if s.target_hr %}<div class="suggestion-pace">&#9829; {{ s.target_hr }}</div>{% endif %}
           {% endif %}
         </div>
@@ -590,8 +591,8 @@ function sugDurationMin(s) {
   return (s.pace_sec_km && s.distance_km) ? Math.round(s.distance_km * s.pace_sec_km / 60) : null;
 }
 function sugLabel(s) {
-  return [s.type, s.distance_km ? `${s.distance_km} km` : null,
-          s.target_pace && s.target_pace !== '—' ? s.target_pace : null].filter(Boolean).join(' · ');
+  return [s.type, s.distance_km ? `${s.distance_km} km` : null, s.duration_min ? `~${s.duration_min} min` : null]
+    .filter(Boolean).join(' · ');
 }
 
 let overlayEvent = null;
@@ -632,7 +633,15 @@ async function openRunOverlay(ev, anchorEl) {
     if (overlayNotes.length) html += `<div class="chip" style="margin-bottom:0.5rem;">Adjusted: ${escHtml(overlayNotes.join('; '))}</div>`;
     html += `<label style="font-size:0.75rem;color:var(--text-muted);display:block;margin-bottom:0.25rem;">Suggested session</label>
       <select id="overlaySugSelect" style="width:100%;background:var(--surface-2);border:1px solid var(--border);border-radius:6px;padding:0.4rem 0.5rem;color:var(--text);font-size:0.85rem;margin-bottom:0.5rem;">`
-      + overlaySuggestions.map((s,i) => `<option value="${i}">${s.icon||'🏃'} ${escHtml(sugLabel(s))}</option>`).join('')
+      + (() => {
+          // Group options by intensity so it's easy to pick easy vs hard
+          const groups = {};
+          overlaySuggestions.forEach((s, i) => { (groups[s.intensity || 'Other'] = groups[s.intensity || 'Other'] || []).push([s, i]); });
+          const order = ['Very easy', 'Easy', 'Moderate', 'Hard', 'Very hard', 'Other'];
+          return order.filter(g => groups[g]).map(g => `<optgroup label="${g}">`
+            + groups[g].map(([s, i]) => `<option value="${i}">${s.icon||'🏃'} ${escHtml(sugLabel(s))}</option>`).join('')
+            + '</optgroup>').join('');
+        })()
       + `</select><div id="overlaySugDesc" style="font-size:0.78rem;color:var(--text-muted);margin-bottom:0.6rem;"></div>
       <button id="overlayApplyBtn" class="btn btn-primary" style="width:100%;padding:0.4rem;font-size:0.85rem;" onclick="applyRunSuggestion()">Use this session</button>`;
   }

@@ -520,10 +520,11 @@ async function renderDayDetail(dateStr) {
     }
     document.getElementById('daySug').innerHTML =
       (notes.length ? `<div style="margin-bottom:0.5rem;"><span class="chip">Adjusted: ${grEsc(notes.join('; '))}</span></div>` : '')
-      + `<div class="sug-mini-grid">` + (data.suggestions || []).slice(0, 3).map(s => `
+      + `<div class="sug-mini-grid">` + (data.suggestions || []).slice(0, 6).map(s => `
         <div class="sug-mini"><div style="font-weight:600;">${s.icon || '🏃'} ${grEsc(s.type)}</div>
           <div class="plan-big" style="font-size:1.5rem;">${s.distance_km}<small> km</small></div>
           <div class="plan-line">${grEsc(s.target_pace)}</div>
+          ${s.duration_min ? `<div class="plan-line">⏱ ~${s.duration_min} min · ${grEsc(s.intensity || '')}</div>` : ''}
           ${s.target_hr ? `<div class="plan-line">♥ ${grEsc(s.target_hr)}</div>` : ''}</div>`).join('') + `</div>`;
   }
 }
