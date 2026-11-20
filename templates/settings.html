@@ -131,15 +131,21 @@
       <div style="display:grid; grid-template-columns: 1fr auto auto; gap:0.35rem 1rem; align-items:center;">
         <div style="font-size:0.72rem; color:var(--text-muted); font-weight:600; text-transform:uppercase; letter-spacing:0.04em;"></div>
         <div style="font-size:0.72rem; color:var(--text-muted); font-weight:600; text-transform:uppercase; letter-spacing:0.04em; text-align:center;">Show</div>
-        <div style="font-size:0.72rem; color:var(--text-muted); font-weight:600; text-transform:uppercase; letter-spacing:0.04em; text-align:center;">Track sessions</div>
+        <div style="font-size:0.72rem; color:var(--text-muted); font-weight:600; text-transform:uppercase; letter-spacing:0.04em; text-align:center;">Session type</div>
         {% for cal in acc.calendars %}
         <span style="font-size:0.9rem;">{{ cal.calendar_name }}</span>
         <input type="checkbox" {% if cal.enabled %}checked{% endif %}
                onchange="toggleCalendar({{ acc.id }}, '{{ cal.calendar_id }}', {enabled: this.checked})"
                style="width:1rem; height:1rem; cursor:pointer; justify-self:center;" title="Include in calendar view" />
-        <input type="checkbox" {% if cal.track_sessions %}checked{% endif %}
-               onchange="toggleCalendar({{ acc.id }}, '{{ cal.calendar_id }}', {track_sessions: this.checked})"
-               style="width:1rem; height:1rem; cursor:pointer; justify-self:center;" title="Track attendance for this calendar" />
+        {% set kind = cal.session_kind or (guess_kind(cal.calendar_name) if cal.track_sessions else '') %}
+        <select onchange="toggleCalendar({{ acc.id }}, '{{ cal.calendar_id }}', {session_kind: this.value || null})"
+                title="Log attendance and ratings for sessions in this calendar"
+                style="background:var(--surface-2); border:1px solid var(--border); border-radius:6px; padding:0.25rem 0.4rem; color:var(--text); font-size:0.82rem;">
+          <option value="" {% if not kind %}selected{% endif %}>—</option>
+          <option value="muaythai" {% if kind == 'muaythai' %}selected{% endif %}>🥊 Muay Thai</option>
+          <option value="kickboxing" {% if kind == 'kickboxing' %}selected{% endif %}>🥋 Kickboxing</option>
+          <option value="gym" {% if kind == 'gym' %}selected{% endif %}>🏋️ Gym</option>
+        </select>
         {% endfor %}
       </div>
       {% else %}

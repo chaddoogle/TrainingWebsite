@@ -108,6 +108,10 @@ def init_db():
         "ALTER TABLE activities ADD COLUMN outlook_synced TEXT",
         "ALTER TABLE activities ADD COLUMN avg_hr INTEGER",
         "ALTER TABLE activities ADD COLUMN max_hr INTEGER",
+        "ALTER TABLE events ADD COLUMN outlook_event_id TEXT",
+        "ALTER TABLE events ADD COLUMN outlook_account_id INTEGER",
+        "ALTER TABLE events ADD COLUMN source TEXT DEFAULT 'app'",
+        "ALTER TABLE outlook_calendar_prefs ADD COLUMN session_kind TEXT",
     ):
         try:
             conn.execute(col_sql)
@@ -870,3 +874,99 @@ def get_wellness_range(start_date, end_date):
     ).fetchall()
     conn.close()
     return [dict(r) for r in rows]
+
+
+# ── One-off data seeds ──────────────────────────────────────────────────────────
+
+def seed_defaults():
+    """Add the London Marathon (Sun 25 Apr 2027) once, unless it's already there.
+    It's pushed to Outlook on the next events sync if Outlook doesn't have it."""
+    if get_setting("seeded_london_marathon_2027"):
+        return
+    conn = get_db()
+    exists = conn.execute(
+        "SELECT id FROM events WHERE LOWER(name) LIKE '%london marathon%' AND event_date LIKE '2027-04-2%'"
+    ).fetchone()
+    conn.close()
+    if not exists:
+        upsert_event("London Marathon", "2027-04-25", "race", 10, "Marathon · 42.2 km")
+    set_setting("seeded_london_marathon_2027", "1")
+
+
+def set_event_outlook(event_id, outlook_event_id, account_id, source=None):
+    conn = get_db()
+    if source:
+        conn.execute("UPDATE events SET outlook_event_id=?, outlook_account_id=?, source=? WHERE id=?",
+                     (outlook_event_id, account_id, source, event_id))
+    else:
+        conn.execute("UPDATE events SET outlook_event_id=?, outlook_account_id=? WHERE id=?",
+                     (outlook_event_id, account_id, event_id))
+    conn.commit()
+    conn.close()
+
+
+def get_event(event_id):
+    conn = get_db()
+    row = conn.execute("SELECT * FROM events WHERE id = ?", (event_id,)).fetchone()
+    conn.close()
+    return dict(row) if row else None
+
+
+def set_calendar_session_kind(account_id, calendar_id, kind):
+    """kind: 'muaythai' | 'kickboxing' | 'gym' | None. Also keeps track_sessions in step."""
+    _kind_cache["at"] = 0
+    conn = get_db()
+    conn.execute(
+        "UPDATE outlook_calendar_prefs SET session_kind = ?, track_sessions = ? WHERE account_id = ? AND calendar_id = ?",
+        (kind, 1 if kind else 0, account_id, calendar_id),
+    )
+    conn.commit()
+    conn.close()
+
+
+# ── Session calendar types ──────────────────────────────────────────────────────
+
+SESSION_KINDS = {
+    "muaythai":   {"label": "Muay Thai",  "icon": "🥊"},
+    "kickboxing": {"label": "Kickboxing", "icon": "🥋"},
+    "gym":        {"label": "Gym",        "icon": "🏋️"},
+}
+
+
+def guess_session_kind(calendar_name):
+    import re
+    n = (calendar_name or "").lower()
+    if re.search(r"kick|eukbc|\bkb\b", n):
+        return "kickboxing"
+    if re.search(r"gym|strength|lift|weights", n):
+        return "gym"
+    return "muaythai"
+
+
+_kind_cache = {"at": 0, "map": {}}
+
+
+def session_kind_map():
+    """{calendar_name: kind} for every tracked session calendar (cached ~5 s)."""
+    import time
+    if time.time() - _kind_cache["at"] < 5:
+        return _kind_cache["map"]
+    conn = get_db()
+    rows = conn.execute(
+        "SELECT calendar_name, session_kind FROM outlook_calendar_prefs WHERE track_sessions = 1"
+    ).fetchall()
+    conn.close()
+    m = {r["calendar_name"]: (r["session_kind"] or guess_session_kind(r["calendar_name"])) for r in rows}
+    _kind_cache.update(at=time.time(), map=m)
+    return m
+
+
+def session_kind_for(calendar_name):
+    """Kind for a calendar: its Settings choice, else Muay Thai if the name says so, else None."""
+    import re
+    kind = session_kind_map().get(calendar_name)
+    if kind:
+        return kind
+    if re.search(r"muay\s*thai|\beumt\b", calendar_name or "", re.I):
+        return "muaythai"
+    return None

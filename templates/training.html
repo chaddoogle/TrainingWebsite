@@ -215,7 +215,8 @@ document.querySelectorAll('.tab-btn').forEach(btn => {
 (function() {
   const params = new URLSearchParams(window.location.search);
   const tab = params.get('tab');
-  if (tab && TAB_PANELS.includes(tab)) switchMainTab(tab);
+  // Deferred so the calendar's variables further down are set up first
+  if (tab && TAB_PANELS.includes(tab)) setTimeout(() => switchMainTab(tab), 0);
 })();
 
 // ════════════════════════════════════════════════════════════════
@@ -253,12 +254,13 @@ const HOUR_PX = 60, CAL_START = 6, CAL_END = 23, TOTAL_H = CAL_END - CAL_START;
 // Calendar palette: separate from the app theme so every event type gets its own colour.
 const CAL_LIGHT = document.documentElement.getAttribute('data-theme') === 'light';
 const CAL_TYPE_COLORS = CAL_LIGHT
-  ? {done:'#0e9aa6', planned:'#41658a', locked:'#c8264a'}
-  : {done:'#53f4ff', planned:'#7fa7d1', locked:'#ff6b8b'};
-const CAL_TYPE_LABELS = {done:'Completed run', planned:'Planned run', locked:'Muay Thai'};
+  ? {done:'#0e9aa6', planned:'#41658a', locked:'#c8264a', muaythai:'#c8264a', kickboxing:'#c75b12', gym:'#7e57c2', event:'#b7791f'}
+  : {done:'#53f4ff', planned:'#7fa7d1', locked:'#ff6b8b', muaythai:'#ff6b8b', kickboxing:'#ff9e64', gym:'#c792ea', event:'#ffd166'};
+const CAL_TYPE_LABELS = {done:'Completed run', planned:'Planned run', locked:'Muay Thai', muaythai:'Muay Thai',
+                         kickboxing:'Kickboxing', gym:'Gym', event:'Race / fight'};
 const COLOR_PALETTE = CAL_LIGHT
-  ? ['#b7791f','#7e57c2','#1b8a5a','#c75b12','#c2185b','#3f51b5','#827717','#00838f']
-  : ['#ffd166','#c792ea','#5ee6a8','#ff9e64','#f78fb3','#9fb4ff','#e6ee9c','#80deea'];
+  ? ['#1b8a5a','#3f51b5','#827717','#00838f','#6d4c41','#546e7a','#2e7d32','#5d4037']
+  : ['#5ee6a8','#9fb4ff','#e6ee9c','#80deea','#d7ccc8','#b0bec5','#a5d6a7','#bcaaa4'];
 const CAL_COLOR_MAP = {};
 let _colorIdx = 0;
 
@@ -272,8 +274,10 @@ function getCalColor(key) {
 
 // Which legend/colour bucket an Outlook event belongs to
 function eventColorKey(ev) {
-  if (actByEventId[ev.id] || (ev.subject || '').startsWith('✅')) return 'done';
-  if (isLockedCalendar(ev._calendar)) return 'locked';
+  if (ev._activity || actByEventId[ev.id] || (ev.subject || '').startsWith('✅')) return 'done';
+  if (sessionKinds[ev._calendar]) return sessionKinds[ev._calendar];
+  if (isLockedCalendar(ev._calendar)) return 'muaythai';
+  if (/^[🏁🥊]/u.test(ev.subject || '') && ev.isAllDay) return 'event';
   if (isRunEvent(ev)) return 'planned';
   return ev._calendar || 'Other';
 }
@@ -304,11 +308,14 @@ async function loadWeekView() {
     const data = await res.json();
     weekSessions = data.sessions || {};
     sessionCalendars = data.session_calendars || [];
+    sessionKinds = data.session_kinds || {};
+    kindInfo = data.kinds || kindInfo;
     renderWeek(data.events||[], data.activities||[]);
   } catch(e) { console.error('Week load error',e); }
 }
 
-let actByEventId = {}, weekSessions = {}, sessionCalendars = [];
+let actByEventId = {}, weekSessions = {}, sessionCalendars = [], sessionKinds = {}, kindInfo = {};
+function kindIcon(ev) { const k = sessionKinds[ev._calendar] || 'muaythai'; return (kindInfo[k] || {}).icon || '🥊'; }
 function isSessionEvent(ev) { return sessionCalendars.includes(ev._calendar) || isLockedCalendar(ev._calendar); }
 function sessionState(ev) {
   const s = weekSessions[ev.id] || {};
@@ -316,9 +323,33 @@ function sessionState(ev) {
   const rating = s.rating != null ? s.rating : s.assumed_rating;
   return {s, attended, rating, confirmed: s.attended != null, rated: s.rating != null};
 }
+function addMinutes(dateStr, hhmm, sec) {
+  const d = new Date(`${dateStr}T${hhmm}:00`); d.setSeconds(d.getSeconds() + Math.max(sec || 0, 600));
+  const pad = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:00`;
+}
+
 function renderWeek(events, activities) {
   actByEventId = {};
   for (const a of activities) if (a.outlook_event_id) actByEventId[a.outlook_event_id] = a;
+  // Completed runs go in the day grid at the time they happened. Runs already
+  // shown through their ✅ Outlook event aren't drawn twice; runs with no start
+  // time stay in the all-day row.
+  const shownEventIds = new Set(events.map(e => e.id));
+  const timedRunIds = new Set();
+  const runBlocks = [];
+  for (const a of activities) {
+    if (a.outlook_event_id && shownEventIds.has(a.outlook_event_id)) { timedRunIds.add(a.id); continue; }
+    if (!a.start_time) continue;
+    timedRunIds.add(a.id);
+    runBlocks.push({
+      id: `act_${a.id}`, _activity: a, _calendar: '', isAllDay: false, categories: [],
+      subject: `🏃 ${a.distance_km} km${a.name && a.name !== 'Run' ? ' · ' + a.name : ''}`,
+      start: {dateTime: `${a.date}T${a.start_time.slice(0,5)}:00`},
+      end: {dateTime: addMinutes(a.date, a.start_time.slice(0,5), a.duration_sec)},
+    });
+  }
+  events = events.concat(runBlocks);
   const today = isoDate(new Date());
   const days = [];
   for (let i = 0; i < 7; i++) {
@@ -343,7 +374,7 @@ function renderWeek(events, activities) {
   while (adGrid.children.length > 1) adGrid.removeChild(adGrid.lastChild);
   days.forEach(d => {
     const ds = isoDate(d);
-    const acts = activities.filter(a => a.date === ds);
+    const acts = activities.filter(a => a.date === ds && !timedRunIds.has(a.id));
     const ods  = events.filter(e => e.isAllDay && (e.start.date === ds || (e.start.dateTime||'').slice(0,10) === ds));
     const cell = document.createElement('div');
     cell.style.cssText = 'border-left:1px solid var(--border);padding:2px;min-height:28px;overflow:hidden;min-width:0;';
@@ -431,7 +462,7 @@ function renderWeek(events, activities) {
         + `left:calc(${lp}% + 1px);width:calc(${wp}% - 2px);`
         + `background:${c}22;border-left:3px ${colorKey === 'planned' ? 'dashed' : 'solid'} ${c};border-radius:3px;`
         + `overflow:hidden;padding:2px 4px;box-sizing:border-box;cursor:default;z-index:2;`;
-      const doneAct = actByEventId[ev.id];
+      const doneAct = actByEventId[ev.id] || ev._activity;
       const isSession = !doneAct && isSessionEvent(ev);
       const isRun = !doneAct && !isSession && isRunEvent(ev), locked = false;
       let badge = doneAct ? ' ✎' : isRun ? ' ▾' : '';
@@ -497,7 +528,7 @@ function updateLegend(events,activities) {
   if(activities.length)seen.add('done');
   for(const ev of events)seen.add(eventColorKey(ev));
   const el=document.getElementById('calLegend');if(!seen.size){el.innerHTML='';return;}
-  const order=['done','planned','locked'];
+  const order=['done','planned','muaythai','kickboxing','gym','event'];
   const keys=[...seen].sort((a,b)=>(order.indexOf(a)+1||99)-(order.indexOf(b)+1||99));
   el.innerHTML=keys.map(name=>{const c=getCalColor(name),label=CAL_TYPE_LABELS[name]||name||'Other';return`<div style="display:flex;align-items:center;gap:0.3rem;"><div style="width:10px;height:10px;border-radius:2px;background:${c};flex-shrink:0;"></div><span style="color:var(--text-muted);">${escHtml(label)}</span></div>`;}).join('');
 }
@@ -687,7 +718,7 @@ function renderSessionOverlay() {
   const st = sessionState(ev);
   const btn = (on, extra='') => `padding:0.35rem 0.6rem;font-size:0.82rem;border-radius:6px;cursor:pointer;border:1px solid ${on ? 'var(--accent)' : 'var(--border)'};background:${on ? 'var(--accent-dim)' : 'var(--surface-2)'};color:${on ? 'var(--accent)' : 'var(--text)'};${extra}`;
   let html = `<div style="display:flex;justify-content:space-between;align-items:start;gap:0.5rem;margin-bottom:0.6rem;">
-      <div><div style="font-weight:600;font-size:0.9rem;">🥊 ${escHtml(ev.subject)}</div>
+      <div><div style="font-weight:600;font-size:0.9rem;">${kindIcon(ev)} ${escHtml(ev.subject)}</div>
       <div style="font-size:0.75rem;color:var(--text-muted);">${fmtShortDate(start.slice(0,10))} · ${start.slice(11,16)} · ${mins} min · ${escHtml(ev._calendar||'')}</div></div>
       <button class="btn btn-ghost" style="padding:0 0.4rem;font-size:1rem;line-height:1.4;" onclick="closeRunOverlay()">×</button></div>`;
   if (!past) {
@@ -734,7 +765,7 @@ async function saveSession(fields) {
     const data = await res.json();
     if (!data.ok) { if (status) status.textContent = data.error || 'Error'; return; }
     weekSessions[ev.id] = data.session || weekSessions[ev.id];
-    for (const k in sugByDate) delete sugByDate[k];   // suggestions depend on Muay Thai load
+    for (const k in sugByDate) delete sugByDate[k];   // suggestions depend on session load
     renderSessionOverlay();
     const st2 = document.getElementById('sessSaveStatus'); if (st2) st2.textContent = '✓ Saved';
     loadWeekView();

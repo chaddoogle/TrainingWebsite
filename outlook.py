@@ -218,23 +218,27 @@ def _fetch_events(token, calendar_id, start_str, end_str):
     else:
         url = f"{GRAPH_BASE}/me/calendarView"
 
-    resp = requests.get(
-        url,
-        headers={
-            "Authorization": f"Bearer {token}",
-            "Prefer": f'outlook.timezone="{LOCAL_TZ}"',
-        },
-        params={
-            "startDateTime": start_str,
-            "endDateTime": end_str,
-            "$select": "id,subject,start,end,bodyPreview,categories,isAllDay",
-            "$orderby": "start/dateTime",
-            "$top": 100,
-        },
-        timeout=10,
-    )
-    resp.raise_for_status()
-    return resp.json().get("value", [])
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "Prefer": f'outlook.timezone="{LOCAL_TZ}"',
+    }
+    params = {
+        "startDateTime": start_str,
+        "endDateTime": end_str,
+        "$select": "id,subject,start,end,bodyPreview,categories,isAllDay",
+        "$orderby": "start/dateTime",
+        "$top": 100,
+    }
+    events = []
+    for _ in range(20):   # follow paging, up to 2,000 events
+        resp = requests.get(url, headers=headers, params=params, timeout=15)
+        resp.raise_for_status()
+        data = resp.json()
+        events.extend(data.get("value", []))
+        url, params = data.get("@odata.nextLink"), None
+        if not url:
+            break
+    return events
 
 
 # ── Write events ───────────────────────────────────────────────────────────────
@@ -275,12 +279,54 @@ def create_event(title, date_str, time_str, duration_min, description=""):
     return event
 
 
+def create_all_day_event(title, date_str, description="", category="George Runs Event"):
+    """All-day event on the primary account's default calendar (shown as free)."""
+    primary = _primary_account()
+    if not primary:
+        raise RuntimeError("No Outlook accounts connected")
+    token = _get_token(primary["id"])
+    d = datetime.strptime(date_str, "%Y-%m-%d")
+    resp = requests.post(
+        f"{GRAPH_BASE}/me/events",
+        headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+        json={
+            "subject": title,
+            "body": {"contentType": "text", "content": description},
+            "isAllDay": True,
+            "showAs": "free",
+            "start": {"dateTime": d.strftime("%Y-%m-%dT00:00:00"), "timeZone": LOCAL_TZ},
+            "end": {"dateTime": (d + timedelta(days=1)).strftime("%Y-%m-%dT00:00:00"), "timeZone": LOCAL_TZ},
+            "categories": [category],
+        },
+        timeout=10,
+    )
+    resp.raise_for_status()
+    event = resp.json()
+    event["_account_id"] = primary["id"]
+    return event
+
+
+def update_all_day_event(event_id, account_id, title, date_str):
+    token = _get_token(account_id)
+    d = datetime.strptime(date_str, "%Y-%m-%d")
+    resp = requests.patch(
+        f"{GRAPH_BASE}/me/events/{event_id}",
+        headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+        json={"subject": title,
+              "start": {"dateTime": d.strftime("%Y-%m-%dT00:00:00"), "timeZone": LOCAL_TZ},
+              "end": {"dateTime": (d + timedelta(days=1)).strftime("%Y-%m-%dT00:00:00"), "timeZone": LOCAL_TZ}},
+        timeout=10,
+    )
+    resp.raise_for_status()
+
+
 LOCKED_CALENDAR_PATTERN = re.compile(r"muay\s*thai|\beumt\b", re.IGNORECASE)
 
 
 def is_locked_calendar(calendar_name):
-    """Events in Muay Thai calendars must never be changed by the app."""
-    return bool(LOCKED_CALENDAR_PATTERN.search(calendar_name or ""))
+    """Events in session calendars (Muay Thai, kickboxing, gym) are never changed
+    by the app — you log attendance / ratings instead."""
+    return bool(LOCKED_CALENDAR_PATTERN.search(calendar_name or "")) or bool(db.session_kind_for(calendar_name))
 
 
 def get_event_calendar_name(event_id, account_id):
@@ -540,3 +586,43 @@ def reconcile_runs(days_back=14, remove_missed=False):
     if remove_missed:
         result["removed"] = len(remove_missed_runs(days_back))
     return result
+
+
+
+# ── Recurring series (weekly schedule) ────────────────────────────────────────
+
+def get_recurring_series():
+    """Series masters (repeating events) in every enabled calendar, with their
+    recurrence pattern — lets the app project sessions months ahead without
+    fetching every occurrence."""
+    out = []
+    for acc in db.get_outlook_accounts():
+        if not acc["enabled"]:
+            continue
+        token = _get_token(acc["id"])
+        if not token:
+            continue
+        for cal in db.get_outlook_calendars(acc["id"], enabled_only=True):
+            url = f"{GRAPH_BASE}/me/calendars/{cal['calendar_id']}/events"
+            params = {"$filter": "type eq 'seriesMaster'",
+                      "$select": "id,subject,start,end,recurrence,isAllDay", "$top": 100}
+            headers = {"Authorization": f"Bearer {token}", "Prefer": f'outlook.timezone="{LOCAL_TZ}"'}
+            try:
+                for _ in range(10):
+                    resp = requests.get(url, headers=headers, params=params, timeout=15)
+                    resp.raise_for_status()
+                    data = resp.json()
+                    for ev in data.get("value", []):
+                        if ev.get("isAllDay") or not ev.get("recurrence"):
+                            continue
+                        out.append({
+                            "subject": ev.get("subject"), "calendar": cal["calendar_name"], "account_id": acc["id"],
+                            "start": ev["start"]["dateTime"][:19], "end": ev["end"]["dateTime"][:19],
+                            "pattern": ev["recurrence"].get("pattern", {}), "range": ev["recurrence"].get("range", {}),
+                        })
+                    url, params = data.get("@odata.nextLink"), None
+                    if not url:
+                        break
+            except Exception as e:
+                print(f"[outlook] could not read repeating events in {cal['calendar_name']}: {e}")
+    return out

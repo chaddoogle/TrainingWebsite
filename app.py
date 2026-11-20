@@ -14,11 +14,14 @@ import outlook
 import sessions as sess
 import suggestions as sug
 import readiness as rd
+import events_sync
 
 app = Flask(__name__)
 app.secret_key = config.SECRET_KEY
 
 db.init_db()
+db.seed_defaults()
+app.jinja_env.globals['guess_kind'] = db.guess_session_kind
 
 
 # ── Page routes ────────────────────────────────────────────────────────────────
@@ -28,6 +31,10 @@ def dashboard():
     connected = strava.is_connected()
     athlete_name = db.get_setting("athlete_name", "")
     garmin_connected = garmin.is_connected()
+    try:
+        events_sync.sync_events()   # throttled: at most every 20 min
+    except Exception as e:
+        print(f"[events] sync failed: {e}")
     upcoming_events = db.get_events(include_past=False)
     return render_template(
         "dashboard.html",
@@ -468,7 +475,9 @@ def api_week():
                     pass
                 cal = ev.get("_calendar") or ""
                 if cal in tracked or outlook.is_locked_calendar(cal):
-                    if ev["id"] not in sessions:
+                    dup = any(x["session_date"] == start[:10] and x.get("session_time") == start[11:16]
+                              and x.get("calendar_name") == cal for x in sessions.values())
+                    if ev["id"] not in sessions and not dup:
                         sessions[ev["id"]] = {
                             "event_id": ev["id"], "account_id": ev.get("_account_id"), "calendar_name": cal,
                             "title": ev.get("subject"), "session_date": start[:10], "session_time": start[11:16],
@@ -488,7 +497,9 @@ def api_week():
             continue
         past = s["session_date"] <= today.isoformat()
         attended = s["attended"] if s.get("attended") is not None else s.get("assumed_attended")
+        kind = db.session_kind_for(s.get("calendar_name")) or "muaythai"
         d["mt"].append({
+            "kind": kind, "kind_label": db.SESSION_KINDS[kind]["label"], "icon": db.SESSION_KINDS[kind]["icon"],
             "event_id": s["event_id"], "account_id": s.get("account_id"), "calendar_name": s.get("calendar_name"),
             "title": s.get("title"), "time": s.get("session_time"), "duration_min": s.get("duration_min"),
             "attended": s.get("attended"), "rating": s.get("rating"),
@@ -500,14 +511,86 @@ def api_week():
         d["mt"].sort(key=lambda m: m.get("time") or "")
         d["runs"].sort(key=lambda r: r.get("start_time") or "")
 
+    plan_summary = None
+    try:
+        import plan as _plan
+        wp = _plan.week_plan(monday)
+        if wp:
+            by_plan = {x["date"]: x for x in wp.pop("days")}
+            for d in days:
+                x = by_plan.get(d["date"], {})
+                d["plan"] = x.get("workout")
+                d["plan_rest"] = x.get("rest", False)
+            plan_summary = wp
+    except Exception as e:
+        print(f"[plan] {e}")
+
     target = int(db.get_setting("runs_per_week", "5") or 5)
     return jsonify({
+        "plan": plan_summary,
         "days": days, "today": today.isoformat(), "start": monday.isoformat(),
         "is_current": monday <= today < end,
         "run_target": target, "runs_done": sum(len(d["runs"]) for d in days),
         "km": round(sum(r["distance_km"] for d in days for r in d["runs"]), 1),
         "mt_count": sum(1 for d in days for m in d["mt"] if m["counted"]),
+        "session_counts": {k: sum(1 for d in days for m in d["mt"] if m["counted"] and m["kind"] == k)
+                           for k in db.SESSION_KINDS},
+        "kinds": db.SESSION_KINDS,
     })
+
+
+@app.route("/api/sessions/pending")
+def api_sessions_pending():
+    """Past sessions (last 10 days) you haven't confirmed, or went to but haven't rated."""
+    from datetime import date, timedelta
+    today = date.today().isoformat()
+    since = (date.today() - timedelta(days=10)).isoformat()
+    out = []
+    try:
+        for s in sess.get_sessions_with_assumptions(days=11):
+            if not (since <= s["session_date"] <= today):
+                continue
+            if s["session_date"] == today and (s.get("session_time") or "00:00") > __import__("datetime").datetime.now().strftime("%H:%M"):
+                continue   # later today
+            unconfirmed = s.get("attended") is None
+            unrated = s.get("attended") == 1 and s.get("rating") is None
+            if unconfirmed or unrated:
+                kind = db.session_kind_for(s.get("calendar_name")) or "muaythai"
+                out.append({
+                    "event_id": s["event_id"], "account_id": s.get("account_id"), "calendar_name": s.get("calendar_name"),
+                    "title": s.get("title"), "date": s["session_date"], "time": s.get("session_time"),
+                    "duration_min": s.get("duration_min"), "attended": s.get("attended"),
+                    "assumed_attended": s.get("assumed_attended"), "assumed_rating": s.get("assumed_rating"),
+                    "kind": kind, "icon": db.SESSION_KINDS[kind]["icon"],
+                })
+    except Exception:
+        pass
+    # Sessions in Outlook that haven't reached the tracker yet
+    if outlook.is_connected():
+        try:
+            from datetime import datetime as _dt
+            known = {(x["date"], x.get("time"), x.get("calendar_name")) for x in out}
+            tracked_rows = db.get_martial_arts_sessions(days=11)
+            tracked_ids = {s["event_id"] for s in tracked_rows}
+            known |= {(s["session_date"], s.get("session_time"), s.get("calendar_name")) for s in tracked_rows}
+            now = _dt.now().strftime("%Y-%m-%dT%H:%M")
+            for ev in outlook.get_events_in_range(since, (date.today() + timedelta(days=1)).isoformat()):
+                start = (ev.get("start") or {}).get("dateTime") or ""
+                cal = ev.get("_calendar") or ""
+                kind = db.session_kind_for(cal)
+                if (not kind or ev.get("isAllDay") or start[:16] > now or ev["id"] in tracked_ids
+                        or (start[:10], start[11:16], cal) in known):
+                    continue
+                endt = (ev.get("end") or {}).get("dateTime") or start
+                mins = int((_dt.fromisoformat(endt[:19]) - _dt.fromisoformat(start[:19])).total_seconds() // 60)
+                out.append({"event_id": ev["id"], "account_id": ev.get("_account_id"), "calendar_name": cal,
+                            "title": ev.get("subject"), "date": start[:10], "time": start[11:16], "duration_min": mins,
+                            "attended": None, "assumed_attended": None, "assumed_rating": None,
+                            "kind": kind, "icon": db.SESSION_KINDS[kind]["icon"]})
+        except Exception as e:
+            print(f"[pending] {e}")
+    out.sort(key=lambda x: (x["date"], x.get("time") or ""), reverse=True)
+    return jsonify({"pending": out})
 
 
 @app.route("/api/readiness")
@@ -529,6 +612,14 @@ def api_set_goal():
 
 # ── Events (fight/race goals) API ─────────────────────────────────────────────
 
+@app.route("/api/events/sync", methods=["POST"])
+def api_events_sync():
+    try:
+        return jsonify({"ok": True, **events_sync.sync_events(force=True)})
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)}), 400
+
+
 @app.route("/api/events", methods=["GET"])
 def api_events_list():
     include_past = request.args.get("include_past", "false").lower() == "true"
@@ -549,6 +640,10 @@ def api_events_create():
         priority=priority,
         notes=data.get("notes", ""),
     )
+    try:
+        events_sync.sync_events(force=True)   # adds it to Outlook unless it's already there
+    except Exception as e:
+        print(f"[events] sync failed: {e}")
     return jsonify({"ok": True, "id": event_id})
 
 
@@ -567,11 +662,13 @@ def api_events_update(event_id):
         notes=data.get("notes", existing["notes"] or ""),
         event_id=event_id,
     )
+    events_sync.on_app_event_changed(event_id)
     return jsonify({"ok": True})
 
 
 @app.route("/api/events/<int:event_id>", methods=["DELETE"])
 def api_events_delete(event_id):
+    events_sync.on_app_event_deleted(db.get_event(event_id))
     db.delete_event(event_id)
     return jsonify({"ok": True})
 
@@ -600,6 +697,9 @@ def api_outlook_toggle_calendar(account_id, calendar_id):
         db.set_outlook_calendar_enabled(account_id, calendar_id, bool(data["enabled"]))
     if "track_sessions" in data:
         db.set_outlook_calendar_track_sessions(account_id, calendar_id, bool(data["track_sessions"]))
+    if "session_kind" in data:
+        kind = data["session_kind"] if data["session_kind"] in db.SESSION_KINDS else None
+        db.set_calendar_session_kind(account_id, calendar_id, kind)
     return jsonify({"ok": True})
 
 
@@ -735,6 +835,15 @@ def api_sync_all():
     result["calendar"] = _reconcile_calendar(remove_missed=all_synced)
     if outlook.is_connected():
         try:
+            import schedule as _schedule
+            result["schedule"] = {"repeating_events": len(_schedule.refresh())}
+        except Exception as e:
+            result["schedule"] = {"error": str(e)}
+        try:
+            result["events"] = events_sync.sync_events(force=True)
+        except Exception as e:
+            result["events"] = {"error": str(e)}
+        try:
             sess.sync_sessions()
             result["sessions"] = {"ok": True}
         except Exception as e:
@@ -774,8 +883,14 @@ def api_calendar_week():
                     "attended", "rating", "assumed_attended", "assumed_rating", "re_score", "recovery_label")}
     except Exception:
         pass
+    kinds = {}
+    for ev in events:
+        k = db.session_kind_for(ev.get("_calendar"))
+        if k:
+            kinds[ev.get("_calendar")] = k
     return jsonify({"events": events, "activities": activities, "start": start_str,
-                    "sessions": sessions, "session_calendars": session_calendars})
+                    "sessions": sessions, "session_calendars": session_calendars,
+                    "session_kinds": kinds, "kinds": db.SESSION_KINDS})
 
 
 @app.route("/api/calendar/session/<path:event_id>", methods=["POST"])

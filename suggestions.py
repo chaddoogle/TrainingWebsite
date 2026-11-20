@@ -133,14 +133,15 @@ def _expected_session_re(ev, stats):
 
 
 def _hard_mt_days(day):
-    """Return (hard session the day before, hard session on the day)."""
+    """Return ([kinds hard the day before], [kinds hard on the day]) — Muay Thai,
+    kickboxing, or a gym session rated 8/10+."""
     prev, same = (day - timedelta(days=1)).isoformat(), day.isoformat()
-    hard = {prev: False, same: False}
+    hard = {prev: set(), same: set()}
     # Sessions already done (rated or assumed) from the Sessions tracker
     for d, x in rd.daily_loads(days=max(3, (date.today() - day).days + 3)).items():
-        if d in hard and x["mt_hard"]:
-            hard[d] = True
-    # Scheduled sessions from Outlook (today / future)
+        if d in hard:
+            hard[d].update(x.get("hard_kinds", []))
+    # Scheduled sessions from Outlook (today / future), using your average rating per calendar
     if day >= date.today() - timedelta(days=1):
         try:
             import outlook
@@ -148,12 +149,15 @@ def _hard_mt_days(day):
                 stats = db.get_session_manual_stats()
                 for ev in outlook.get_events_in_range(prev, (day + timedelta(days=1)).isoformat()):
                     start = (ev.get("start") or {}).get("dateTime") or ""
-                    if start[:10] in hard and outlook.is_locked_calendar(ev.get("_calendar")) \
-                            and _expected_session_re(ev, stats) >= rd.HARD_SESSION_RE:
-                        hard[start[:10]] = True
+                    kind = db.session_kind_for(ev.get("_calendar"))
+                    if start[:10] not in hard or not kind:
+                        continue
+                    avg = (stats.get(ev.get("_calendar"), {}) or {}).get("avg_rating") or 6
+                    if rd.is_hard_session(kind, _expected_session_re(ev, stats), avg):
+                        hard[start[:10]].add(kind)
         except Exception:
             pass
-    return hard[prev], hard[same]
+    return sorted(hard[prev]), sorted(hard[same])
 
 
 def _day_context(day):
@@ -169,10 +173,13 @@ def _day_context(day):
         except Exception:
             pass
     prev_hard, same_hard = _hard_mt_days(day)
+    label = lambda kinds: " & ".join(
+        ("heavy gym" if k == "gym" else "hard " + db.SESSION_KINDS[k]["label"].replace("Kickboxing", "kickboxing"))
+        for k in kinds)
     if prev_hard:
-        ctx["notes"].append("hard Muay Thai the day before")
+        ctx["notes"].append(f"{label(prev_hard)} the day before")
     if same_hard:
-        ctx["notes"].append("hard Muay Thai that day")
+        ctx["notes"].append(f"{label(same_hard)} that day")
     ctx["mt_block"] = prev_hard or same_hard
     return ctx
 
@@ -191,6 +198,18 @@ def get_suggestions_with_context(for_date=None):
     base = _base_suggestions()
     if not base or base[0].get("type", "").startswith("Start Here"):
         return {"suggestions": base, "context": ctx}
+    try:
+        import plan
+        workout, label = plan.workout_for(day)
+    except Exception as e:
+        print(f"[suggestions] plan unavailable: {e}")
+        workout, label = None, None
+    if label:
+        ctx["plan"] = label
+    if workout and workout.get("pace_sec_km"):
+        workout = {**workout, "type": workout["type"], "tips": list(workout.get("tips", [])),
+                   "description": f"Plan: {workout['description']}"}
+        base = [workout] + [b for b in base if b["type"] != workout["type"]]
     return {"suggestions": _adjust(base, ctx), "context": ctx}
 
 
@@ -214,14 +233,15 @@ def _adjust(suggestions, ctx):
     out = []
     for s in suggestions:
         s = dict(s)
-        hard = s["type"] in ("Tempo Run", "Interval Session")
+        s.setdefault("tips", [])
+        hard = s["type"] in ("Tempo Run", "Interval Session") or bool(s.get("hard"))
         if hard and low:
             continue
         if s["type"] == "Interval Session" and moderate:
             continue
         if s["type"] == "Mileage Builder" and (low or not ctx.get("same_week")):
             continue
-        if hard and quality_done:
+        if hard and quality_done and not s.get("from_plan"):
             s["priority"] += 3
             s["tips"] = [f"You've already done {quality_done} hard run{'s' if quality_done > 1 else ''} this week — "
                          "one is plenty when running 5+ days"] + s["tips"]
@@ -229,9 +249,10 @@ def _adjust(suggestions, ctx):
             s["distance_km"] = _round_km(max(s["distance_km"] * 0.75, 3))
             s["description"] = f"Shortened to {s['distance_km']} km today — keep it fully easy."
             s["priority"] += 2
-        if hr_targets.get(s["type"]):
+        if not s.get("target_hr") and hr_targets.get(s["type"]):
             s["target_hr"] = hr_targets[s["type"]]
-            s["tips"] = [f"Heart rate: {s['target_hr']}"] + s["tips"]
+        if s.get("target_hr"):
+            s["tips"] = [f"Heart rate: {s['target_hr']}"] + [t for t in s["tips"] if not t.startswith("Heart rate:")]
         out.append(s)
 
     if low:
@@ -270,6 +291,17 @@ def _quality_runs_this_week():
     paces = [r["avg_pace_sec_km"] for r in db.get_recent_runs(days=56) if r.get("avg_pace_sec_km")]
     typical = median(paces) if paces else None
     return sum(1 for r in runs if rd.run_effort(r, hr, typical) >= 0.8)
+
+
+def runner_profile():
+    """(profile, pace zones) from the last 8 weeks of runs, or (None, None)."""
+    runs = [r for r in db.get_recent_runs(days=HISTORY_DAYS)
+            if (r.get("distance_km") or 0) >= MIN_RUN_KM and r.get("duration_sec")
+            and PACE_SANE[0] <= (r.get("avg_pace_sec_km") or 0) <= PACE_SANE[1]]
+    if len(runs) < 2:
+        return None, None
+    p = _profile(runs)
+    return p, _paces(p)
 
 
 def _base_suggestions():

@@ -24,6 +24,13 @@ import sessions as sess
 
 WEIGHTS = {"sleep": 0.25, "energy": 0.20, "heart": 0.25, "load": 0.30}
 HARD_SESSION_RE = 55   # Sessions tracker labels 55+ as "Hard"
+HARD_GYM_RATING = 8    # gym only counts as hard (blocks hard runs next day) at 8/10+
+
+
+def is_hard_session(kind, re_score, rating):
+    if kind == "gym":
+        return (rating or 0) >= HARD_GYM_RATING
+    return (re_score or 0) >= HARD_SESSION_RE
 
 
 def _clamp(v, lo=0, hi=100):
@@ -71,7 +78,9 @@ def run_effort(run, hr=None, typical_pace=None):
 # ── Training load ─────────────────────────────────────────────────────────────
 
 def daily_loads(days=42):
-    """{date: {"run": load, "mt": load, "mt_hard": bool}} for the last N days."""
+    """{date: {"run": load, "mt": load, "mt_hard": bool, "hard_kinds": [...]}} for the
+    last N days. "mt" is all session load (Muay Thai, kickboxing, gym); "mt_hard" is
+    True when any session that day was hard enough to rule out hard running."""
     since = (date.today() - timedelta(days=days)).isoformat()
     hr = hr_profile()
     runs = [r for r in db.get_recent_runs(days=days) if r["date"] >= since]
@@ -81,7 +90,7 @@ def daily_loads(days=42):
     loads = {}
     for r in runs:
         hours = (r.get("duration_sec") or 0) / 3600
-        d = loads.setdefault(r["date"], {"run": 0, "mt": 0, "mt_hard": False})
+        d = loads.setdefault(r["date"], {"run": 0, "mt": 0, "mt_hard": False, "hard_kinds": []})
         d["run"] += hours * run_effort(r, hr, typical) * 100
 
     try:
@@ -92,9 +101,14 @@ def daily_loads(days=42):
         attended = s["attended"] if s.get("attended") is not None else s.get("assumed_attended")
         if not attended or s["session_date"] < since or not s.get("re_score"):
             continue
-        d = loads.setdefault(s["session_date"], {"run": 0, "mt": 0, "mt_hard": False})
+        d = loads.setdefault(s["session_date"], {"run": 0, "mt": 0, "mt_hard": False, "hard_kinds": []})
         d["mt"] += s["re_score"]
-        d["mt_hard"] = d["mt_hard"] or s["re_score"] >= HARD_SESSION_RE
+        kind = db.session_kind_for(s.get("calendar_name")) or "muaythai"
+        rating = s["rating"] if s.get("rating") is not None else s.get("assumed_rating")
+        if is_hard_session(kind, s["re_score"], rating):
+            d["mt_hard"] = True
+            if kind not in d["hard_kinds"]:
+                d["hard_kinds"].append(kind)
     return loads
 
 
@@ -176,8 +190,9 @@ def get_readiness():
     today = date.today()
     acute = _load_total(loads, today - timedelta(days=7), today + timedelta(days=1))
     chronic_week = _load_total(loads, today - timedelta(days=28), today + timedelta(days=1)) / 4
-    yesterday = loads.get((today - timedelta(days=1)).isoformat(), {"run": 0, "mt": 0, "mt_hard": False})
-    today_l = loads.get(today.isoformat(), {"run": 0, "mt": 0, "mt_hard": False})
+    empty = {"run": 0, "mt": 0, "mt_hard": False, "hard_kinds": []}
+    yesterday = loads.get((today - timedelta(days=1)).isoformat(), empty)
+    today_l = loads.get(today.isoformat(), empty)
     if chronic_week > 0 or acute > 0:
         ratio = acute / chronic_week if chronic_week else 1.5
         if ratio <= 1.0:
@@ -195,7 +210,8 @@ def get_readiness():
     if not parts:
         return {"score": None, "label": "No data yet",
                 "advice": "Connect Garmin and sync wellness data to see your readiness.",
-                "parts": [], "hard_mt_yesterday": False, "hard_mt_today": False}
+                "parts": [], "hard_mt_yesterday": False, "hard_mt_today": False,
+                "hard_yesterday": [], "hard_today": []}
 
     weight = sum(WEIGHTS[p["key"]] for p in parts)
     score = round(sum(p["score"] * WEIGHTS[p["key"]] for p in parts) / weight)
@@ -213,6 +229,8 @@ def get_readiness():
         "parts": parts,
         "hard_mt_yesterday": yesterday["mt_hard"],
         "hard_mt_today": today_l["mt_hard"],
+        "hard_yesterday": [db.SESSION_KINDS[k]["label"] for k in yesterday["hard_kinds"]],
+        "hard_today": [db.SESSION_KINDS[k]["label"] for k in today_l["hard_kinds"]],
         "acute_load": round(acute),
         "chronic_week_load": round(chronic_week),
     }

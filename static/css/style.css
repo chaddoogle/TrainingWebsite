@@ -360,3 +360,25 @@ button.day-cell:hover { border-color: var(--border); }
 .rate-btn.is-assumed { border-style: dashed; border-color: var(--accent); }
 .sug-mini-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 0.6rem; }
 .sug-mini { background: var(--surface-2); border-radius: 10px; padding: 0.75rem 0.9rem; }
+
+.pill-muaythai { background: color-mix(in srgb, var(--cal-locked) 18%, transparent); color: var(--cal-locked); }
+.pill-kickboxing { background: color-mix(in srgb, var(--cal-kick) 18%, transparent); color: var(--cal-kick); }
+.pill-gym { background: color-mix(in srgb, var(--cal-gym) 18%, transparent); color: var(--cal-gym); }
+.pill-muaythai.pill-planned { border-color: var(--cal-locked); }
+.pill-kickboxing.pill-planned { background: transparent; border: 1px dashed var(--cal-kick); }
+.pill-gym.pill-planned { background: transparent; border: 1px dashed var(--cal-gym); }
+:root { --cal-kick: #ff9e64; --cal-gym: #c792ea; }
+[data-theme="light"] { --cal-kick: #c75b12; --cal-gym: #7e57c2; }
+
+.pending-card { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
+.pending-title { font-size: 1.05rem; font-weight: 700; }
+
+.plan-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.6rem; margin-bottom: 0.75rem; font-size: 0.85rem; }
+.plan-bar-main { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.6rem; }
+.plan-event { font-weight: 700; }
+.phase-base { border-color: var(--cal-run-planned); }
+.phase-build { border-color: var(--success); }
+.phase-peak { border-color: var(--warning); }
+.phase-taper, .phase-race { border-color: var(--accent); }
+.pill-program { background: transparent; border: 1px dashed var(--cal-run-done); color: var(--cal-run-done); }
+.plan-workout { border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent); max-width: 420px; }
