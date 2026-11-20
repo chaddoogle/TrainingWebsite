@@ -241,7 +241,8 @@ function renderRecentRuns(activities) {
     return;
   }
 
-  el.innerHTML = `<div class="run-feed">${activities.slice(0, 6).map(grRunCard).join('')}</div>`;
+  el.innerHTML = `<div class="run-feed">${activities.slice(0, 6).map(a =>
+    `<div class="clickable" onclick="openDayFromRun('${a.date}')" title="Open this day">${grRunCard(a)}</div>`).join('')}</div>`;
 }
 
 // ── Strava Sync ───────────────────────────────────────────────────────────────

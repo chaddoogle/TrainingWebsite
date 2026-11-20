@@ -338,6 +338,9 @@ def balance(weeks=8):
 
 # ── Sleep detail ──────────────────────────────────────────────────────────────
 
+NIGHT_KEYS = ("date", "sleep_sec", "sleep_score", "sleep_start", "sleep_end", "avg_respiration", "avg_spo2", "avg_sleep_stress", "restless_moments", "hrv_last_night", "resting_hr", "body_battery_high", "avg_stress")
+
+
 def sleep_report(nights=14, target_h=8.0):
     """Last night in detail, recent nights for a chart, averages and sleep debt."""
     end = date.today()
@@ -356,11 +359,9 @@ def sleep_report(nights=14, target_h=8.0):
     debt_h = round(sum(max(target_h - r["sleep_sec"] / 3600, 0) for r in week), 1)
     return {
         "has_data": True,
-        "last": {**{k: last.get(k) for k in ("date", "sleep_sec", "sleep_score", "sleep_start", "sleep_end",
-                                             "avg_respiration", "avg_spo2", "avg_sleep_stress", "restless_moments",
-                                             "hrv_last_night", "resting_hr")}, "stages": stages(last)},
-        "nights": [{"date": r["date"], "sleep_sec": r["sleep_sec"], "score": r.get("sleep_score"),
-                    "stages": stages(r)} for r in rows],
+        "last": {**{k: last.get(k) for k in NIGHT_KEYS}, "stages": stages(last)},
+        "nights": [{**{k: r.get(k) for k in NIGHT_KEYS}, "score": r.get("sleep_score"), "stages": stages(r)}
+                   for r in rows],
         "avg7": {"sleep_h": round(mean([r["sleep_sec"] for r in week]) / 3600, 2), "score": avg("sleep_score"),
                  "respiration": avg("avg_respiration"), "spo2": avg("avg_spo2")},
         "debt_h": debt_h, "target_h": target_h,

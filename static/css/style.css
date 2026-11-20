@@ -482,3 +482,13 @@ button.day-cell:hover { border-color: var(--border); }
 .sleep-stack { width: 100%; max-height: calc(100% - 18px); display: flex; flex-direction: column; border-radius: 4px; overflow: hidden; }
 .sleep-summary { display: flex; flex-wrap: wrap; gap: 0.4rem; }
 @media (max-width: 900px) { .sleep-grid { grid-template-columns: 1fr; } }
+
+/* Click-for-details */
+button.sleep-col, button.bal-col { background: none; border: none; padding: 0; font: inherit; color: inherit; cursor: pointer; }
+.sleep-col:hover .sleep-stack, .bal-col:hover .bal-bar { outline: 1px solid var(--border); }
+.sleep-col.is-selected .sleep-stack, .bal-col.is-selected .bal-bar { outline: 2px solid var(--accent); outline-offset: 1px; }
+.sleep-col.is-selected span, .bal-col.is-selected .bal-label { color: var(--accent); font-weight: 700; }
+.spark-hit { fill: transparent; cursor: pointer; }
+.spark-hit:hover { fill: var(--accent); fill-opacity: 0.35; }
+.clickable { cursor: pointer; }
+.clickable .run-card:hover { border-color: var(--accent); }
