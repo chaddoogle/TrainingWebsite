@@ -382,3 +382,5 @@ button.day-cell:hover { border-color: var(--border); }
 .phase-taper, .phase-race { border-color: var(--accent); }
 .pill-program { background: transparent; border: 1px dashed var(--cal-run-done); color: var(--cal-run-done); }
 .plan-workout { border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent); max-width: 420px; }
+
+.run-metrics { flex-wrap: wrap; row-gap: 0.5rem; }

@@ -162,13 +162,16 @@ def _workout(kind, km, z, p, phase, dist):
 
 # ── Week layout ───────────────────────────────────────────────────────────────
 
-def _layout(days, sessions, long_needed, quality_needed, n_easy):
-    """Pick long / quality / easy days. Returns {date: 'long'|'quality'|'easy'}."""
+def _layout(days, sessions, long_needed, quality_needed, n_easy, club_days=()):
+    """Pick long / quality / easy days around fixed club runs.
+    Returns {date: 'club'|'long'|'quality'|'easy'}."""
     hard = {s["date"] for s in sessions if s["hard"]}
     any_s = {s["date"] for s in sessions}
     prev = lambda d: (date.fromisoformat(d) - timedelta(days=1)).isoformat()
     nxt = lambda d: (date.fromisoformat(d) + timedelta(days=1)).isoformat()
-    out = {}
+    out = {d: "club" for d in club_days if d in days}
+    n_easy = max(n_easy - len(out), 0)          # club runs count towards your runs
+    days = [d for d in days if d not in out]
 
     if long_needed:
         pref = {6: 0, 5: 0.5}            # Sunday, then Saturday
@@ -239,6 +242,7 @@ def week_plan(any_day=None):
 
     days = [(monday + timedelta(days=i)).isoformat() for i in range(7)]
     sessions = schedule.projected_sessions(monday, monday + timedelta(days=7))
+    club_runs = {c["date"]: c for c in schedule.projected_club_runs(monday, monday + timedelta(days=7))}
 
     # Fight adjustments
     fight_days = {}
@@ -273,11 +277,13 @@ def week_plan(any_day=None):
     if phase == "race" or any(v == "taper" for v in fight_days.values()):
         n_easy = min(n_easy, 3)          # keep the legs fresh before a race / fight
     summary["target_km"], summary["long_km"] = vol, long_km
-    layout = _layout(free_days, sessions, long_needed, quality_needed, n_easy)
+    layout = _layout(free_days, sessions, long_needed, quality_needed, n_easy,
+                     club_days=[d for d in club_runs if d in free_days])
+    club_km = sum((club_runs[d]["km"] or p["typical_km"]) for d, r in layout.items() if r == "club")
 
     quality_km = sug._round_km(min(max(p["typical_km"] * 1.1, 6), 16 if dist == 42.2 else 12))
     n_easy_days = sum(1 for v in layout.values() if v == "easy") or 1
-    easy_km = sug._round_km(max((vol - (long_km if long_needed else 0) - (quality_km if quality_needed else 0))
+    easy_km = sug._round_km(max((vol - club_km - (long_km if long_needed else 0) - (quality_km if quality_needed else 0))
                                 / n_easy_days, 4))
     easy_km = min(easy_km, max(p["typical_km"] * 1.3, 6))
     if phase == "race" or summary.get("fight_week"):
@@ -293,6 +299,12 @@ def week_plan(any_day=None):
                  "description": "Race day. Start steady, fuel early, enjoy it.", "target_pace": "", "pace_sec_km": None}
         elif fd == "rest":
             w = None
+        elif role == "club":
+            c = club_runs[d]
+            km = c["km"] or sug._round_km(p["typical_km"])
+            w = _workout("easy", km, z, p, phase, dist)
+            w.update(type="Club Run", icon="🥊", club=True,
+                     description=f"{c['title']} at {c['time']} ({c['calendar']}) — fixed in your calendar, counts as one of this week's runs.")
         elif fd == "taper" and role:
             w = _workout("shakeout", min(easy_km, 5), z, p, phase, dist)
         elif role == "long":

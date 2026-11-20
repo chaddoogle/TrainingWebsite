@@ -8,8 +8,9 @@ Readiness combines four parts, each scored 0–100 against your own baseline:
   - Training load       last 7 days vs your 4-week norm (runs + Muay Thai),
                         plus how hard yesterday was
 
-Training load uses one unit for everything: hours × effort (0–1) × 100.
-  - Runs: effort from heart rate if available, otherwise from pace.
+Training load uses one unit for everything, on Strava's Relative Effort scale:
+  - Runs: Strava's Relative Effort for that run when Strava has it; otherwise
+    estimated as hours × effort (0–1) × 100, effort from heart rate or pace.
   - Muay Thai: your session rating / 10 (the same "RE" score the Sessions
     tracker shows), so a session you rated 8/10 for 90 min = 120.
 
@@ -91,7 +92,10 @@ def daily_loads(days=42):
     for r in runs:
         hours = (r.get("duration_sec") or 0) / 3600
         d = loads.setdefault(r["date"], {"run": 0, "mt": 0, "mt_hard": False, "hard_kinds": []})
-        d["run"] += hours * run_effort(r, hr, typical) * 100
+        if r.get("relative_effort") is not None:
+            d["run"] += r["relative_effort"]                       # Strava Relative Effort
+        else:
+            d["run"] += hours * run_effort(r, hr, typical) * 100   # estimate when Strava hasn't got it
 
     try:
         sessions = sess.get_sessions_with_assumptions(days=days)

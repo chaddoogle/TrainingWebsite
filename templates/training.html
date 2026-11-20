@@ -275,6 +275,7 @@ function getCalColor(key) {
 // Which legend/colour bucket an Outlook event belongs to
 function eventColorKey(ev) {
   if (ev._activity || actByEventId[ev.id] || (ev.subject || '').startsWith('✅')) return 'done';
+  if (isRunEvent(ev) && (sessionKinds[ev._calendar] || isLockedCalendar(ev._calendar))) return 'planned';
   if (sessionKinds[ev._calendar]) return sessionKinds[ev._calendar];
   if (isLockedCalendar(ev._calendar)) return 'muaythai';
   if (/^[🏁🥊]/u.test(ev.subject || '') && ev.isAllDay) return 'event';
@@ -316,7 +317,10 @@ async function loadWeekView() {
 
 let actByEventId = {}, weekSessions = {}, sessionCalendars = [], sessionKinds = {}, kindInfo = {};
 function kindIcon(ev) { const k = sessionKinds[ev._calendar] || 'muaythai'; return (kindInfo[k] || {}).icon || '🥊'; }
-function isSessionEvent(ev) { return sessionCalendars.includes(ev._calendar) || isLockedCalendar(ev._calendar); }
+// Runs in session calendars (e.g. "Muay Thai Run 5k") are runs, not sessions
+function isSessionEvent(ev) {
+  return (sessionCalendars.includes(ev._calendar) || isLockedCalendar(ev._calendar)) && !RUN_PATTERN.test(ev.subject || '');
+}
 function sessionState(ev) {
   const s = weekSessions[ev.id] || {};
   const attended = s.attended != null ? s.attended : (s.assumed_attended != null ? (s.assumed_attended ? 1 : 0) : null);
@@ -464,8 +468,9 @@ function renderWeek(events, activities) {
         + `overflow:hidden;padding:2px 4px;box-sizing:border-box;cursor:default;z-index:2;`;
       const doneAct = actByEventId[ev.id] || ev._activity;
       const isSession = !doneAct && isSessionEvent(ev);
-      const isRun = !doneAct && !isSession && isRunEvent(ev), locked = false;
-      let badge = doneAct ? ' ✎' : isRun ? ' ▾' : '';
+      const isRun = !doneAct && !isSession && isRunEvent(ev);
+      const locked = isRun && (isLockedCalendar(ev._calendar) || sessionCalendars.includes(ev._calendar));
+      let badge = doneAct ? ' ✎' : isRun ? (locked ? ' 🔒' : ' ▾') : '';
       if (isSession) {
         const st = sessionState(ev), past = ev.start.dateTime.slice(0,10) <= isoDate(new Date());
         badge = !past ? '' : st.attended === 0 ? ' ✗' : st.attended === 1
@@ -578,7 +583,7 @@ const LOCKED_PATTERN = /muay\s*thai|\beumt\b/i;
 function isRunEvent(ev) {
   return RUN_PATTERN.test(ev.subject || '') || (ev.categories || []).includes('George Runs');
 }
-function isLockedCalendar(name) { return LOCKED_PATTERN.test(name || ''); }
+function isLockedCalendar(name) { return LOCKED_PATTERN.test(name || '') || !!(sessionKinds && sessionKinds[name]); }
 
 function sugDurationMin(s) {
   return (s.pace_sec_km && s.distance_km) ? Math.round(s.distance_km * s.pace_sec_km / 60) : null;
@@ -619,7 +624,7 @@ async function openRunOverlay(ev, anchorEl) {
       <div style="font-size:0.75rem;color:var(--text-muted);">${ev._startLabel}${slotMin ? ` · ${slotMin} min slot` : ''}${ev._calendar ? ' · '+escHtml(ev._calendar) : ''}</div></div>
       <button class="btn btn-ghost" style="padding:0 0.4rem;font-size:1rem;line-height:1.4;" onclick="closeRunOverlay()">×</button></div>`;
   if (locked) {
-    html += `<div style="font-size:0.82rem;color:var(--text-muted);padding:0.5rem 0.6rem;background:var(--surface-2);border-radius:6px;">🔒 This run is in your Muay Thai calendar, so it can't be changed.</div>`;
+    html += `<div style="font-size:0.82rem;color:var(--text-muted);padding:0.5rem 0.6rem;background:var(--surface-2);border-radius:6px;">🔒 This run is in your ${escHtml(ev._calendar || 'Muay Thai')} calendar, so it can't be changed — it still counts as one of your runs.</div>`;
   } else if (!overlaySuggestions.length) {
     html += `<div style="font-size:0.82rem;color:var(--text-muted);">No suggested sessions yet — log a few runs first.</div>`;
   } else {

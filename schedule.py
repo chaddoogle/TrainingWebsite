@@ -80,9 +80,10 @@ def projected_sessions(start, end):
     import readiness as rd
     stats = db.get_session_manual_stats()
     out = []
+    import outlook
     for s in _load_series():
         kind = db.session_kind_for(s.get("calendar"))
-        if not kind:
+        if not kind or outlook.is_run_title(s.get("subject")):
             continue
         st = datetime.fromisoformat(s["start"])
         mins = int((datetime.fromisoformat(s["end"]) - st).total_seconds() // 60)
@@ -93,4 +94,21 @@ def projected_sessions(start, end):
                         "kind": kind, "calendar": s["calendar"], "title": s.get("subject"),
                         "hard": rd.is_hard_session(kind, effort, avg)})
     out.sort(key=lambda x: (x["date"], x["time"]))
+    return out
+
+
+def projected_club_runs(start, end):
+    """Repeating runs in session calendars (e.g. "Muay Thai Run 5k") in [start, end)."""
+    import re
+    import outlook
+    out = []
+    for s in _load_series():
+        if not db.session_kind_for(s.get("calendar")) or not outlook.is_run_title(s.get("subject")):
+            continue
+        st = datetime.fromisoformat(s["start"])
+        m = re.search(r"(\d+(?:\.\d+)?)\s?k(?:m)?\b", s.get("subject") or "", re.I)
+        km = float(m.group(1)) if m else None
+        for d in _occurrences(s, start, end):
+            out.append({"date": d.isoformat(), "time": st.strftime("%H:%M"), "title": s.get("subject"),
+                        "calendar": s["calendar"], "km": km})
     return out

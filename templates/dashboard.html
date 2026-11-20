@@ -343,7 +343,7 @@ async function loadWeek() {
     const pills = d.runs.map(r => `<span class="pill pill-run">🏃 ${r.distance_km} km</span>`).join('')
       + d.mt.map(m => { const st = mtStatus(m); return `<span class="pill pill-${m.kind || 'muaythai'} ${st.cls}">${st.icon} ${st.txt}</span>`; }).join('')
       + d.planned.map(p => `<span class="pill pill-plan${past ? ' pill-missed' : ''}">○ ${grEsc(p.time)} run</span>`).join('')
-      + (!past && d.plan && !d.runs.length ? `<span class="pill pill-program">◇ ${grEsc(shortType(d.plan.type))} ${d.plan.distance_km} km</span>` : '');
+      + (!past && d.plan && !d.plan.club && !d.runs.length ? `<span class="pill pill-program">◇ ${grEsc(shortType(d.plan.type))} ${d.plan.distance_km} km</span>` : '');
     const empty = !pills ? `<span class="day-empty">${past ? 'Rest' : ''}</span>` : '';
     return `<button class="day-cell${isToday ? ' is-today' : ''}${d.date === selectedDay ? ' is-selected' : ''}" onclick="selectDay('${d.date}')">
       <div class="day-name">${grDate(d.date, {weekday: 'short'})}<span>${Number(d.date.slice(8))}</span></div>
@@ -393,7 +393,7 @@ async function renderDayDetail(dateStr) {
   if (d.planned.length) {
     html += `<div class="day-section"><div class="eyebrow">Planned runs</div>` + d.planned.map(p => `
       <div class="day-row"><div><strong>${grEsc(p.title)}</strong><div class="muted" style="font-size:0.8rem;">${grEsc(p.time)} · ${p.duration_min || '?'} min · ${grEsc(p.calendar)}</div></div>
-      <span class="chip">${isPast ? 'Missed — removed on next sync' : 'Planned'}</span></div>`).join('') + `</div>`;
+      <span class="chip">${p.club ? (isPast ? 'Club run — no matching run' : '🔒 Club run') : (isPast ? 'Missed — removed on next sync' : 'Planned')}</span></div>`).join('') + `</div>`;
   }
 
   html += `<div class="day-section"><div class="eyebrow">Sessions</div>`;

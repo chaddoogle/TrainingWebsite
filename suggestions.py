@@ -150,7 +150,7 @@ def _hard_mt_days(day):
                 for ev in outlook.get_events_in_range(prev, (day + timedelta(days=1)).isoformat()):
                     start = (ev.get("start") or {}).get("dateTime") or ""
                     kind = db.session_kind_for(ev.get("_calendar"))
-                    if start[:10] not in hard or not kind:
+                    if start[:10] not in hard or not kind or outlook.is_run_title(ev.get("subject")):
                         continue
                     avg = (stats.get(ev.get("_calendar"), {}) or {}).get("avg_rating") or 6
                     if rd.is_hard_session(kind, _expected_session_re(ev, stats), avg):

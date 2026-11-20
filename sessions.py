@@ -49,6 +49,8 @@ def sync_sessions(days=90):
             continue
 
         for ev in events:
+            if outlook.is_run_title(ev.get("subject")):
+                continue   # club runs count as runs, not sessions
             start = ev.get("start", {})
             dt_str = start.get("dateTime", "")
             date_str = dt_str[:10] if dt_str else start.get("date", "")
@@ -86,7 +88,8 @@ def get_sessions_with_assumptions(days=90):
     Return sessions from the DB with smart attendance/rating assumptions
     applied to any that haven't been manually set.
     """
-    sessions = db.get_martial_arts_sessions(days=days)
+    sessions = [s for s in db.get_martial_arts_sessions(days=days)
+                if not outlook.is_run_title(s.get("title"))]   # club runs count as runs
     if not sessions:
         return sessions
 

@@ -108,6 +108,7 @@ def init_db():
         "ALTER TABLE activities ADD COLUMN outlook_synced TEXT",
         "ALTER TABLE activities ADD COLUMN avg_hr INTEGER",
         "ALTER TABLE activities ADD COLUMN max_hr INTEGER",
+        "ALTER TABLE activities ADD COLUMN relative_effort INTEGER",
         "ALTER TABLE events ADD COLUMN outlook_event_id TEXT",
         "ALTER TABLE events ADD COLUMN outlook_account_id INTEGER",
         "ALTER TABLE events ADD COLUMN source TEXT DEFAULT 'app'",
@@ -396,15 +397,16 @@ def delete_setting(key):
 def upsert_activity(act):
     """Insert or update an activity. Returns True if newly inserted.
     Existing Strava activities are updated so edits made in Strava flow through."""
-    act = {"start_time": None, "avg_hr": None, "max_hr": None, **act}
+    act = {"start_time": None, "avg_hr": None, "max_hr": None, "relative_effort": None, **act}
     conn = get_db()
     if act.get("strava_id"):
         existing = conn.execute(
             "SELECT id, garmin_id FROM activities WHERE strava_id = ?", (act["strava_id"],)
         ).fetchone()
         if existing and existing["garmin_id"]:
-            # Garmin is the trusted source for the numbers; only take the name from Strava
-            conn.execute("UPDATE activities SET name = ? WHERE id = ?", (act["name"], existing["id"]))
+            # Garmin is the trusted source for the numbers; take the name and Relative Effort from Strava
+            conn.execute("UPDATE activities SET name = ?, relative_effort = COALESCE(?, relative_effort) WHERE id = ?",
+                         (act["name"], act["relative_effort"], existing["id"]))
             conn.commit()
             conn.close()
             return False
@@ -415,8 +417,8 @@ def upsert_activity(act):
                 (act["date"], act["distance_km"]),
             ).fetchone()
             if garmin_twin:
-                conn.execute("UPDATE activities SET strava_id = ?, name = ? WHERE id = ?",
-                             (act["strava_id"], act["name"], garmin_twin["id"]))
+                conn.execute("UPDATE activities SET strava_id = ?, name = ?, relative_effort = COALESCE(?, relative_effort) WHERE id = ?",
+                             (act["strava_id"], act["name"], act["relative_effort"], garmin_twin["id"]))
                 conn.commit()
                 conn.close()
                 return False
@@ -426,7 +428,8 @@ def upsert_activity(act):
                        start_time = COALESCE(:start_time, start_time),
                        distance_km = :distance_km, duration_sec = :duration_sec,
                        avg_pace_sec_km = :avg_pace_sec_km, elevation_m = :elevation_m,
-                       avg_hr = COALESCE(:avg_hr, avg_hr), max_hr = COALESCE(:max_hr, max_hr)
+                       avg_hr = COALESCE(:avg_hr, avg_hr), max_hr = COALESCE(:max_hr, max_hr),
+                       relative_effort = COALESCE(:relative_effort, relative_effort)
                    WHERE strava_id = :strava_id""",
                 act,
             )
@@ -436,8 +439,8 @@ def upsert_activity(act):
 
     conn.execute(
         """INSERT OR IGNORE INTO activities
-           (strava_id, name, date, start_time, distance_km, duration_sec, avg_pace_sec_km, elevation_m, type, source, avg_hr, max_hr)
-           VALUES (:strava_id, :name, :date, :start_time, :distance_km, :duration_sec, :avg_pace_sec_km, :elevation_m, :type, :source, :avg_hr, :max_hr)""",
+           (strava_id, name, date, start_time, distance_km, duration_sec, avg_pace_sec_km, elevation_m, type, source, avg_hr, max_hr, relative_effort)
+           VALUES (:strava_id, :name, :date, :start_time, :distance_km, :duration_sec, :avg_pace_sec_km, :elevation_m, :type, :source, :avg_hr, :max_hr, :relative_effort)""",
         act
     )
     conn.commit()

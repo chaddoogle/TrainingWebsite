@@ -474,7 +474,12 @@ def api_week():
                 except Exception:
                     pass
                 cal = ev.get("_calendar") or ""
-                if cal in tracked or outlook.is_locked_calendar(cal):
+                if outlook.is_club_run(ev):
+                    if ev["id"] not in linked:
+                        by_date[start[:10]]["planned"].append({
+                            "event_id": ev["id"], "title": ev.get("subject"), "time": start[11:16],
+                            "duration_min": mins, "calendar": cal, "club": True})
+                elif cal in tracked or outlook.is_locked_calendar(cal):
                     dup = any(x["session_date"] == start[:10] and x.get("session_time") == start[11:16]
                               and x.get("calendar_name") == cal for x in sessions.values())
                     if ev["id"] not in sessions and not dup:
@@ -579,6 +584,7 @@ def api_sessions_pending():
                 cal = ev.get("_calendar") or ""
                 kind = db.session_kind_for(cal)
                 if (not kind or ev.get("isAllDay") or start[:16] > now or ev["id"] in tracked_ids
+                        or outlook.is_run_title(ev.get("subject"))
                         or (start[:10], start[11:16], cal) in known):
                     continue
                 endt = (ev.get("end") or {}).get("dateTime") or start

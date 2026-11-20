@@ -29,6 +29,7 @@ function grRunCard(a) {
     ['Time', grDuration(a.duration_sec)],
   ];
   if (a.avg_hr) metrics.push(['Avg HR', `${a.avg_hr}<small> bpm</small>`]);
+  if (a.relative_effort != null) metrics.push(['Rel. Effort', `${a.relative_effort}`]);
   const when = [grDate(a.date, {weekday: 'long', day: 'numeric', month: 'short'}), a.start_time,
                 a.elevation_m ? `${Math.round(a.elevation_m)} m elev` : null].filter(Boolean).join(' · ');
   return `<div class="run-card">

@@ -118,6 +118,8 @@ def sync_activities():
                 "elevation_m": round(a.get("total_elevation_gain", 0), 1),
                 "avg_hr": int(a["average_heartrate"]) if a.get("average_heartrate") else None,
                 "max_hr": int(a["max_heartrate"]) if a.get("max_heartrate") else None,
+                # Strava "Relative Effort" (API field suffer_score) — used as the run's training load
+                "relative_effort": int(a["suffer_score"]) if a.get("suffer_score") is not None else None,
                 "type": "Run",
                 "source": "strava",
             })

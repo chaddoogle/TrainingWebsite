@@ -401,6 +401,16 @@ def is_run_event(ev):
     return bool(RUN_PATTERN.search(ev.get("subject") or "")) or "George Runs" in (ev.get("categories") or [])
 
 
+def is_run_title(subject):
+    return bool(RUN_PATTERN.search(subject or ""))
+
+
+def is_club_run(ev):
+    """A run in a session calendar (e.g. "Muay Thai Run 5k"): counts as a run,
+    but the event is never changed by the app."""
+    return is_locked_calendar(ev.get("_calendar")) and is_run_title(ev.get("subject"))
+
+
 def _fmt_duration(sec):
     sec = int(sec or 0)
     h, m, s = sec // 3600, (sec % 3600) // 60, sec % 60
@@ -464,6 +474,8 @@ def sync_activity_to_event(act):
     If the event was deleted in Outlook, the link is dropped."""
     if not act.get("outlook_event_id"):
         return False
+    if act.get("outlook_synced") == "locked":     # linked to a club run — leave the event alone
+        return False
     try:
         write_actual_run(act, act["outlook_event_id"], act["outlook_account_id"])
     except requests.HTTPError as e:
@@ -489,9 +501,10 @@ def _minutes(hhmm):
 
 
 def _planned_runs_on(date_str, exclude_ids):
+    """Planned runs that day: your own run events, plus club runs in session calendars."""
     return [ev for ev in _events_on(date_str)
-            if ev["id"] not in exclude_ids and not is_locked_calendar(ev.get("_calendar"))
-            and is_run_event(ev) and not (ev.get("subject") or "").startswith("✅")]
+            if ev["id"] not in exclude_ids and not (ev.get("subject") or "").startswith("✅")
+            and (is_club_run(ev) or (not is_locked_calendar(ev.get("_calendar")) and is_run_event(ev)))]
 
 
 def _completed_event_near(act, exclude_ids):
@@ -525,6 +538,11 @@ def reconcile_activity(act, linked=None, create_missing=True):
             target = _minutes(act["start_time"])
             planned.sort(key=lambda ev: abs(_minutes(ev["start"]["dateTime"][11:16]) - target))
         ev = planned[0]
+        if is_club_run(ev):
+            # Club run: link the run to it (so it counts as done) but don't touch the event
+            db.link_activity_event(act["id"], ev["id"], ev["_account_id"], "locked")
+            linked.add(ev["id"])
+            return "linked"
         write_actual_run(act, ev["id"], ev["_account_id"], fallback_start=ev["start"]["dateTime"])
         db.link_activity_event(act["id"], ev["id"], ev["_account_id"], _sync_key(act))
         linked.add(ev["id"])
@@ -571,7 +589,7 @@ def remove_missed_runs(days_back=14):
 def reconcile_runs(days_back=14, remove_missed=False):
     """Sync completed runs to the calendar and optionally remove missed runs.
     Returns counts of what changed."""
-    result = {"updated": 0, "replaced": 0, "added": 0, "removed": 0}
+    result = {"updated": 0, "replaced": 0, "added": 0, "linked": 0, "removed": 0}
     if not is_connected():
         return result
     since = (datetime.now() - timedelta(days=days_back)).strftime("%Y-%m-%d")
