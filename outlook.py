@@ -518,6 +518,9 @@ def _completed_event_near(act, exclude_ids):
     return None
 
 
+MATCH_WINDOW_MIN = 120
+
+
 def reconcile_activity(act, linked=None, create_missing=True):
     """Bring one run's calendar event up to date. Returns "updated", "replaced",
     "added" or None.
@@ -526,17 +529,27 @@ def reconcile_activity(act, linked=None, create_missing=True):
       - no planned run          → new event at the exact time Garmin/Strava recorded"""
     if linked is None:
         linked = db.get_linked_outlook_event_ids()
+    if act.get("outlook_event_id") and act.get("outlook_synced") == "locked" and act.get("start_time"):
+        # Undo old links to a club run at a different time of day (e.g. an evening run
+        # linked to the 07:30 Muay Thai run before the 2-hour rule existed)
+        ev = next((e for e in _events_on(act["date"]) if e["id"] == act["outlook_event_id"]), None)
+        if ev and abs(_minutes(ev["start"]["dateTime"][11:16]) - _minutes(act["start_time"])) > MATCH_WINDOW_MIN:
+            db.unlink_activity_event(act["id"])
+            linked.discard(act["outlook_event_id"])
+            act = {**act, "outlook_event_id": None, "outlook_synced": None}
     if act.get("outlook_event_id"):
         if act.get("outlook_synced") != _sync_key(act) and sync_activity_to_event(act):
             return "updated"
         return None
 
     planned = _planned_runs_on(act["date"], linked)
+    if act.get("start_time"):
+        # only a planned run within 2 hours of when you actually ran counts as this run
+        target = _minutes(act["start_time"])
+        planned = [ev for ev in planned
+                   if abs(_minutes(ev["start"]["dateTime"][11:16]) - target) <= MATCH_WINDOW_MIN]
+        planned.sort(key=lambda ev: abs(_minutes(ev["start"]["dateTime"][11:16]) - target))
     if planned:
-        if act.get("start_time"):
-            # pick the planned run closest to when the run actually started
-            target = _minutes(act["start_time"])
-            planned.sort(key=lambda ev: abs(_minutes(ev["start"]["dateTime"][11:16]) - target))
         ev = planned[0]
         if is_club_run(ev):
             # Club run: link the run to it (so it counts as done) but don't touch the event
