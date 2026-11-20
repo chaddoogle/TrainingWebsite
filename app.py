@@ -586,6 +586,7 @@ def api_sessions_pending():
     from datetime import date, timedelta
     today = date.today().isoformat()
     since = (date.today() - timedelta(days=10)).isoformat()
+    cal_stats = db.get_session_manual_stats()
     out = []
     try:
         for s in sess.get_sessions_with_assumptions(days=11):
@@ -597,12 +598,15 @@ def api_sessions_pending():
             unrated = s.get("attended") == 1 and s.get("rating") is None
             if unconfirmed or unrated:
                 kind = db.session_kind_for(s.get("calendar_name")) or "muaythai"
+                stats = cal_stats.get(s.get("calendar_name"), {})
                 out.append({
                     "event_id": s["event_id"], "account_id": s.get("account_id"), "calendar_name": s.get("calendar_name"),
                     "title": s.get("title"), "date": s["session_date"], "time": s.get("session_time"),
                     "duration_min": s.get("duration_min"), "attended": s.get("attended"),
                     "assumed_attended": s.get("assumed_attended"), "assumed_rating": s.get("assumed_rating"),
                     "kind": kind, "icon": db.SESSION_KINDS[kind]["icon"],
+                    "attendance_rate": stats.get("attendance_rate"),
+                    "manually_set": stats.get("manually_set", 0),
                 })
     except Exception:
         pass
@@ -625,10 +629,13 @@ def api_sessions_pending():
                     continue
                 endt = (ev.get("end") or {}).get("dateTime") or start
                 mins = int((_dt.fromisoformat(endt[:19]) - _dt.fromisoformat(start[:19])).total_seconds() // 60)
+                stats = cal_stats.get(cal, {})
                 out.append({"event_id": ev["id"], "account_id": ev.get("_account_id"), "calendar_name": cal,
                             "title": ev.get("subject"), "date": start[:10], "time": start[11:16], "duration_min": mins,
                             "attended": None, "assumed_attended": None, "assumed_rating": None,
-                            "kind": kind, "icon": db.SESSION_KINDS[kind]["icon"]})
+                            "kind": kind, "icon": db.SESSION_KINDS[kind]["icon"],
+                            "attendance_rate": stats.get("attendance_rate"),
+                            "manually_set": stats.get("manually_set", 0)})
         except Exception as e:
             print(f"[pending] {e}")
     out.sort(key=lambda x: (x["date"], x.get("time") or ""), reverse=True)

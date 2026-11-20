@@ -1,4 +1,5 @@
 import time
+import json
 import requests
 import config
 import database as db
@@ -130,4 +131,53 @@ def sync_activities():
             break
         page += 1
 
+    # Refresh cached HR zones on every sync
+    try:
+        fetch_hr_zones()
+    except Exception:
+        pass
+
     return added
+
+
+def fetch_hr_zones():
+    """Fetch the athlete's HR zones from Strava and cache in user_settings.
+    Returns list of 5 zone dicts with keys: zone, name, low, high.
+    Returns None if not connected or Strava has no zones configured."""
+    token = _refresh_token_if_needed()
+    if not token:
+        return None
+    resp = requests.get(
+        f"{STRAVA_API_BASE}/athlete/zones",
+        headers={"Authorization": f"Bearer {token}"},
+        timeout=10,
+    )
+    if not resp.ok:
+        return None
+    data = resp.json()
+    raw = (data.get("heart_rate") or {}).get("zones") or []
+    if len(raw) < 5:
+        return None   # no zones configured on this Strava account
+
+    names = ["Recovery", "Easy", "Steady", "Threshold", "Max"]
+    zones = []
+    for i, z in enumerate(raw[:5]):
+        low  = z.get("min", 0)
+        high = z.get("max", -1)
+        if high == -1:                       # Strava uses -1 for "no upper limit"
+            high = low + 20                  # give it a sensible ceiling
+        zones.append({"zone": i + 1, "name": names[i], "low": low, "high": high})
+
+    db.set_setting("strava_hr_zones", json.dumps(zones))
+    return zones
+
+
+def get_cached_hr_zones():
+    """Return the last fetched Strava HR zones, or None."""
+    raw = db.get_setting("strava_hr_zones")
+    if not raw:
+        return None
+    try:
+        return json.loads(raw)
+    except Exception:
+        return None

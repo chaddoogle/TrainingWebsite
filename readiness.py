@@ -42,8 +42,24 @@ def _clamp(v, lo=0, hi=100):
 # ── Heart rate ────────────────────────────────────────────────────────────────
 
 def hr_profile():
-    """Max HR (highest recorded on a run in the last 6 months), resting HR
-    (median of the last 14 days) and Karvonen zones. None if no HR data."""
+    """HR zones for workout targets.
+
+    Priority:
+      1. Strava athlete/zones (user-configured, most accurate)
+      2. Karvonen formula from recorded max HR + Garmin resting HR
+    Returns None if no HR data available at all."""
+    import strava as _strava
+
+    # ── 1. Strava-configured zones ────────────────────────────────────────────
+    strava_zones = _strava.get_cached_hr_zones()
+    if strava_zones and len(strava_zones) >= 5:
+        z = strava_zones
+        max_hr = z[-1]["high"]
+        rests = [w["resting_hr"] for w in db.get_wellness(14) if w.get("resting_hr")]
+        rest_hr = round(median(rests)) if rests else None
+        return {"max_hr": max_hr, "rest_hr": rest_hr, "zones": z, "source": "strava"}
+
+    # ── 2. Karvonen fallback ──────────────────────────────────────────────────
     runs = db.get_recent_runs(days=180)
     maxes = [r["max_hr"] for r in runs if r.get("max_hr")]
     if not maxes:
@@ -63,7 +79,7 @@ def hr_profile():
         {"zone": 4, "name": "Threshold", "low": bpm(0.80), "high": bpm(0.90)},
         {"zone": 5, "name": "Max",       "low": bpm(0.90), "high": max_hr},
     ]
-    return {"max_hr": max_hr, "rest_hr": rest_hr, "zones": zones}
+    return {"max_hr": max_hr, "rest_hr": rest_hr, "zones": zones, "source": "karvonen"}
 
 
 def run_effort(run, hr=None, typical_pace=None):

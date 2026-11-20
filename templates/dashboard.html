@@ -87,8 +87,14 @@
     <div id="injuryList"><div class="loading-text">Loading…</div></div>
   </section>
   <section class="card" id="weightCard">
-    <div class="card-header-row"><h2 class="card-title">&#9878; Weight</h2><span class="muted" id="weightSub" style="font-size:0.8rem;"></span></div>
-    <div id="weightBody"><div class="loading-text">Loading…</div></div>
+    <div class="card-header-row" style="cursor:pointer;" onclick="toggleWeight()">
+      <h2 class="card-title">&#9878; Weight</h2>
+      <span style="display:flex;align-items:center;gap:0.5rem;">
+        <span class="muted" id="weightSub" style="font-size:0.8rem;"></span>
+        <span id="weightChevron" style="font-size:0.8rem;color:var(--text-muted);transition:transform 0.2s;">&#9660;</span>
+      </span>
+    </div>
+    <div id="weightBody" style="display:none;"><div class="loading-text">Loading…</div></div>
   </section>
 </div>
 
@@ -538,14 +544,23 @@ async function loadPending() {
         <button class="btn btn-ghost btn-sm" onclick="resolveInjury(${x.id})">Healed</button></div></div>`).join('');
   document.getElementById('pendingList').innerHTML = checkRows + pendingSessions.map((m, i) => {
     const needsAttend = m.attended == null;
+    // Build attendance hint
+    let attendHint = '';
+    if (needsAttend && m.manually_set >= 3) {
+      const pct = Math.round((m.attendance_rate ?? 0) * 100);
+      const usually = pct >= 80 ? 'almost always' : pct >= 55 ? 'usually' : pct >= 35 ? 'sometimes' : 'rarely';
+      attendHint = `<span class="muted" style="font-size:0.72rem;margin-left:0.4rem;">(you ${usually} go · ${pct}%)</span>`;
+    }
     return `<div class="session-row">
       <div class="session-info"><strong>${m.icon} ${grEsc(m.title || 'Session')}</strong>
         <div class="muted" style="font-size:0.8rem;">${grDate(m.date)} · ${grEsc(m.time || '')}${m.duration_min ? ` · ${m.duration_min} min` : ''}
         ${needsAttend ? '' : ' · went, not rated yet'}</div></div>
       <div class="session-controls">
-        ${needsAttend ? `<div class="seg">
-          <button class="seg-btn" onclick="logPending(${i}, {attended:true})">✓ Went</button>
-          <button class="seg-btn" onclick="logPending(${i}, {attended:false, rating:null})">✗ Didn't go</button></div>` : ''}
+        ${needsAttend ? `<div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+          <div class="seg">
+            <button class="seg-btn" onclick="logPending(${i}, {attended:true})">✓ Went</button>
+            <button class="seg-btn" onclick="logPending(${i}, {attended:false, rating:null})">✗ Didn't go</button>
+          </div>${attendHint}</div>` : ''}
         <div class="rate-row">${Array.from({length: 10}, (_, k) => k + 1).map(r =>
           `<button class="rate-btn${m.assumed_rating != null && Math.round(m.assumed_rating) === r ? ' is-assumed' : ''}"
              onclick="logPending(${i}, {attended:true, rating:${r}})">${r}</button>`).join('')}</div>
@@ -606,6 +621,13 @@ async function deleteInjury(id) { if (!confirm('Delete this injury and its histo
 function refreshBody() { loadInjuries(); loadPending(); loadReadiness(); loadTodayPlan(); loadWeek(); loadBalance(); }
 
 // ── Weight ──────────────────────────────────────────────────────
+let _weightOpen = false;
+function toggleWeight() {
+  _weightOpen = !_weightOpen;
+  document.getElementById('weightBody').style.display = _weightOpen ? '' : 'none';
+  document.getElementById('weightChevron').style.transform = _weightOpen ? 'rotate(180deg)' : '';
+  if (_weightOpen && !lastWeight) loadWeight();
+}
 function sparkline(points, w = 260, h = 56) {
   if (points.length < 2) return '';
   const ys = points.map(p => p.kg), lo = Math.min(...ys), hi = Math.max(...ys), span = (hi - lo) || 1;
@@ -712,7 +734,6 @@ async function loadBalance() {
 }
 
 loadInjuries();
-loadWeight();
 loadBalance();
 loadPending();
 loadReadiness();

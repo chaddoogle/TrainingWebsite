@@ -100,16 +100,27 @@ def get_sessions_with_assumptions(days=90):
     today = datetime.utcnow().date().isoformat()
     past = [s for s in sessions if s["session_date"] <= today]
 
+    # Build a lookup of rated sessions per calendar for rolling avg
+    # (only sessions with an explicit rating, keyed by calendar_name)
+    rated_by_cal: dict[str, list[dict]] = {}
+    for s in past:
+        if s["rating"] is not None:
+            rated_by_cal.setdefault(s["calendar_name"], []).append(s)
+
     # Compute assumed values
     for s in past:
         s["assumed_attended"] = None
         s["assumed_rating"] = None
 
-        # ── Rating assumption ─────────────────────────────────────────────────
+        # ── Rating assumption: avg of same calendar in the previous 4 weeks ──
         if s["rating"] is None:
-            cal_stats = stats.get(s["calendar_name"], {})
-            if cal_stats.get("avg_rating") is not None:
-                s["assumed_rating"] = round(cal_stats["avg_rating"], 1)
+            prev = [
+                r["rating"] for r in rated_by_cal.get(s["calendar_name"], [])
+                if r["session_date"] < s["session_date"]
+                and (datetime.fromisoformat(s["session_date"]) - datetime.fromisoformat(r["session_date"])).days <= 28
+            ]
+            if prev:
+                s["assumed_rating"] = round(sum(prev) / len(prev), 1)
 
         # ── Attendance assumption ─────────────────────────────────────────────
         if s["attended"] is None:
