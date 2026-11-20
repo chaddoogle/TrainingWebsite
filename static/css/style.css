@@ -2,50 +2,54 @@
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
 :root {
-  /* Palette: #2c1320 (plum) · #41658a (steel blue) · #53f4ff (cyan) */
-  --bg:           #1c0c15;
-  --surface:      #2c1320;
-  --surface-2:    #3b1f2e;
-  --border:       #563a4c;
-  --accent:       #53f4ff;
-  --accent-hover: #2fe3f0;
-  --accent-dim:   rgba(83,244,255,0.12);
-  --text:         #f3eef4;
-  --text-muted:   #a897ab;
-  --success:      #3ddc97;
-  --danger:       #ff5c7a;
-  --warning:      #ffb454;
-  --secondary:    #41658a;
+  /* "Pulse" theme — Garmin-style black & electric blue, with a blue→violet signature gradient */
+  --bg:           #07090c;
+  --surface:      #11141a;
+  --surface-2:    #191d25;
+  --border:       #272d38;
+  --accent:       #2aa7ff;
+  --accent-hover: #59bbff;
+  --accent-dim:   rgba(42,167,255,0.12);
+  --accent-2:     #8b6cff;
+  --gradient:     linear-gradient(90deg, #2aa7ff 0%, #8b6cff 100%);
+  --text:         #edf1f6;
+  --text-muted:   #8a94a3;
+  --success:      #34d399;
+  --danger:       #ff4d5e;
+  --warning:      #ffb020;
+  --secondary:    #8b6cff;
   --strava:       #fc4c02;
   --radius:       10px;
-  --shadow:       0 4px 20px rgba(0,0,0,0.5);
+  --shadow:       0 4px 20px rgba(0,0,0,0.6);
 
   /* Calendar palette — kept separate so each event type stays distinguishable */
-  --cal-run-done:    #53f4ff;
-  --cal-run-planned: #7fa7d1;
-  --cal-locked:      #ff6b8b;
+  --cal-run-done:    #2aa7ff;
+  --cal-run-planned: #7f93ad;
+  --cal-locked:      #ff5c6c;
 }
 
 [data-theme="light"] {
-  --bg:           #f5f1f6;
+  --bg:           #f2f4f7;
   --surface:      #ffffff;
-  --surface-2:    #ece5ef;
-  --border:       #cfc0d5;
-  --accent:       #41658a;
-  --accent-hover: #34526f;
-  --accent-dim:   rgba(65,101,138,0.1);
-  --text:         #2c1320;
-  --text-muted:   #6e5a68;
-  --success:      #138a5a;
-  --danger:       #c8264a;
-  --warning:      #b8610a;
-  --secondary:    #0e9aa6;
+  --surface-2:    #eaedf2;
+  --border:       #d3d9e2;
+  --accent:       #0a7fd6;
+  --accent-hover: #086bb4;
+  --accent-dim:   rgba(10,127,214,0.1);
+  --accent-2:     #6a4fe0;
+  --gradient:     linear-gradient(90deg, #0a7fd6 0%, #6a4fe0 100%);
+  --text:         #0d1117;
+  --text-muted:   #5b6574;
+  --success:      #12915f;
+  --danger:       #d92d3f;
+  --warning:      #b86e00;
+  --secondary:    #6a4fe0;
   --strava:       #fc4c02;
-  --shadow:       0 4px 16px rgba(0,0,0,0.1);
+  --shadow:       0 4px 16px rgba(0,0,0,0.08);
 
-  --cal-run-done:    #0e9aa6;
-  --cal-run-planned: #41658a;
-  --cal-locked:      #c8264a;
+  --cal-run-done:    #0a7fd6;
+  --cal-run-planned: #5b6f88;
+  --cal-locked:      #d92d3f;
 }
 
 html { font-size: 16px; scroll-behavior: smooth; }
@@ -367,8 +371,8 @@ button.day-cell:hover { border-color: var(--border); }
 .pill-muaythai.pill-planned { border-color: var(--cal-locked); }
 .pill-kickboxing.pill-planned { background: transparent; border: 1px dashed var(--cal-kick); }
 .pill-gym.pill-planned { background: transparent; border: 1px dashed var(--cal-gym); }
-:root { --cal-kick: #ff9e64; --cal-gym: #c792ea; }
-[data-theme="light"] { --cal-kick: #c75b12; --cal-gym: #7e57c2; }
+:root { --cal-kick: #ff9f1c; --cal-gym: #b18cff; }
+[data-theme="light"] { --cal-kick: #c46a00; --cal-gym: #6a4fe0; }
 
 .pending-card { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
 .pending-title { font-size: 1.05rem; font-weight: 700; }
@@ -408,3 +412,23 @@ button.day-cell:hover { border-color: var(--border); }
 .balance-now .rd-part { margin-bottom: 0.6rem; }
 .pill-uni { background: color-mix(in srgb, var(--warning) 16%, transparent); color: var(--warning); }
 @media (max-width: 900px) { .balance-wrap { grid-template-columns: 1fr; } }
+
+/* ── Pulse theme signature details ── */
+.navbar { background: color-mix(in srgb, var(--bg) 85%, transparent); backdrop-filter: blur(10px); }
+.nav-link.active { border-bottom: 2px solid transparent; border-image: var(--gradient) 1; }
+.nav-brand { gap: 0.6rem; letter-spacing: -0.01em; }
+.nav-brand .nav-logo { background: none; width: auto; height: auto; }
+.brand-mark { width: 30px; height: 30px; display: block; }
+.brand-name { font-weight: 800; }
+.brand-name span { background: var(--gradient); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.btn-primary { background: var(--accent); color: #fff; }
+[data-theme="light"] .btn-primary { color: #fff; }
+.tf-btn.active, .tab-btn.active { color: #fff; }
+.week-progress-fill, .stat-card--accent::before { background: var(--gradient); }
+.stat-card--accent { position: relative; overflow: hidden; background: var(--surface); }
+.stat-card--accent::before { content: ''; position: absolute; left: 0; top: 0; right: 0; height: 3px; }
+.stat-card--accent .stat-value { color: var(--text); }
+.card { background: var(--surface); }
+.readiness-hero { background: radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--accent) 9%, var(--surface)) 0%, var(--surface) 55%); }
+.plan-big, .suggestion-dist { color: var(--accent); }
+.pending-card { border-color: color-mix(in srgb, var(--accent) 50%, var(--border)); }

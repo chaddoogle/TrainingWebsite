@@ -254,13 +254,13 @@ const HOUR_PX = 60, CAL_START = 6, CAL_END = 23, TOTAL_H = CAL_END - CAL_START;
 // Calendar palette: separate from the app theme so every event type gets its own colour.
 const CAL_LIGHT = document.documentElement.getAttribute('data-theme') === 'light';
 const CAL_TYPE_COLORS = CAL_LIGHT
-  ? {done:'#0e9aa6', planned:'#41658a', locked:'#c8264a', muaythai:'#c8264a', kickboxing:'#c75b12', gym:'#7e57c2', event:'#b7791f'}
-  : {done:'#53f4ff', planned:'#7fa7d1', locked:'#ff6b8b', muaythai:'#ff6b8b', kickboxing:'#ff9e64', gym:'#c792ea', event:'#ffd166'};
+  ? {done:'#0a7fd6', planned:'#5b6f88', locked:'#d92d3f', muaythai:'#d92d3f', kickboxing:'#c46a00', gym:'#6a4fe0', event:'#a07800'}
+  : {done:'#2aa7ff', planned:'#7f93ad', locked:'#ff5c6c', muaythai:'#ff5c6c', kickboxing:'#ff9f1c', gym:'#b18cff', event:'#ffd166'};
 const CAL_TYPE_LABELS = {done:'Completed run', planned:'Planned run', locked:'Muay Thai', muaythai:'Muay Thai',
                          kickboxing:'Kickboxing', gym:'Gym', event:'Race / fight'};
 const COLOR_PALETTE = CAL_LIGHT
-  ? ['#1b8a5a','#3f51b5','#827717','#00838f','#6d4c41','#546e7a','#2e7d32','#5d4037']
-  : ['#5ee6a8','#9fb4ff','#e6ee9c','#80deea','#d7ccc8','#b0bec5','#a5d6a7','#bcaaa4'];
+  ? ['#12915f','#0f766e','#4d7c0f','#475569','#9d174d','#57534e','#1e40af','#7c2d12']
+  : ['#34d399','#2dd4bf','#a3e635','#cbd5e1','#f472b6','#d6d3d1','#93c5fd','#fdba74'];
 const CAL_COLOR_MAP = {};
 let _colorIdx = 0;
 
