@@ -589,17 +589,20 @@ def remove_missed_runs(days_back=MISSED_RUN_LOOKBACK_DAYS):
     return removed
 
 
-def reconcile_runs(days_back=14, remove_missed=False):
+def reconcile_runs(days_back=90, remove_missed=False, create_days=14):
     """Sync completed runs to the calendar and optionally remove missed runs.
-    Returns counts of what changed."""
+    Runs from the last `days_back` days are matched to (and replace) planned runs;
+    new events are only created for runs from the last `create_days` days so old
+    history doesn't flood Outlook. Returns counts of what changed."""
     result = {"updated": 0, "replaced": 0, "added": 0, "linked": 0, "removed": 0}
     if not is_connected():
         return result
     since = (datetime.now() - timedelta(days=days_back)).strftime("%Y-%m-%d")
+    create_since = (datetime.now() - timedelta(days=create_days)).strftime("%Y-%m-%d")
     linked = db.get_linked_outlook_event_ids()
     for act in db.get_runs_since(since):
         try:
-            outcome = reconcile_activity(act, linked)
+            outcome = reconcile_activity(act, linked, create_missing=act["date"] >= create_since)
             if outcome:
                 result[outcome] += 1
         except Exception as e:

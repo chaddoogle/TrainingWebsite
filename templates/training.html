@@ -339,11 +339,24 @@ function renderWeek(events, activities) {
   // Completed runs go in the day grid at the time they happened. Runs already
   // shown through their ✅ Outlook event aren't drawn twice; runs with no start
   // time stay in the all-day row.
+  // Match runs to planned runs the same day (within 2 h) straight away, even
+  // before a sync has linked them in Outlook — e.g. a 07:27 run and a 07:30 club run
+  const hhmm = t => parseInt(t.slice(0, 2)) * 60 + parseInt(t.slice(3, 5));
+  for (const a of activities) {
+    if (a.outlook_event_id || !a.start_time) continue;
+    const cands = events.filter(ev => !ev.isAllDay && !actByEventId[ev.id] && (ev.start.dateTime || '').slice(0, 10) === a.date
+      && isRunEvent(ev) && !(ev.subject || '').startsWith('✅')
+      && Math.abs(hhmm(ev.start.dateTime.slice(11, 16)) - hhmm(a.start_time)) <= 120);
+    if (!cands.length) continue;
+    cands.sort((x, y) => Math.abs(hhmm(x.start.dateTime.slice(11, 16)) - hhmm(a.start_time)) - Math.abs(hhmm(y.start.dateTime.slice(11, 16)) - hhmm(a.start_time)));
+    actByEventId[cands[0].id] = a;
+    a._matchedEventId = cands[0].id;
+  }
   const shownEventIds = new Set(events.map(e => e.id));
   const timedRunIds = new Set();
   const runBlocks = [];
   for (const a of activities) {
-    if (a.outlook_event_id && shownEventIds.has(a.outlook_event_id)) { timedRunIds.add(a.id); continue; }
+    if ((a.outlook_event_id && shownEventIds.has(a.outlook_event_id)) || a._matchedEventId) { timedRunIds.add(a.id); continue; }
     if (!a.start_time) continue;
     timedRunIds.add(a.id);
     runBlocks.push({

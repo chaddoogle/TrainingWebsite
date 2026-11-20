@@ -508,6 +508,24 @@ def api_week():
         except Exception:
             pass
 
+    # A planned run with a run that day within 2 h is done, even before sync links them
+    def _mins(t):
+        return int(t[:2]) * 60 + int(t[3:5]) if t and len(t) >= 5 else None
+    for d in days:
+        if not d["planned"] or not d["runs"]:
+            continue
+        keep = []
+        used = set()
+        for p in d["planned"]:
+            pm = _mins(p.get("time"))
+            match = next((r for r in d["runs"] if r["id"] not in used and pm is not None
+                          and _mins(r.get("start_time")) is not None and abs(_mins(r["start_time"]) - pm) <= 120), None)
+            if match:
+                used.add(match["id"])
+            else:
+                keep.append(p)
+        d["planned"] = keep
+
     for s in sessions.values():
         d = by_date.get(s["session_date"])
         if d is None:
