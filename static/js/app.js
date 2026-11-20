@@ -246,31 +246,6 @@ function renderRecentRuns(activities) {
 
 // ── Strava Sync ───────────────────────────────────────────────────────────────
 
-async function syncAll() {
-  const btn = document.getElementById('syncBtn');
-  if (!btn) return;
-  btn.disabled = true;
-  btn.textContent = '⟳ Syncing...';
-
-  try {
-    const res = await fetch('/api/sync/all', {method: 'POST'});
-    const data = await res.json();
-    if (data.ok) {
-      const parts = [];
-      if (data.strava?.added != null) parts.push(`+${data.strava.added} Strava`);
-      if (data.garmin?.added != null) parts.push(`+${data.garmin.added} Garmin`);
-      btn.textContent = parts.length ? `✓ ${parts.join(', ')}` : '✓ Synced';
-      setTimeout(() => window.location.reload(), 1500);
-    } else {
-      btn.textContent = 'Error — check settings';
-      btn.style.background = 'var(--danger)';
-    }
-  } catch (e) {
-    btn.textContent = 'Sync failed';
-    btn.style.background = 'var(--danger)';
-  }
-  setTimeout(() => { btn.disabled = false; btn.textContent = '⟳ Sync All'; btn.style.background = ''; }, 5000);
-}
 
 // ── Init ──────────────────────────────────────────────────────────────────────
 

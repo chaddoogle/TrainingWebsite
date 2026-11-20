@@ -47,3 +47,77 @@ function grRunCard(a) {
     </div>
   </div>`;
 }
+
+
+// ── Sync with progress bar (all apps or just one) ─────────────────────────────
+function grSyncUI() {
+  let el = document.getElementById('grSyncProgress');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'grSyncProgress';
+    el.className = 'sync-progress';
+    el.innerHTML = '<div class="sync-bar"><div class="sync-fill"></div></div><div class="sync-label"></div>';
+    document.body.appendChild(el);
+  }
+  return el;
+}
+
+function grToggleSyncMenu(e) {
+  e.stopPropagation();
+  const m = e.currentTarget.parentElement.querySelector('.sync-menu');
+  m.classList.toggle('open');
+}
+document.addEventListener('click', () => document.querySelectorAll('.sync-menu.open').forEach(m => m.classList.remove('open')));
+
+async function grSync(apps) {
+  apps = apps || ['strava', 'garmin', 'outlook'];
+  document.querySelectorAll('.sync-menu.open').forEach(m => m.classList.remove('open'));
+  const btns = document.querySelectorAll('.sync-split button');
+  btns.forEach(b => b.disabled = true);
+  const ui = grSyncUI(), fill = ui.querySelector('.sync-fill'), label = ui.querySelector('.sync-label');
+  ui.classList.add('show'); ui.classList.remove('done', 'failed');
+  fill.style.width = '3%'; label.textContent = 'Starting sync…';
+
+  const info = await (await fetch(`/api/sync/steps?apps=${apps.join(',')}`)).json();
+  const steps = info.steps;
+  if (!steps.length) {
+    label.textContent = 'Nothing to sync — connect the app in Settings first.';
+    ui.classList.add('failed');
+    setTimeout(() => ui.classList.remove('show'), 4000);
+    btns.forEach(b => b.disabled = false);
+    return;
+  }
+  // Safe to delete missed runs only if every connected run app is synced (and succeeds) in this run
+  const runApps = ['strava', 'garmin'].filter(a => info.connected[a]);
+  let removeMissed = runApps.length > 0 && runApps.every(a => apps.includes(a));
+  const summary = [], errors = [];
+  for (let i = 0; i < steps.length; i++) {
+    const s = steps[i];
+    label.textContent = `Syncing ${s.label}… (${i + 1}/${steps.length})`;
+    fill.style.width = `${Math.max(3, (i / steps.length) * 100)}%`;
+    try {
+      const r = await (await fetch(`/api/sync/step/${s.id}`, {method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({remove_missed: removeMissed})})).json();
+      if (!r.ok) {
+        errors.push(`${s.label}: ${r.error || 'failed'}`);
+        if (s.id.endsWith('_activities')) removeMissed = false;
+      } else if (r.added) summary.push(`+${r.added} ${s.label.split(' ')[0]}`);
+    } catch (e) {
+      errors.push(`${s.label}: ${e.message || 'failed'}`);
+      if (s.id.endsWith('_activities')) removeMissed = false;
+    }
+  }
+  fill.style.width = '100%';
+  if (errors.length) {
+    ui.classList.add('failed');
+    label.textContent = `Finished with problems — ${errors.join(' · ')}`;
+  } else {
+    ui.classList.add('done');
+    label.textContent = `✓ Synced${summary.length ? ' · ' + summary.join(', ') : ''}`;
+  }
+  btns.forEach(b => b.disabled = false);
+  setTimeout(() => window.location.reload(), errors.length ? 5000 : 1200);
+}
+
+// Old name kept for existing buttons
+function syncAll() { return grSync(); }

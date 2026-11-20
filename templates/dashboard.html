@@ -14,7 +14,15 @@
       <button class="tf-btn" data-days="90">90d</button>
       <button class="tf-btn" data-days="365">1y</button>
     </div>
-    <button class="btn btn-primary" id="syncBtn" onclick="syncAll()">&#8635; Sync All</button>
+    <div class="sync-split">
+      <button class="btn btn-primary" onclick="grSync()">&#8635; Sync All</button>
+      <button class="btn btn-primary sync-caret" onclick="grToggleSyncMenu(event)" aria-label="Sync one app">&#9662;</button>
+      <div class="sync-menu">
+        <button onclick="grSync(['garmin'])">Garmin only</button>
+        <button onclick="grSync(['strava'])">Strava only</button>
+        <button onclick="grSync(['outlook'])">Outlook only</button>
+      </div>
+    </div>
   </div>
 </div>
 

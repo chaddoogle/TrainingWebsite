@@ -449,3 +449,23 @@ button.day-cell:hover { border-color: var(--border); }
 .weight-headline strong { font-size: 1.15rem; }
 .weight-headline .muted { font-size: 0.8rem; margin-left: 0.3rem; }
 #weightCard { align-self: start; }
+
+/* Sync button + progress bar */
+.sync-split { position: relative; display: inline-flex; }
+.sync-split > .btn:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.sync-caret { border-top-left-radius: 0; border-bottom-left-radius: 0; padding-left: 0.55rem; padding-right: 0.55rem;
+  border-left: 1px solid color-mix(in srgb, #000 25%, transparent); }
+.sync-menu { display: none; position: absolute; right: 0; top: calc(100% + 6px); z-index: 50; min-width: 160px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow); padding: 0.3rem; }
+.sync-menu.open { display: block; }
+.sync-menu button { display: block; width: 100%; text-align: left; background: none; border: none; color: var(--text);
+  font: inherit; font-size: 0.88rem; padding: 0.5rem 0.7rem; border-radius: 6px; cursor: pointer; }
+.sync-menu button:hover { background: var(--surface-2); }
+.sync-progress { position: fixed; left: 0; right: 0; top: 56px; z-index: 90; transform: translateY(-120%); opacity: 0;
+  transition: transform 0.25s, opacity 0.25s; background: var(--surface); border-bottom: 1px solid var(--border); }
+.sync-progress.show { transform: none; opacity: 1; }
+.sync-bar { height: 4px; background: var(--surface-2); }
+.sync-fill { height: 100%; width: 0; background: var(--gradient); transition: width 0.4s ease; }
+.sync-progress.done .sync-fill { background: var(--success); }
+.sync-progress.failed .sync-fill { background: var(--warning); }
+.sync-label { font-size: 0.82rem; padding: 0.4rem 1.25rem; color: var(--text); max-width: 1180px; margin: 0 auto; }

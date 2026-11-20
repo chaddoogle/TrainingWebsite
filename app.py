@@ -919,6 +919,66 @@ def api_calendar_delete_event(event_id):
         return jsonify({"ok": False, "error": str(e)}), 400
 
 
+# ── Step-by-step sync (drives the progress bar; lets you sync one app) ─────────
+
+def _sync_steps(apps):
+    steps = []
+    if "strava" in apps and strava.is_connected():
+        steps.append({"id": "strava_activities", "label": "Strava runs"})
+    if "garmin" in apps and garmin.is_connected():
+        steps += [{"id": "garmin_activities", "label": "Garmin runs"},
+                  {"id": "garmin_health", "label": "Garmin sleep, heart rate & weight"}]
+    if "outlook" in apps and outlook.is_connected():
+        steps += [{"id": "outlook_schedule", "label": "Outlook weekly schedule"},
+                  {"id": "outlook_events", "label": "Fights & races"},
+                  {"id": "outlook_sessions", "label": "Muay Thai / gym sessions"}]
+    if outlook.is_connected() and ({"strava", "garmin", "outlook"} & set(apps)):
+        steps.append({"id": "outlook_runs", "label": "Runs into your calendar"})
+    return steps
+
+
+@app.route("/api/sync/steps")
+def api_sync_steps():
+    apps = [a for a in (request.args.get("apps") or "strava,garmin,outlook").split(",") if a]
+    return jsonify({"steps": _sync_steps(apps),
+                    "connected": {"strava": strava.is_connected(), "garmin": garmin.is_connected(),
+                                  "outlook": outlook.is_connected()}})
+
+
+@app.route("/api/sync/step/<step>", methods=["POST"])
+def api_sync_step(step):
+    data = request.get_json(silent=True) or {}
+    try:
+        if step == "strava_activities":
+            return jsonify({"ok": True, "added": strava.sync_activities()})
+        if step == "garmin_activities":
+            return jsonify({"ok": True, "added": garmin.sync_activities()})
+        if step == "garmin_health":
+            out = {}
+            for name, fn in (("wellness", garmin.sync_wellness), ("hr_zones", garmin.fetch_hr_zones),
+                             ("weight", garmin.sync_weight)):
+                try:
+                    r = fn()
+                    out[name] = r if isinstance(r, (int, float, str, type(None))) else True
+                except Exception as e:
+                    out[name] = {"error": str(e)}
+            return jsonify({"ok": True, **out})
+        if step == "outlook_schedule":
+            import schedule as _schedule
+            return jsonify({"ok": True, "repeating_events": len(_schedule.refresh())})
+        if step == "outlook_events":
+            return jsonify({"ok": True, **events_sync.sync_events(force=True)})
+        if step == "outlook_sessions":
+            sess.sync_sessions()
+            return jsonify({"ok": True})
+        if step == "outlook_runs":
+            # Missed runs are only removed when every connected run app synced without errors this time
+            return jsonify({"ok": True, **_reconcile_calendar(remove_missed=bool(data.get("remove_missed")))})
+        return jsonify({"ok": False, "error": "Unknown step"}), 404
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)}), 200
+
+
 @app.route("/api/sync/all", methods=["POST"])
 def api_sync_all():
     result = {}

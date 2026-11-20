@@ -10,7 +10,15 @@
       <button class="tab-btn" data-tab="activities">&#127939; Activities</button>
       <button class="tab-btn" data-tab="workouts">&#129354; Workouts</button>
     </div>
-    <button class="btn btn-primary" id="trainSyncBtn" onclick="syncAll()">&#8635; Sync All</button>
+    <div class="sync-split">
+      <button class="btn btn-primary" onclick="grSync()">&#8635; Sync All</button>
+      <button class="btn btn-primary sync-caret" onclick="grToggleSyncMenu(event)" aria-label="Sync one app">&#9662;</button>
+      <div class="sync-menu">
+        <button onclick="grSync(['garmin'])">Garmin only</button>
+        <button onclick="grSync(['strava'])">Strava only</button>
+        <button onclick="grSync(['outlook'])">Outlook only</button>
+      </div>
+    </div>
   </div>
 </div>
 
@@ -229,17 +237,6 @@ function fmtShortDate(str) { const [y,mo,d]=str.split('-').map(Number); return n
 // SYNC ALL
 // ════════════════════════════════════════════════════════════════
 
-async function syncAll() {
-  const btn = document.getElementById('trainSyncBtn');
-  btn.disabled = true; btn.textContent = '⟳ Syncing...';
-  try {
-    await fetch('/api/sync/all', {method: 'POST'});
-    if (activeTab === 'calendar') loadWeekView();
-    if (activeTab === 'workouts') loadSessions();
-    btn.textContent = '✓ Synced';
-  } catch(e) { btn.textContent = 'Error'; }
-  setTimeout(() => { btn.disabled=false; btn.textContent='⟳ Sync All'; }, 3000);
-}
 
 // ════════════════════════════════════════════════════════════════
 // WEEK-VIEW CALENDAR
