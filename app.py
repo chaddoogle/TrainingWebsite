@@ -201,20 +201,23 @@ def auth_garmin_disconnect():
 
 # ── API routes ─────────────────────────────────────────────────────────────────
 
-def _reconcile_calendar():
-    """Replace planned run events with completed runs (never raises)."""
+def _reconcile_calendar(remove_missed=False):
+    """Put completed runs in the calendar at their exact times; optionally remove
+    planned runs from past days that didn't happen (never raises)."""
     try:
-        return outlook.reconcile_runs()
+        return outlook.reconcile_runs(remove_missed=remove_missed)
     except Exception as e:
         print(f"[calendar] reconcile failed: {e}")
-        return 0
+        return {}
 
 
 @app.route("/api/sync", methods=["POST"])
 def api_sync():
     try:
         added = strava.sync_activities()
-        return jsonify({"ok": True, "added": added, "calendar_updated": _reconcile_calendar()})
+        # Only remove missed runs if Strava is the only run source (else Garmin may hold the run)
+        return jsonify({"ok": True, "added": added,
+                        "calendar": _reconcile_calendar(remove_missed=not garmin.is_connected())})
     except Exception as e:
         return jsonify({"ok": False, "error": str(e)}), 400
 
@@ -253,7 +256,7 @@ def api_add_activity():
         "source": "manual",
         "start_time": data.get("start_time") or None,
     })
-    return jsonify({"ok": True, "calendar_updated": _reconcile_calendar()})
+    return jsonify({"ok": True, "calendar": _reconcile_calendar()})
 
 
 @app.route("/api/activities/<int:activity_id>", methods=["PATCH"])
@@ -280,8 +283,8 @@ def api_edit_activity(activity_id):
         try:
             if act.get("outlook_event_id"):
                 calendar = "updated" if outlook.sync_activity_to_event(act) else "event_missing"
-            elif act.get("type") == "Run" and outlook.reconcile_activity(act):
-                calendar = "replaced_planned_run"
+            elif act.get("type") == "Run":
+                calendar = outlook.reconcile_activity(act) or "not_linked"
         except Exception as e:
             return jsonify({"ok": True, "calendar": "error", "error": str(e)})
     return jsonify({"ok": True, "calendar": calendar})
@@ -384,7 +387,8 @@ def api_training_summary():
 def api_garmin_sync_activities():
     try:
         added = garmin.sync_activities()
-        return jsonify({"ok": True, "added": added, "calendar_updated": _reconcile_calendar()})
+        return jsonify({"ok": True, "added": added,
+                        "calendar": _reconcile_calendar(remove_missed=not strava.is_connected())})
     except Exception as e:
         return jsonify({"ok": False, "error": str(e)}), 400
 
@@ -671,7 +675,10 @@ def api_sync_all():
             garmin.sync_wellness()
         except Exception:
             pass
-    result["calendar_updated"] = _reconcile_calendar()
+    # Remove missed runs only when every connected run source synced successfully
+    sources = [result[k] for k in ("strava", "garmin") if k in result]
+    all_synced = bool(sources) and all("error" not in r for r in sources)
+    result["calendar"] = _reconcile_calendar(remove_missed=all_synced)
     if outlook.is_connected():
         try:
             sess.sync_sessions()

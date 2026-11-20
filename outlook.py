@@ -270,7 +270,9 @@ def create_event(title, date_str, time_str, duration_min, description=""):
         timeout=10,
     )
     resp.raise_for_status()
-    return resp.json()
+    event = resp.json()
+    event["_account_id"] = primary["id"]
+    return event
 
 
 LOCKED_CALENDAR_PATTERN = re.compile(r"muay\s*thai|\beumt\b", re.IGNORECASE)
@@ -314,9 +316,7 @@ def update_event(event_id, account_id, title, description=""):
         timeout=10,
     )
     resp.raise_for_status()
-    event = resp.json()
-    event["_account_id"] = primary["id"]
-    return event
+    return resp.json()
 
 
 def delete_event(event_id, account_id=None):
@@ -429,53 +429,114 @@ def sync_activity_to_event(act):
     return True
 
 
-def _planned_runs_on(date_str, exclude_ids):
+def _events_on(date_str):
+    """Timed events starting on a given day, across enabled calendars."""
     d = datetime.strptime(date_str, "%Y-%m-%d")
     events = get_events_in_range((d - timedelta(days=1)).strftime("%Y-%m-%d"),
                                  (d + timedelta(days=2)).strftime("%Y-%m-%d"))
-    out = []
-    for ev in events:
-        start = (ev.get("start") or {}).get("dateTime") or ""
-        if (ev.get("isAllDay") or start[:10] != date_str or ev["id"] in exclude_ids
-                or is_locked_calendar(ev.get("_calendar")) or not is_run_event(ev)):
+    return [ev for ev in events
+            if not ev.get("isAllDay") and ((ev.get("start") or {}).get("dateTime") or "")[:10] == date_str]
+
+
+def _minutes(hhmm):
+    return int(hhmm[:2]) * 60 + int(hhmm[3:5])
+
+
+def _planned_runs_on(date_str, exclude_ids):
+    return [ev for ev in _events_on(date_str)
+            if ev["id"] not in exclude_ids and not is_locked_calendar(ev.get("_calendar"))
+            and is_run_event(ev) and not (ev.get("subject") or "").startswith("✅")]
+
+
+def _completed_event_near(act, exclude_ids):
+    """An unlinked ✅ run event within 15 min of the run's start (e.g. after a
+    database reset) — reused instead of creating a duplicate."""
+    for ev in _events_on(act["date"]):
+        if ev["id"] in exclude_ids or not (ev.get("subject") or "").startswith("✅"):
             continue
-        out.append(ev)
-    return out
+        if abs(_minutes(ev["start"]["dateTime"][11:16]) - _minutes(act["start_time"])) <= 15:
+            return ev
+    return None
 
 
-def reconcile_activity(act, linked=None):
-    """Bring one run's calendar event up to date. Returns True if an event was written."""
+def reconcile_activity(act, linked=None, create_missing=True):
+    """Bring one run's calendar event up to date. Returns "updated", "replaced",
+    "added" or None.
+      - linked run changed      → event updated
+      - planned run that day    → planned event replaced with the actual run
+      - no planned run          → new event at the exact time Garmin/Strava recorded"""
     if linked is None:
         linked = db.get_linked_outlook_event_ids()
     if act.get("outlook_event_id"):
-        return act.get("outlook_synced") != _sync_key(act) and sync_activity_to_event(act)
+        if act.get("outlook_synced") != _sync_key(act) and sync_activity_to_event(act):
+            return "updated"
+        return None
+
     planned = _planned_runs_on(act["date"], linked)
-    if not planned:
-        return False
-    if act.get("start_time"):
-        # pick the planned run closest to when the run actually started
-        target = int(act["start_time"][:2]) * 60 + int(act["start_time"][3:5])
-        planned.sort(key=lambda ev: abs(
-            int(ev["start"]["dateTime"][11:13]) * 60 + int(ev["start"]["dateTime"][14:16]) - target))
-    ev = planned[0]
-    write_actual_run(act, ev["id"], ev["_account_id"], fallback_start=ev["start"]["dateTime"])
-    db.link_activity_event(act["id"], ev["id"], ev["_account_id"], _sync_key(act))
-    linked.add(ev["id"])
-    return True
+    if planned:
+        if act.get("start_time"):
+            # pick the planned run closest to when the run actually started
+            target = _minutes(act["start_time"])
+            planned.sort(key=lambda ev: abs(_minutes(ev["start"]["dateTime"][11:16]) - target))
+        ev = planned[0]
+        write_actual_run(act, ev["id"], ev["_account_id"], fallback_start=ev["start"]["dateTime"])
+        db.link_activity_event(act["id"], ev["id"], ev["_account_id"], _sync_key(act))
+        linked.add(ev["id"])
+        return "replaced"
+
+    if not create_missing or not act.get("start_time"):
+        return None
+    existing = _completed_event_near(act, linked)
+    if existing:
+        event_id, account_id = existing["id"], existing["_account_id"]
+    else:
+        title, body = activity_event_content(act)
+        created = create_event(title, act["date"], act["start_time"][:5],
+                               max(1, round((act.get("duration_sec") or 60) / 60)), body)
+        event_id, account_id = created["id"], created["_account_id"]
+    db.link_activity_event(act["id"], event_id, account_id, None)
+    linked.add(event_id)
+    sync_activity_to_event(db.get_activity(act["id"]))   # exact start/end to the second
+    return "added"
 
 
-def reconcile_runs(days_back=14):
-    """Replace planned run events with completed runs, and refresh linked events
-    whose run has changed. Returns the number of calendar events written."""
+def remove_missed_runs(days_back=14):
+    """Delete planned run events from past days that never happened (no run was
+    matched to them). Skips today, Muay Thai calendars and completed (✅) runs.
+    Deleted events go to Outlook's Deleted Items, so they can be restored."""
+    today = datetime.now().date()
+    linked = db.get_linked_outlook_event_ids()
+    removed = []
+    events = get_events_in_range((today - timedelta(days=days_back)).isoformat(), today.isoformat())
+    for ev in events:
+        start = (ev.get("start") or {}).get("dateTime") or ""
+        if (ev.get("isAllDay") or not start or start[:10] >= today.isoformat()
+                or ev["id"] in linked or is_locked_calendar(ev.get("_calendar"))
+                or not is_run_event(ev) or (ev.get("subject") or "").startswith("✅")):
+            continue
+        try:
+            delete_event(ev["id"], ev["_account_id"])
+            removed.append({"date": start[:10], "subject": ev.get("subject")})
+        except Exception as e:
+            print(f"[outlook] could not remove missed run {ev.get('subject')}: {e}")
+    return removed
+
+
+def reconcile_runs(days_back=14, remove_missed=False):
+    """Sync completed runs to the calendar and optionally remove missed runs.
+    Returns counts of what changed."""
+    result = {"updated": 0, "replaced": 0, "added": 0, "removed": 0}
     if not is_connected():
-        return 0
+        return result
     since = (datetime.now() - timedelta(days=days_back)).strftime("%Y-%m-%d")
     linked = db.get_linked_outlook_event_ids()
-    written = 0
     for act in db.get_runs_since(since):
         try:
-            if reconcile_activity(act, linked):
-                written += 1
+            outcome = reconcile_activity(act, linked)
+            if outcome:
+                result[outcome] += 1
         except Exception as e:
             print(f"[outlook] could not sync run {act.get('id')}: {e}")
-    return written
+    if remove_missed:
+        result["removed"] = len(remove_missed_runs(days_back))
+    return result
