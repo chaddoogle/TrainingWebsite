@@ -478,8 +478,21 @@ function renderWeek(events, activities) {
         if (past && !st.confirmed) badge = badge.replace('✓', '✓?');
         if (st.attended === 0) { div.style.opacity = '0.45'; div.style.textDecoration = 'line-through'; }
       }
-      div.innerHTML = `<div style="font-size:0.7rem;font-weight:600;color:${c};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escHtml(ev.subject)}${badge}</div>`
-        + `<div style="font-size:0.62rem;color:${c};opacity:0.8;">${ev._startLabel}</div>`;
+      // Completed runs always get a readable title, even if the Outlook event has none
+      let title = ev.subject || '';
+      if (doneAct) {
+        const base = (ev._activity ? '' : (ev.subject || '').replace(/^✅\s*/, '').split(' – ')[0]) || doneAct.name || 'Run';
+        title = `✅ ${base} · ${doneAct.distance_km} km`;
+        if (!ev._activity) badge = ' ✎';
+      } else if (!title) {
+        title = ev._calendar || 'Event';
+      }
+      const timeLine = doneAct && doneAct.duration_sec
+        ? `${doneAct.start_time ? doneAct.start_time.slice(0,5) : ev._startLabel} · ${fmtDurationC(doneAct.duration_sec)}`
+        : ev._startLabel;
+      div.title = `${title} (${timeLine}${ev._calendar ? ' · ' + ev._calendar : ''})`;
+      div.innerHTML = `<div style="font-size:0.7rem;font-weight:600;color:${c};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escHtml(title)}${badge}</div>`
+        + `<div style="font-size:0.62rem;color:${c};opacity:0.8;">${escHtml(timeLine)}</div>`;
       if (isSession) {
         div.style.cursor = 'pointer';
         div.addEventListener('click', e => { e.stopPropagation(); openSessionOverlay(ev, div); });
