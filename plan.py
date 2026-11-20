@@ -78,7 +78,7 @@ def _phase(weeks_left, total_weeks):
 def _progression(profile, dist, weeks_total):
     """Lists (index = weeks from this week) of weekly km and long-run km."""
     base_vol = max(profile["weekly_km"], 15)
-    base_long = max(profile["longest_km"], 6)
+    base_long = max(profile["usual_long_km"], 6)
     peak_vol = {42.2: max(base_vol * 1.5, 50), 21.1: max(base_vol * 1.3, 35)}.get(dist, max(base_vol * 1.15, 25))
     peak_vol = min(peak_vol, max(base_vol * 2.2, 40), 75)
     peak_long = PEAK_LONG.get(dist, 14)
@@ -97,8 +97,13 @@ def _progression(profile, dist, weeks_total):
         v = min(v * 1.10, v + (peak_vol - v) / steps_left) if k else v
         l = min(l + 2, l + (peak_long - l) / steps_left) if k else l
         cutback = k > 0 and k % 4 == 3 and left > 3
-        vols.append(round(v * (0.8 if cutback else 1)))
-        longs.append(round((l * (0.75 if cutback else 1)) * 2) / 2)
+        vol_k = v * (0.8 if cutback else 1)
+        # Keep the long run in proportion to the week: ~45 % of weekly km early on,
+        # rising to ~60 % at peak (marathon long runs are a big share for lower mileage)
+        share = 0.45 + 0.15 * min(k / max(peak_idx, 1), 1)
+        long_k = min(l * (0.75 if cutback else 1), max(vol_k * share, 10))
+        vols.append(round(vol_k))
+        longs.append(round(long_k * 2) / 2)
     return vols, longs
 
 
@@ -239,7 +244,7 @@ def week_plan(any_day=None):
     else:
         dist, phase, phase_label = 10.0, "build", "Fight prep"
         vol = round(max(p["weekly_km"], 15))
-        long_km = sug._round_km(max(p["longest_km"], 8))
+        long_km = sug._round_km(max(p["usual_long_km"], 8))
         summary.update(event=None, phase=phase, phase_label=phase_label, target_km=vol, long_km=long_km)
 
     days = [(monday + timedelta(days=i)).isoformat() for i in range(7)]

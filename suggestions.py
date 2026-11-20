@@ -74,6 +74,20 @@ def _equiv_5k_sec(run):
     return run["duration_sec"] * (5.0 / run["distance_km"]) ** 1.06
 
 
+def _usual_long_km(runs, weeks=6):
+    """Your typical long run: the median of each week's longest run over the last
+    few weeks — so a one-off 20 miler doesn't set the level for every long run."""
+    today = date.today()
+    weekly_max = []
+    for w in range(weeks):
+        end = today - timedelta(days=7 * w)
+        start = end - timedelta(days=7)
+        wk = [r["distance_km"] for r in runs if start.isoformat() < r["date"] <= end.isoformat()]
+        if wk:
+            weekly_max.append(max(wk))
+    return median(weekly_max) if weekly_max else max(r["distance_km"] for r in runs)
+
+
 def _profile(runs):
     """Summarise the runner from real data."""
     paces = sorted(r["avg_pace_sec_km"] for r in runs)
@@ -95,6 +109,7 @@ def _profile(runs):
         "typical_pace": typical_pace,
         "typical_km": median(dists),
         "longest_km": max(r["distance_km"] for r in recent4),
+        "usual_long_km": _usual_long_km(runs),
         "weekly_km": _weekly_avg_km(runs),
         "this_week_km": _this_week_km(runs),
         "last_run": runs[0],
@@ -341,7 +356,7 @@ def _base_suggestions():
     p = _profile(runs)
     z = _paces(p)
     basis = (f"Based on your {p['n']} runs in the last 8 weeks: usually {p['typical_km']:.1f} km "
-             f"at {_fmt_pace(p['typical_pace'])}, longest recently {p['longest_km']:.1f} km, "
+             f"at {_fmt_pace(p['typical_pace'])}, long runs usually {p['usual_long_km']:.1f} km, "
              f"~{p['weekly_km']:.0f} km/week. Estimated 5K: {_fmt_time(p['five_k_sec'])}.")
 
     last = p["last_run"]
@@ -394,8 +409,9 @@ def _base_suggestions():
         })
 
     # 3 — Long run: ~10 % past your longest recent run
-    long_km = _round_km(_clamp(max(p["longest_km"] * 1.10, p["typical_km"] * 1.3),
-                               p["longest_km"], min(p["longest_km"] + 2, _long_run_cap(goal))))
+    usual = p["usual_long_km"]
+    long_km = _round_km(_clamp(max(usual * 1.10, p["typical_km"] * 1.3),
+                               usual, min(usual + 2, _long_run_cap(goal), max(p["weekly_km"] * 0.45, 10))))
     suggestions.append({
         "type": "Long Run",
         "icon": "🔵",
@@ -403,8 +419,8 @@ def _base_suggestions():
         "target_pace": _fmt_range(*z["long"]),
         "pace_sec_km": round(sum(z["long"]) / 2),
         "effort": "Easy, steady (5/10)",
-        "description": (f"Your longest run lately was {p['longest_km']:.1f} km — this nudges it to {long_km} km at easy pace."
-                        if long_km > p["longest_km"] else f"Repeat your longest recent run ({long_km} km) at easy pace."),
+        "description": (f"Your long runs are usually about {usual:.1f} km — this nudges it to {long_km} km at easy pace."
+                        if long_km > usual else f"A steady {long_km} km at easy pace."),
         "tips": [
             "Slower than feels necessary for the first half",
             "Take water if it's over 75 minutes",
@@ -574,7 +590,7 @@ def _variants(p, z, basis):
     add("1 km Repeats", "🔴", 50, easy_mid * 0.95, _fmt_range(*z["interval"]), 5,
         f"Warm up, 5 × 1 km at {_fmt_range(*z['interval'])} with 2 min jog, cool down.",
         ["Classic 5K/10K session"], 11, hard=True)
-    long_fast = _round_km(_clamp(p["longest_km"], 10, 30))
+    long_fast = _round_km(_clamp(p["usual_long_km"], 10, 30))
     add("Long Run, Fast Finish", "🔵", round(long_fast * easy_mid / 60), easy_mid, f"easy → last 3 km at {_fmt_pace(tempo_mid * 1.05)}", 3,
         f"{long_fast} km easy with the final 3 km at around marathon effort.",
         ["Only if your legs feel good at halfway"], 12, hard=True, km=long_fast)
