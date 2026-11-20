@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+env/
+
+# Database (contains personal data)
+running.db
+
+# Secrets
+.env
+config.py
+
+# IDE
+.idea/
+
+# Misc
+nohup.out
+=0.2.19
+*.log
+
+# Claude local settings
+.claude/settings.local.json

@@ -1,0 +1,128 @@
+import time
+import requests
+import config
+import database as db
+
+
+STRAVA_AUTH_URL = "https://www.strava.com/oauth/authorize"
+STRAVA_TOKEN_URL = "https://www.strava.com/oauth/token"
+STRAVA_API_BASE = "https://www.strava.com/api/v3"
+
+
+def get_auth_url():
+    params = (
+        f"client_id={config.STRAVA_CLIENT_ID}"
+        f"&redirect_uri={config.STRAVA_REDIRECT_URI}"
+        f"&response_type=code"
+        f"&approval_prompt=auto"
+        f"&scope=activity:read_all"
+    )
+    return f"{STRAVA_AUTH_URL}?{params}"
+
+
+def exchange_code(code):
+    """Exchange OAuth code for tokens. Returns athlete dict or raises."""
+    resp = requests.post(STRAVA_TOKEN_URL, data={
+        "client_id": config.STRAVA_CLIENT_ID,
+        "client_secret": config.STRAVA_CLIENT_SECRET,
+        "code": code,
+        "grant_type": "authorization_code",
+    }, timeout=10)
+    resp.raise_for_status()
+    data = resp.json()
+    _save_tokens(data)
+    return data.get("athlete", {})
+
+
+def _save_tokens(data):
+    db.set_setting("access_token", data["access_token"])
+    db.set_setting("refresh_token", data["refresh_token"])
+    db.set_setting("expires_at", str(data["expires_at"]))
+    if "athlete" in data:
+        athlete = data["athlete"]
+        db.set_setting("athlete_name", f"{athlete.get('firstname','')} {athlete.get('lastname','')}".strip())
+        db.set_setting("athlete_id", str(athlete.get("id", "")))
+
+
+def _refresh_token_if_needed():
+    expires_at = db.get_setting("expires_at")
+    if not expires_at:
+        return None
+    if int(expires_at) > time.time() + 60:
+        return db.get_setting("access_token")
+
+    refresh_token = db.get_setting("refresh_token")
+    if not refresh_token:
+        return None
+
+    resp = requests.post(STRAVA_TOKEN_URL, data={
+        "client_id": config.STRAVA_CLIENT_ID,
+        "client_secret": config.STRAVA_CLIENT_SECRET,
+        "refresh_token": refresh_token,
+        "grant_type": "refresh_token",
+    }, timeout=10)
+    resp.raise_for_status()
+    data = resp.json()
+    _save_tokens(data)
+    return data["access_token"]
+
+
+def is_connected():
+    return bool(db.get_setting("access_token"))
+
+
+def disconnect():
+    for key in ("access_token", "refresh_token", "expires_at", "athlete_name", "athlete_id"):
+        db.delete_setting(key)
+
+
+def sync_activities():
+    """Fetch all activities from Strava and upsert into DB. Returns (added, total_fetched)."""
+    token = _refresh_token_if_needed()
+    if not token:
+        raise RuntimeError("Not connected to Strava")
+
+    headers = {"Authorization": f"Bearer {token}"}
+    added = 0
+    page = 1
+
+    while True:
+        resp = requests.get(
+            f"{STRAVA_API_BASE}/athlete/activities",
+            headers=headers,
+            params={"per_page": 100, "page": page},
+            timeout=15,
+        )
+        resp.raise_for_status()
+        activities = resp.json()
+        if not activities:
+            break
+
+        for a in activities:
+            # Only import runs (type == 'Run')
+            if a.get("type") not in ("Run", "TrailRun", "VirtualRun"):
+                continue
+
+            distance_km = round(a.get("distance", 0) / 1000, 2)
+            duration_sec = a.get("moving_time", 0)
+            avg_pace = int(duration_sec / distance_km) if distance_km > 0 else 0
+
+            inserted = db.upsert_activity({
+                "strava_id": a["id"],
+                "name": a.get("name", "Run"),
+                "date": a.get("start_date_local", "")[:10],
+                "distance_km": distance_km,
+                "duration_sec": duration_sec,
+                "avg_pace_sec_km": avg_pace,
+                "elevation_m": round(a.get("total_elevation_gain", 0), 1),
+                "type": "Run",
+                "source": "strava",
+            })
+            if inserted:
+                added += 1
+
+        if len(activities) < 100:
+            break
+        page += 1
+
+    return added

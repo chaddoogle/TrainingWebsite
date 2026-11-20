@@ -1,0 +1,653 @@
+from flask import Flask, render_template, redirect, request, jsonify, url_for, flash, session, Response, stream_with_context
+import json
+import os
+try:
+    from dotenv import load_dotenv
+    load_dotenv()
+except ImportError:
+    pass
+import config
+import database as db
+import strava
+import garmin
+import coach
+import outlook
+import sessions as sess
+import suggestions as sug
+
+app = Flask(__name__)
+app.secret_key = config.SECRET_KEY
+
+db.init_db()
+
+
+# ── Page routes ────────────────────────────────────────────────────────────────
+
+@app.route("/")
+def dashboard():
+    connected = strava.is_connected()
+    athlete_name = db.get_setting("athlete_name", "")
+    garmin_connected = garmin.is_connected()
+    upcoming_events = db.get_events(include_past=False)
+    return render_template(
+        "dashboard.html",
+        connected=connected,
+        athlete_name=athlete_name,
+        garmin_connected=garmin_connected,
+        upcoming_events=upcoming_events,
+    )
+
+
+@app.route("/training")
+def training():
+    outlook_connected = outlook.is_connected()
+    goal = db.get_setting("goal_type", "general")
+    suggestion_list = sug.get_suggestions()
+    return render_template(
+        "training.html",
+        outlook_connected=outlook_connected,
+        goal=goal,
+        suggestions=suggestion_list,
+    )
+
+
+# Legacy redirects
+@app.route("/activities")
+def activities():
+    return redirect(url_for("training") + "?tab=activities")
+
+@app.route("/suggestions")
+def suggestions_page():
+    return redirect(url_for("training") + "?tab=workouts")
+
+@app.route("/health")
+def health():
+    return redirect(url_for("dashboard") + "#health")
+
+@app.route("/calendar")
+def calendar():
+    return redirect(url_for("training") + "?tab=calendar")
+
+
+@app.route("/chat")
+def chat():
+    provider = db.get_setting("ai_provider", "ollama")
+    model = db.get_setting("ollama_model", "llama3.2")
+    api_key_set = bool(config.ANTHROPIC_API_KEY or db.get_setting("anthropic_api_key", ""))
+    return render_template("chat.html", provider=provider, model=model, api_key_set=api_key_set)
+
+
+@app.route("/settings")
+def settings():
+    connected = strava.is_connected()
+    athlete_name = db.get_setting("athlete_name", "")
+    goal = db.get_setting("goal_type", "general")
+    credentials_set = (
+        config.STRAVA_CLIENT_ID != "YOUR_CLIENT_ID_HERE"
+        and config.STRAVA_CLIENT_SECRET != "YOUR_CLIENT_SECRET_HERE"
+    )
+    garmin_connected = garmin.is_connected()
+
+    # Build outlook accounts list with their calendar prefs attached
+    outlook_accounts = []
+    for acc in db.get_outlook_accounts():
+        acc["calendars"] = db.get_outlook_calendars(acc["id"])
+        outlook_accounts.append(acc)
+
+    return render_template(
+        "settings.html",
+        connected=connected,
+        athlete_name=athlete_name,
+        goal=goal,
+        credentials_set=credentials_set,
+        garmin_connected=garmin_connected,
+        outlook_accounts=outlook_accounts,
+    )
+
+
+# ── Strava OAuth routes ────────────────────────────────────────────────────────
+
+@app.route("/auth/strava")
+def auth_strava():
+    if config.STRAVA_CLIENT_ID == "YOUR_CLIENT_ID_HERE":
+        flash("Please set your Strava Client ID and Secret in config.py first.", "error")
+        return redirect(url_for("settings"))
+    return redirect(strava.get_auth_url())
+
+
+@app.route("/auth/strava/callback")
+def auth_strava_callback():
+    error = request.args.get("error")
+    if error:
+        flash(f"Strava authorisation failed: {error}", "error")
+        return redirect(url_for("settings"))
+
+    code = request.args.get("code")
+    if not code:
+        flash("No code received from Strava.", "error")
+        return redirect(url_for("settings"))
+
+    try:
+        athlete = strava.exchange_code(code)
+        name = f"{athlete.get('firstname', '')} {athlete.get('lastname', '')}".strip()
+        flash(f"Connected to Strava as {name}! Click 'Sync Activities' to import your runs.", "success")
+    except Exception as e:
+        flash(f"Failed to connect to Strava: {e}", "error")
+
+    return redirect(url_for("settings"))
+
+
+@app.route("/auth/disconnect", methods=["POST"])
+def auth_disconnect():
+    strava.disconnect()
+    flash("Disconnected from Strava.", "info")
+    return redirect(url_for("settings"))
+
+
+# ── Outlook OAuth routes ───────────────────────────────────────────────────────
+
+@app.route("/auth/outlook")
+def auth_outlook():
+    return redirect(outlook.get_auth_url())
+
+
+@app.route("/auth/outlook/callback")
+def auth_outlook_callback():
+    error = request.args.get("error")
+    if error:
+        flash(f"Outlook authorisation failed: {request.args.get('error_description', error)}", "error")
+        return redirect(url_for("settings"))
+
+    code = request.args.get("code")
+    if not code:
+        flash("No code received from Microsoft.", "error")
+        return redirect(url_for("settings"))
+
+    try:
+        user = outlook.exchange_code(code)
+        name = user.get("displayName", "")
+        flash(f"Connected to Outlook as {name}!", "success")
+    except Exception as e:
+        flash(f"Failed to connect to Outlook: {e}", "error")
+
+    return redirect(url_for("settings"))
+
+
+@app.route("/auth/outlook/disconnect/<int:account_id>", methods=["POST"])
+def auth_outlook_disconnect(account_id):
+    acc = db.get_outlook_account(account_id)
+    name = acc["display_name"] or acc["email"] if acc else "account"
+    outlook.disconnect(account_id)
+    flash(f"Disconnected {name} from Outlook.", "info")
+    return redirect(url_for("settings"))
+
+
+# ── Garmin auth routes ─────────────────────────────────────────────────────────
+
+@app.route("/auth/garmin", methods=["POST"])
+def auth_garmin():
+    email = request.form.get("garmin_email", "").strip()
+    password = request.form.get("garmin_password", "").strip()
+    if not email or not password:
+        flash("Email and password are required.", "error")
+        return redirect(url_for("settings"))
+    try:
+        garmin.save_credentials(email, password)
+        flash("Connected to Garmin Connect! Click 'Sync' to import your data.", "success")
+    except Exception as e:
+        flash(f"Failed to connect to Garmin: {e}", "error")
+    return redirect(url_for("settings"))
+
+
+@app.route("/auth/garmin/disconnect", methods=["POST"])
+def auth_garmin_disconnect():
+    garmin.disconnect()
+    flash("Disconnected from Garmin Connect.", "info")
+    return redirect(url_for("settings"))
+
+
+# ── API routes ─────────────────────────────────────────────────────────────────
+
+@app.route("/api/sync", methods=["POST"])
+def api_sync():
+    try:
+        added = strava.sync_activities()
+        return jsonify({"ok": True, "added": added})
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)}), 400
+
+
+@app.route("/api/activities")
+def api_activities():
+    limit = int(request.args.get("limit", 20))
+    offset = int(request.args.get("offset", 0))
+    activity_type = request.args.get("type")
+    rows = db.get_activities(limit=limit, offset=offset, activity_type=activity_type)
+    total = db.get_activity_count(activity_type=activity_type)
+    return jsonify({"activities": rows, "total": total})
+
+
+@app.route("/api/activities/add", methods=["POST"])
+def api_add_activity():
+    data = request.get_json(force=True)
+    required = ("name", "date", "distance_km", "duration_sec")
+    for field in required:
+        if not data.get(field):
+            return jsonify({"ok": False, "error": f"Missing field: {field}"}), 400
+
+    distance_km = float(data["distance_km"])
+    duration_sec = int(data["duration_sec"])
+    avg_pace = int(duration_sec / distance_km) if distance_km > 0 else 0
+
+    db.upsert_activity({
+        "strava_id": None,
+        "name": data["name"],
+        "date": data["date"],
+        "distance_km": distance_km,
+        "duration_sec": duration_sec,
+        "avg_pace_sec_km": avg_pace,
+        "elevation_m": float(data.get("elevation_m", 0)),
+        "type": data.get("type", "Run"),
+        "source": "manual",
+    })
+    return jsonify({"ok": True})
+
+
+@app.route("/api/stats")
+def api_stats():
+    days = int(request.args.get("days", 90))
+    # Choose weekly vs monthly granularity
+    if days > 180:
+        weekly = db.get_monthly_stats(max(1, days // 30))
+        chart_type = "monthly"
+    else:
+        n_weeks = max(4, days // 7)
+        weekly = db.get_weekly_stats(n_weeks)
+        chart_type = "weekly"
+    return jsonify({
+        "summary": db.get_summary_stats(),
+        "period": db.get_stats_for_period(days),
+        "weekly": weekly,
+        "chart_type": chart_type,
+        "monthly": db.get_monthly_stats(6),
+        "pace_trend": db.get_pace_trend(min(days, 90)),
+        "prs": db.get_personal_records(),
+        "fiveK_trend": db.get_5k_times(),
+    })
+
+
+@app.route("/api/training/summary")
+def api_training_summary():
+    from datetime import date, timedelta
+    days = int(request.args.get("days", 30))
+    runs = db.get_recent_runs(days=days)
+    sessions_data = db.get_martial_arts_sessions(days=days)
+    upcoming_events = db.get_events(include_past=False)
+
+    total_km = round(sum(r["distance_km"] for r in runs), 1)
+    run_count = len(runs)
+    avg_weekly = round(total_km / (days / 7.0), 1) if total_km > 0 else 0
+
+    parts = []
+
+    if run_count > 0:
+        s = "s" if run_count != 1 else ""
+        parts.append(
+            f"Over the past {days} days you've run {run_count} time{s}, "
+            f"covering {total_km} km ({avg_weekly} km/week average)."
+        )
+        # Week-on-week trend
+        today = date.today()
+        this_week_km = sum(
+            r["distance_km"] for r in runs
+            if r["date"] >= (today - timedelta(days=7)).isoformat()
+        )
+        last_week_start = (today - timedelta(days=14)).isoformat()
+        last_week_end = (today - timedelta(days=7)).isoformat()
+        last_week_km = sum(
+            r["distance_km"] for r in runs
+            if last_week_start <= r["date"] < last_week_end
+        )
+        if last_week_km > 0:
+            if this_week_km > last_week_km * 1.15:
+                parts.append("Mileage is trending up — good momentum.")
+            elif this_week_km < last_week_km * 0.6:
+                parts.append("Mileage has dipped this week — consider an easy run to rebuild consistency.")
+    else:
+        parts.append(f"No runs recorded in the past {days} days.")
+
+    past_today = date.today().isoformat()
+    past_sessions = [s for s in sessions_data if s.get("session_date") <= past_today]
+    if past_sessions:
+        cal_names = list({s["calendar_name"] for s in past_sessions})
+        ss = "s" if len(past_sessions) != 1 else ""
+        parts.append(
+            f"You've had {len(past_sessions)} martial arts session{ss} "
+            f"({', '.join(cal_names)})."
+        )
+
+    if upcoming_events:
+        ev = upcoming_events[0]  # Highest urgency
+        today = date.today()
+        days_away = (date.fromisoformat(ev["event_date"]) - today).days
+        if days_away <= 7:
+            advice = "Focus on rest and final sharpening — you're almost there."
+        elif days_away <= 21:
+            advice = "Peak phase — keep quality sessions in but protect recovery."
+        elif days_away <= 56:
+            advice = "Build specific fitness progressively over the coming weeks."
+        else:
+            advice = "Good base-building phase — prioritise consistency over intensity."
+        parts.append(
+            f"Top priority: '{ev['name']}' ({ev['event_type']}) in {days_away} day{'s' if days_away != 1 else ''}. {advice}"
+        )
+
+    text = " ".join(parts) if parts else "Start logging runs and sessions to see your training summary here."
+    return jsonify({"summary": text})
+
+
+@app.route("/api/chat", methods=["POST"])
+def api_chat():
+    data = request.get_json(force=True)
+    messages = data.get("messages", [])
+    if not messages:
+        return jsonify({"error": "No messages provided"}), 400
+
+    def generate():
+        for chunk in coach.stream_chat(messages):
+            yield f"data: {json.dumps({'text': chunk})}\n\n"
+        yield "data: [DONE]\n\n"
+
+    return Response(
+        stream_with_context(generate()),
+        mimetype="text/event-stream",
+        headers={"X-Accel-Buffering": "no", "Cache-Control": "no-cache"},
+    )
+
+
+@app.route("/api/settings/apikey", methods=["POST"])
+def api_set_apikey():
+    data = request.get_json(force=True)
+    key = data.get("api_key", "").strip()
+    if not key:
+        return jsonify({"ok": False, "error": "Empty key"}), 400
+    db.set_setting("anthropic_api_key", key)
+    return jsonify({"ok": True})
+
+
+@app.route("/api/settings/ai-provider", methods=["POST"])
+def api_set_ai_provider():
+    data = request.get_json(force=True)
+    provider = data.get("provider", "ollama")
+    model = data.get("model", "").strip()
+    db.set_setting("ai_provider", provider)
+    if model:
+        db.set_setting("ollama_model", model)
+    return jsonify({"ok": True})
+
+
+@app.route("/api/ollama/models")
+def api_ollama_models():
+    return jsonify({
+        "running": coach.ollama_running(),
+        "models": coach.ollama_models(),
+        "current": db.get_setting("ollama_model", "llama3.2"),
+        "provider": db.get_setting("ai_provider", "ollama"),
+    })
+
+
+@app.route("/api/garmin/sync/activities", methods=["POST"])
+def api_garmin_sync_activities():
+    try:
+        added = garmin.sync_activities()
+        return jsonify({"ok": True, "added": added})
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)}), 400
+
+
+@app.route("/api/garmin/sync/wellness", methods=["POST"])
+def api_garmin_sync_wellness():
+    try:
+        data = request.get_json(force=True, silent=True) or {}
+        days = int(data.get("days", 30))
+        added = garmin.sync_wellness(days=days)
+        return jsonify({"ok": True, "added": added})
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)}), 400
+
+
+@app.route("/api/garmin/wellness")
+def api_garmin_wellness():
+    days = int(request.args.get("days", 30))
+    return jsonify({"wellness": db.get_wellness(days)})
+
+
+@app.route("/api/suggestions")
+def api_suggestions():
+    return jsonify({"suggestions": sug.get_suggestions()})
+
+
+@app.route("/api/settings/goal", methods=["POST"])
+def api_set_goal():
+    data = request.get_json(force=True)
+    goal = data.get("goal_type", "general")
+    if goal not in ("general", "5k", "10k", "half", "full"):
+        return jsonify({"ok": False, "error": "Invalid goal"}), 400
+    db.set_setting("goal_type", goal)
+    return jsonify({"ok": True})
+
+
+# ── Events (fight/race goals) API ─────────────────────────────────────────────
+
+@app.route("/api/events", methods=["GET"])
+def api_events_list():
+    include_past = request.args.get("include_past", "false").lower() == "true"
+    return jsonify({"events": db.get_events(include_past=include_past)})
+
+
+@app.route("/api/events", methods=["POST"])
+def api_events_create():
+    data = request.get_json(force=True)
+    for field in ("name", "event_date", "event_type", "priority"):
+        if not data.get(field) and data.get(field) != 0:
+            return jsonify({"ok": False, "error": f"Missing field: {field}"}), 400
+    priority = max(1, min(10, int(data["priority"])))
+    event_id = db.upsert_event(
+        name=data["name"],
+        event_date=data["event_date"],
+        event_type=data["event_type"],
+        priority=priority,
+        notes=data.get("notes", ""),
+    )
+    return jsonify({"ok": True, "id": event_id})
+
+
+@app.route("/api/events/<int:event_id>", methods=["PATCH"])
+def api_events_update(event_id):
+    data = request.get_json(force=True)
+    # Fetch existing to merge
+    existing = next((e for e in db.get_events(include_past=True) if e["id"] == event_id), None)
+    if not existing:
+        return jsonify({"ok": False, "error": "Not found"}), 404
+    db.upsert_event(
+        name=data.get("name", existing["name"]),
+        event_date=data.get("event_date", existing["event_date"]),
+        event_type=data.get("event_type", existing["event_type"]),
+        priority=max(1, min(10, int(data.get("priority", existing["priority"])))),
+        notes=data.get("notes", existing["notes"] or ""),
+        event_id=event_id,
+    )
+    return jsonify({"ok": True})
+
+
+@app.route("/api/events/<int:event_id>", methods=["DELETE"])
+def api_events_delete(event_id):
+    db.delete_event(event_id)
+    return jsonify({"ok": True})
+
+
+# ── Outlook account/calendar management API ────────────────────────────────────
+
+@app.route("/api/calendar/accounts/<int:account_id>/set-primary", methods=["POST"])
+def api_outlook_set_primary(account_id):
+    db.set_outlook_primary(account_id)
+    return jsonify({"ok": True})
+
+
+@app.route("/api/calendar/accounts/<int:account_id>/sync-calendars", methods=["POST"])
+def api_outlook_sync_calendars(account_id):
+    try:
+        calendars = outlook.sync_calendar_list(account_id)
+        return jsonify({"ok": True, "count": len(calendars)})
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)}), 400
+
+
+@app.route("/api/calendar/accounts/<int:account_id>/calendars/<path:calendar_id>", methods=["PATCH"])
+def api_outlook_toggle_calendar(account_id, calendar_id):
+    data = request.get_json(force=True)
+    if "enabled" in data:
+        db.set_outlook_calendar_enabled(account_id, calendar_id, bool(data["enabled"]))
+    if "track_sessions" in data:
+        db.set_outlook_calendar_track_sessions(account_id, calendar_id, bool(data["track_sessions"]))
+    return jsonify({"ok": True})
+
+
+# ── Martial arts sessions API ──────────────────────────────────────────────────
+
+@app.route("/api/sessions/sync", methods=["POST"])
+def api_sessions_sync():
+    try:
+        data = request.get_json(force=True, silent=True) or {}
+        days = int(data.get("days", 90))
+        sess.sync_sessions(days=days)
+        return jsonify({"ok": True})
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)}), 400
+
+
+@app.route("/api/sessions")
+def api_sessions():
+    days = int(request.args.get("days", 90))
+    try:
+        # Auto-sync before returning so the list is fresh
+        sess.sync_sessions(days=days)
+    except Exception:
+        pass
+    data = sess.get_sessions_with_assumptions(days=days)
+    stats = db.get_session_manual_stats()
+    return jsonify({"sessions": data, "stats": stats})
+
+
+@app.route("/api/sessions/<path:event_id>/attendance", methods=["POST"])
+def api_session_attendance(event_id):
+    data = request.get_json(force=True)
+    attended = data.get("attended")  # True, False, or None to clear
+    if attended is not None:
+        attended = 1 if attended else 0
+    db.set_session_attendance(event_id, attended)
+    return jsonify({"ok": True})
+
+
+@app.route("/api/sessions/<path:event_id>/rating", methods=["POST"])
+def api_session_rating(event_id):
+    data = request.get_json(force=True)
+    rating = data.get("rating")
+    if rating is not None:
+        rating = max(1.0, min(10.0, float(rating)))
+    db.set_session_rating(event_id, rating)
+    return jsonify({"ok": True})
+
+
+# ── Calendar API routes ────────────────────────────────────────────────────────
+
+@app.route("/api/calendar/events")
+def api_calendar_events():
+    try:
+        days = int(request.args.get("days", 14))
+        events = outlook.get_events(days_ahead=days)
+        return jsonify({"ok": True, "events": events})
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)}), 400
+
+
+@app.route("/api/calendar/push", methods=["POST"])
+def api_calendar_push():
+    data = request.get_json(force=True)
+    required = ("title", "date", "time", "duration_min")
+    for field in required:
+        if not data.get(field) and data.get(field) != 0:
+            return jsonify({"ok": False, "error": f"Missing field: {field}"}), 400
+    try:
+        event = outlook.create_event(
+            title=data["title"],
+            date_str=data["date"],
+            time_str=data["time"],
+            duration_min=int(data["duration_min"]),
+            description=data.get("description", ""),
+        )
+        return jsonify({"ok": True, "event_id": event.get("id")})
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)}), 400
+
+
+@app.route("/api/calendar/events/<event_id>", methods=["DELETE"])
+def api_calendar_delete_event(event_id):
+    try:
+        outlook.delete_event(event_id)
+        return jsonify({"ok": True})
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)}), 400
+
+
+@app.route("/api/sync/all", methods=["POST"])
+def api_sync_all():
+    result = {}
+    if strava.is_connected():
+        try:
+            result["strava"] = {"added": strava.sync_activities()}
+        except Exception as e:
+            result["strava"] = {"error": str(e)}
+    if garmin.is_connected():
+        try:
+            result["garmin"] = {"added": garmin.sync_activities()}
+        except Exception as e:
+            result["garmin"] = {"error": str(e)}
+        try:
+            garmin.sync_wellness()
+        except Exception:
+            pass
+    if outlook.is_connected():
+        try:
+            sess.sync_sessions()
+            result["sessions"] = {"ok": True}
+        except Exception as e:
+            result["sessions"] = {"error": str(e)}
+    return jsonify({"ok": True, **result})
+
+
+@app.route("/api/calendar/week")
+def api_calendar_week():
+    from datetime import datetime, timedelta, date
+    start_str = request.args.get("start")
+    if not start_str:
+        today = date.today()
+        monday = today - timedelta(days=today.weekday())
+        start_str = monday.isoformat()
+    start_dt = datetime.fromisoformat(start_str)
+    end_dt = start_dt + timedelta(days=7)
+    end_str = end_dt.strftime("%Y-%m-%d")
+
+    events = []
+    if outlook.is_connected():
+        try:
+            events = outlook.get_events_in_range(start_str, end_str)
+        except Exception:
+            pass
+
+    activities = db.get_activities_in_range(start_str, end_str)
+    return jsonify({"events": events, "activities": activities, "start": start_str})
+
+
+if __name__ == "__main__":
+    app.run(debug=True, port=5000)

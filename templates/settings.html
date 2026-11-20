@@ -1,0 +1,400 @@
+{% extends "base.html" %}
+{% block title %}Settings — George Runs{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h1 class="page-title">Settings</h1>
+</div>
+
+<!-- Strava Connection -->
+<div class="card">
+  <h2 class="card-title">&#9889; Strava Connection</h2>
+
+  {% if not credentials_set %}
+  <div class="alert alert-warning">
+    <strong>Setup required:</strong> Open <code>config.py</code> and fill in your Strava Client ID and Client Secret.
+    <ol style="margin-top:0.75rem; padding-left:1.5rem;">
+      <li>Go to <strong>strava.com/settings/api</strong></li>
+      <li>Create an app (name anything, website: localhost)</li>
+      <li>Set "Authorization Callback Domain" to: <code>localhost</code></li>
+      <li>Copy <em>Client ID</em> and <em>Client Secret</em> into <code>config.py</code></li>
+      <li>Restart the app, then come back here</li>
+    </ol>
+  </div>
+  {% elif connected %}
+  <div class="strava-status connected">
+    <span class="status-dot"></span>
+    <div>
+      <strong>Connected</strong>
+      {% if athlete_name %}<span style="color:var(--text-muted); margin-left:0.5rem;">as {{ athlete_name }}</span>{% endif %}
+    </div>
+  </div>
+  <div class="settings-actions" style="margin-top:1rem; display:flex; gap:1rem; flex-wrap:wrap;">
+    <button class="btn btn-primary" id="syncBtn2" onclick="syncStrava()">&#8635; Sync Activities Now</button>
+    <form action="/auth/disconnect" method="POST" onsubmit="return confirm('Disconnect Strava? Your imported activities will remain.')">
+      <button type="submit" class="btn btn-danger">Disconnect</button>
+    </form>
+  </div>
+  {% else %}
+  <div class="strava-status disconnected">
+    <span class="status-dot"></span>
+    <div><strong>Not connected</strong></div>
+  </div>
+  <a href="/auth/strava" class="btn btn-strava" style="margin-top:1rem; display:inline-flex; align-items:center; gap:0.5rem;">
+    <img src="https://www.strava.com/images/nav/strava-icon-transparent.svg" width="20" alt="" onerror="this.style.display='none'" />
+    Connect with Strava
+  </a>
+  {% endif %}
+</div>
+
+<!-- Garmin Connection -->
+<div class="card">
+  <h2 class="card-title">&#128337; Garmin Connection</h2>
+
+  {% if garmin_connected %}
+  <div class="strava-status connected">
+    <span class="status-dot"></span>
+    <div><strong>Connected to Garmin Connect</strong></div>
+  </div>
+  <div style="margin-top:1rem; display:flex; gap:1rem; flex-wrap:wrap;">
+    <button class="btn btn-primary" id="garminSyncActivitiesBtn" onclick="syncGarminActivities()">&#8635; Sync Runs</button>
+    <button class="btn btn-ghost" id="garminSyncWellnessBtn" onclick="syncGarminWellness()">&#10084; Sync Wellness</button>
+    <form action="/auth/garmin/disconnect" method="POST" onsubmit="return confirm('Disconnect Garmin? Your imported data will remain.')">
+      <button type="submit" class="btn btn-danger">Disconnect</button>
+    </form>
+  </div>
+  {% else %}
+  <div class="strava-status disconnected" style="margin-bottom:1rem;">
+    <span class="status-dot"></span>
+    <div><strong>Not connected</strong></div>
+  </div>
+  <p style="color:var(--text-muted); font-size:0.88rem; margin-bottom:1rem;">
+    Enter your Garmin Connect email and password. Credentials are stored locally only.
+  </p>
+  <form action="/auth/garmin" method="POST">
+    <div class="form-grid" style="max-width:480px;">
+      <div class="form-group">
+        <label for="garmin_email">Garmin Email</label>
+        <input type="email" id="garmin_email" name="garmin_email" placeholder="you@example.com" required />
+      </div>
+      <div class="form-group">
+        <label for="garmin_password">Garmin Password</label>
+        <input type="password" id="garmin_password" name="garmin_password" placeholder="••••••••" required />
+      </div>
+    </div>
+    <button type="submit" class="btn btn-primary">Connect Garmin</button>
+  </form>
+  {% endif %}
+</div>
+
+<!-- Outlook Calendar Connection -->
+<div class="card">
+  <h2 class="card-title">&#128197; Outlook Calendar</h2>
+
+  {% if outlook_accounts %}
+
+  {% for acc in outlook_accounts %}
+  <div style="background:var(--surface-2); border-radius:10px; padding:1rem; margin-bottom:1rem;">
+    <!-- Account header -->
+    <div style="display:flex; justify-content:space-between; align-items:start; flex-wrap:wrap; gap:0.5rem;">
+      <div>
+        <div style="display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap;">
+          <strong>{{ acc.display_name or acc.email }}</strong>
+          {% if acc.is_primary %}
+          <span style="background:var(--accent,#3b82f6); color:#fff; font-size:0.7rem; font-weight:600;
+                       padding:0.1rem 0.5rem; border-radius:999px; letter-spacing:0.05em;">PRIMARY</span>
+          {% endif %}
+        </div>
+        {% if acc.display_name and acc.email %}
+        <div style="font-size:0.82rem; color:var(--text-muted); margin-top:0.1rem;">{{ acc.email }}</div>
+        {% endif %}
+      </div>
+      <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+        {% if not acc.is_primary %}
+        <button class="btn btn-ghost" style="padding:0.3rem 0.65rem; font-size:0.82rem;"
+                onclick="setPrimary({{ acc.id }}, this)">Set Primary</button>
+        {% endif %}
+        <button class="btn btn-ghost" style="padding:0.3rem 0.65rem; font-size:0.82rem;"
+                onclick="syncCalendars({{ acc.id }}, this)" title="Refresh calendar list">&#8635; Refresh</button>
+        <form action="/auth/outlook/disconnect/{{ acc.id }}" method="POST"
+              onsubmit="return confirm('Disconnect {{ acc.display_name or acc.email }}? Your calendar events will remain.')">
+          <button type="submit" class="btn btn-danger" style="padding:0.3rem 0.65rem; font-size:0.82rem;">Disconnect</button>
+        </form>
+      </div>
+    </div>
+
+    <!-- Calendar list -->
+    <div style="margin-top:0.9rem;">
+      <div style="font-size:0.78rem; font-weight:600; color:var(--text-muted); text-transform:uppercase;
+                  letter-spacing:0.05em; margin-bottom:0.5rem;">Calendars to include</div>
+      {% if acc.calendars %}
+      <div style="display:grid; grid-template-columns: 1fr auto auto; gap:0.35rem 1rem; align-items:center;">
+        <div style="font-size:0.72rem; color:var(--text-muted); font-weight:600; text-transform:uppercase; letter-spacing:0.04em;"></div>
+        <div style="font-size:0.72rem; color:var(--text-muted); font-weight:600; text-transform:uppercase; letter-spacing:0.04em; text-align:center;">Show</div>
+        <div style="font-size:0.72rem; color:var(--text-muted); font-weight:600; text-transform:uppercase; letter-spacing:0.04em; text-align:center;">Track sessions</div>
+        {% for cal in acc.calendars %}
+        <span style="font-size:0.9rem;">{{ cal.calendar_name }}</span>
+        <input type="checkbox" {% if cal.enabled %}checked{% endif %}
+               onchange="toggleCalendar({{ acc.id }}, '{{ cal.calendar_id }}', {enabled: this.checked})"
+               style="width:1rem; height:1rem; cursor:pointer; justify-self:center;" title="Include in calendar view" />
+        <input type="checkbox" {% if cal.track_sessions %}checked{% endif %}
+               onchange="toggleCalendar({{ acc.id }}, '{{ cal.calendar_id }}', {track_sessions: this.checked})"
+               style="width:1rem; height:1rem; cursor:pointer; justify-self:center;" title="Track attendance for this calendar" />
+        {% endfor %}
+      </div>
+      {% else %}
+      <p style="color:var(--text-muted); font-size:0.85rem; margin:0;">
+        No calendars loaded yet — click &#8635; Refresh above.
+      </p>
+      {% endif %}
+    </div>
+  </div>
+  {% endfor %}
+
+  <div style="display:flex; gap:1rem; align-items:center; flex-wrap:wrap; margin-top:0.5rem;">
+    <a href="/calendar" class="btn btn-primary">&#128197; Open Calendar</a>
+    <a href="/auth/outlook" class="btn btn-ghost">+ Add another account</a>
+  </div>
+
+  {% else %}
+  <div class="strava-status disconnected" style="margin-bottom:1rem;">
+    <span class="status-dot"></span>
+    <div><strong>Not connected</strong></div>
+  </div>
+  <p style="color:var(--text-muted); font-size:0.88rem; margin-bottom:1rem;">
+    Connect your Microsoft Outlook account to view your calendar alongside your training and schedule workouts directly from this app.
+  </p>
+  <a href="/auth/outlook" class="btn btn-primary" style="display:inline-flex; align-items:center; gap:0.5rem;">
+    &#128197; Connect with Outlook
+  </a>
+  {% endif %}
+</div>
+
+<!-- Training Goal -->
+<div class="card">
+  <h2 class="card-title">&#127945; Training Goal</h2>
+  <p style="color:var(--text-muted); margin-bottom:1rem;">This helps tailor your workout suggestions.</p>
+  <div class="goal-options" id="goalOptions">
+    {% set goals = [('general','General Fitness','Build a consistent running habit'),('5k','5K','Race a 5K or improve your speed'),('10k','10K','Train for a 10K race'),('half','Half Marathon','Prepare for a half marathon (21.1 km)'),('full','Full Marathon','Train for a full marathon (42.2 km)')] %}
+    {% for val, label, desc in goals %}
+    <button class="goal-btn {% if goal == val %}active{% endif %}" onclick="setGoal('{{ val }}')">
+      <strong>{{ label }}</strong>
+      <span>{{ desc }}</span>
+    </button>
+    {% endfor %}
+  </div>
+</div>
+
+<!-- AI Coach -->
+<div class="card">
+  <h2 class="card-title">&#129302; AI Coach</h2>
+
+  <!-- Provider toggle -->
+  <div style="display:flex; gap:0.5rem; margin-bottom:1.25rem;">
+    <button class="goal-btn" id="providerOllama" onclick="setProvider('ollama')" style="flex:1;">
+      <strong>Ollama (local, free)</strong>
+      <span>Runs on your machine — no account needed</span>
+    </button>
+    <button class="goal-btn" id="providerClaude" onclick="setProvider('claude')" style="flex:1;">
+      <strong>Claude API</strong>
+      <span>Anthropic cloud — requires API key</span>
+    </button>
+  </div>
+
+  <!-- Ollama section -->
+  <div id="ollamaSection">
+    <div id="ollamaStatus" style="margin-bottom:1rem; font-size:0.88rem; color:var(--text-muted);">Checking Ollama...</div>
+    <div class="form-group" style="max-width:320px; margin-bottom:0.75rem;">
+      <label>Model</label>
+      <select id="ollamaModel" style="background:var(--surface-2); border:1px solid var(--border); border-radius:6px; padding:0.5rem 0.75rem; color:var(--text); font-size:0.9rem;">
+        <option value="">Loading...</option>
+      </select>
+    </div>
+    <div class="form-actions">
+      <button class="btn btn-primary" onclick="saveOllama()">Save</button>
+      <span id="ollamaSaveStatus" style="font-size:0.85rem; color:var(--text-muted); align-self:center;"></span>
+    </div>
+    <p style="margin-top:1rem; font-size:0.82rem; color:var(--text-muted);">
+      No models? Run <code>ollama pull llama3.2</code> in a terminal, then refresh this page.
+      Start Ollama with <code>ollama serve</code> if it's not running.
+    </p>
+  </div>
+
+  <!-- Claude section -->
+  <div id="claudeSection" style="display:none;">
+    <div class="form-grid" style="max-width:480px;">
+      <div class="form-group" style="grid-column:1/-1;">
+        <label for="apiKeyInput">Anthropic API Key</label>
+        <input type="password" id="apiKeyInput" placeholder="sk-ant-..." />
+      </div>
+    </div>
+    <div class="form-actions" style="margin-top:0.75rem;">
+      <button class="btn btn-primary" onclick="saveApiKey()">Save Key</button>
+      <span id="apiKeyStatus" style="font-size:0.85rem; color:var(--text-muted); align-self:center;"></span>
+    </div>
+  </div>
+</div>
+
+<!-- About -->
+<div class="card">
+  <h2 class="card-title">About</h2>
+  <p style="color:var(--text-muted);">George Runs v1.0 — A personal running tracker with Strava integration.</p>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function setGoal(value) {
+  fetch('/api/settings/goal', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({goal_type: value})
+  }).then(r => r.json()).then(data => {
+    if (data.ok) {
+      document.querySelectorAll('.goal-btn').forEach(b => b.classList.remove('active'));
+      event.currentTarget.classList.add('active');
+    }
+  });
+}
+
+// ── Outlook account management ────────────────────────────────────────────────
+async function setPrimary(accountId, btn) {
+  btn.disabled = true;
+  btn.textContent = '...';
+  const res = await fetch(`/api/calendar/accounts/${accountId}/set-primary`, {method: 'POST'});
+  if ((await res.json()).ok) location.reload();
+  else { btn.disabled = false; btn.textContent = 'Set Primary'; }
+}
+
+async function syncCalendars(accountId, btn) {
+  btn.disabled = true;
+  btn.textContent = 'Refreshing...';
+  const res = await fetch(`/api/calendar/accounts/${accountId}/sync-calendars`, {method: 'POST'});
+  const data = await res.json();
+  if (data.ok) location.reload();
+  else { btn.disabled = false; btn.textContent = '⟳ Refresh'; alert('Error: ' + data.error); }
+}
+
+async function toggleCalendar(accountId, calendarId, fields) {
+  await fetch(`/api/calendar/accounts/${accountId}/calendars/${encodeURIComponent(calendarId)}`, {
+    method: 'PATCH',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(fields),
+  });
+}
+
+// ── AI Coach ──────────────────────────────────────────────────────────────────
+let currentProvider = 'ollama';
+
+function setProvider(p) {
+  currentProvider = p;
+  document.getElementById('providerOllama').classList.toggle('active', p === 'ollama');
+  document.getElementById('providerClaude').classList.toggle('active', p === 'claude');
+  document.getElementById('ollamaSection').style.display = p === 'ollama' ? '' : 'none';
+  document.getElementById('claudeSection').style.display = p === 'claude' ? '' : 'none';
+}
+
+async function loadOllamaStatus() {
+  const res = await fetch('/api/ollama/models');
+  const data = await res.json();
+
+  // Set active provider
+  setProvider(data.provider || 'ollama');
+
+  const statusEl = document.getElementById('ollamaStatus');
+  const select = document.getElementById('ollamaModel');
+
+  if (!data.running) {
+    statusEl.innerHTML = '<span style="color:var(--danger)">● Ollama not running</span> — start with <code>ollama serve</code>';
+    select.innerHTML = '<option value="">No connection</option>';
+    return;
+  }
+  statusEl.innerHTML = '<span style="color:var(--success)">● Ollama running</span>';
+
+  if (!data.models.length) {
+    select.innerHTML = '<option value="">No models installed</option>';
+    return;
+  }
+  select.innerHTML = data.models.map(m =>
+    `<option value="${m}" ${m === data.current ? 'selected' : ''}>${m}</option>`
+  ).join('');
+}
+
+async function saveOllama() {
+  const model = document.getElementById('ollamaModel').value;
+  const status = document.getElementById('ollamaSaveStatus');
+  const res = await fetch('/api/settings/ai-provider', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({provider: 'ollama', model})
+  });
+  const data = await res.json();
+  status.textContent = data.ok ? '✓ Saved' : 'Error';
+  setTimeout(() => status.textContent = '', 3000);
+}
+
+async function saveApiKey() {
+  const key = document.getElementById('apiKeyInput').value.trim();
+  const status = document.getElementById('apiKeyStatus');
+  if (!key) { status.textContent = 'Please enter a key.'; return; }
+  await fetch('/api/settings/ai-provider', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({provider: 'claude'})
+  });
+  const res = await fetch('/api/settings/apikey', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({api_key: key})
+  });
+  const data = await res.json();
+  status.textContent = data.ok ? '✓ Saved' : 'Error: ' + data.error;
+  if (data.ok) document.getElementById('apiKeyInput').value = '';
+}
+
+loadOllamaStatus();
+
+async function syncGarminActivities() {
+  const btn = document.getElementById('garminSyncActivitiesBtn');
+  btn.disabled = true; btn.textContent = 'Syncing runs...';
+  try {
+    const res = await fetch('/api/garmin/sync/activities', {method: 'POST'});
+    const data = await res.json();
+    if (data.ok) { btn.textContent = `✓ Added ${data.added} new runs`; btn.style.background = 'var(--success)'; }
+    else { btn.textContent = 'Error: ' + data.error; btn.style.background = 'var(--danger)'; }
+  } catch(e) { btn.textContent = 'Sync failed'; btn.style.background = 'var(--danger)'; }
+  setTimeout(() => { btn.disabled = false; btn.textContent = '⟳ Sync Runs'; btn.style.background = ''; }, 5000);
+}
+
+async function syncGarminWellness() {
+  const btn = document.getElementById('garminSyncWellnessBtn');
+  btn.disabled = true; btn.textContent = 'Syncing wellness...';
+  try {
+    const res = await fetch('/api/garmin/sync/wellness', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({days: 30})});
+    const data = await res.json();
+    if (data.ok) { btn.textContent = `✓ Synced ${data.added} days`; btn.style.background = 'var(--success)'; }
+    else { btn.textContent = 'Error: ' + data.error; btn.style.background = 'var(--danger)'; }
+  } catch(e) { btn.textContent = 'Sync failed'; btn.style.background = 'var(--danger)'; }
+  setTimeout(() => { btn.disabled = false; btn.textContent = '♥ Sync Wellness'; btn.style.background = ''; }, 5000);
+}
+
+async function syncStrava() {
+  const btn = document.getElementById('syncBtn2');
+  if (!btn) return;
+  btn.disabled = true;
+  btn.textContent = 'Syncing...';
+  try {
+    const res = await fetch('/api/sync', {method: 'POST'});
+    const data = await res.json();
+    if (data.ok) {
+      btn.textContent = `✓ Added ${data.added} new activities`;
+      btn.style.background = 'var(--success)';
+    } else {
+      btn.textContent = 'Error: ' + data.error;
+      btn.style.background = 'var(--danger)';
+    }
+  } catch(e) {
+    btn.textContent = 'Sync failed';
+    btn.style.background = 'var(--danger)';
+  }
+  setTimeout(() => { btn.disabled = false; btn.textContent = '⟳ Sync Activities Now'; btn.style.background = ''; }, 5000);
+}
+</script>
+{% endblock %}

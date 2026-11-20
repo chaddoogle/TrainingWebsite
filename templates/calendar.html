@@ -1,0 +1,641 @@
+{% extends "base.html" %}
+{% block title %}Calendar — George Runs{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h1 class="page-title">&#128197; Calendar</h1>
+  {% if outlook_connected %}
+  <button class="btn btn-primary" id="calSyncBtn" onclick="syncAll()">&#8635; Sync All</button>
+  {% endif %}
+</div>
+
+{% if not outlook_connected %}
+<div class="card" style="text-align:center; padding:3rem 2rem;">
+  <div style="font-size:3rem; margin-bottom:1rem;">&#128197;</div>
+  <h2 style="margin-bottom:0.5rem;">Connect Outlook Calendar</h2>
+  <p style="color:var(--text-muted); margin-bottom:1.5rem;">
+    Link your Microsoft Outlook account to view upcoming events alongside your training data,
+    push completed runs to your calendar, and schedule suggested workouts.
+  </p>
+  <a href="/auth/outlook" class="btn btn-primary">Connect with Outlook</a>
+  <p style="color:var(--text-muted); font-size:0.8rem; margin-top:1rem;">
+    Or <a href="/settings" style="color:var(--accent, #3b82f6);">go to Settings</a> to connect.
+  </p>
+</div>
+{% else %}
+
+<!-- Week-view calendar -->
+<div class="card" style="padding:1rem;">
+
+  <!-- Nav -->
+  <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:0.75rem; flex-wrap:wrap; gap:0.5rem;">
+    <div style="display:flex; align-items:center; gap:0.5rem;">
+      <button class="btn btn-ghost" style="padding:0.3rem 0.6rem; font-size:1rem;" onclick="shiftWeek(-1)">&#8249;</button>
+      <span id="weekLabel" style="font-weight:600; font-size:1rem; min-width:160px; text-align:center;"></span>
+      <button class="btn btn-ghost" style="padding:0.3rem 0.6rem; font-size:1rem;" onclick="shiftWeek(1)">&#8250;</button>
+    </div>
+    <button class="btn btn-ghost" style="padding:0.3rem 0.75rem; font-size:0.85rem;" onclick="goToToday()">Today</button>
+  </div>
+
+  <!-- Legend -->
+  <div id="calLegend" style="display:flex; gap:1rem; flex-wrap:wrap; margin-bottom:0.75rem; font-size:0.78rem;"></div>
+
+  <!-- Calendar grid (scrollable) -->
+  <div style="overflow-x:auto;">
+    <div style="min-width:600px;">
+
+      <!-- Day headers -->
+      <div style="display:flex; border-bottom:2px solid var(--border);">
+        <div style="width:52px; flex-shrink:0;"></div>
+        <div id="dayHeaders" style="display:flex; flex:1;"></div>
+      </div>
+
+      <!-- All-day row -->
+      <div style="display:flex; min-height:28px; border-bottom:1px solid var(--border);">
+        <div style="width:52px; flex-shrink:0; font-size:0.68rem; color:var(--text-muted); padding:4px 4px 0; text-align:right;">all day</div>
+        <div id="allDayRow" style="display:flex; flex:1;"></div>
+      </div>
+
+      <!-- Time grid (scrollable) -->
+      <div style="overflow-y:auto; max-height:580px;" id="calScrollArea">
+        <div style="display:flex; position:relative;">
+          <!-- Time labels -->
+          <div style="width:52px; flex-shrink:0; position:relative;" id="timeLabels"></div>
+          <!-- Day columns -->
+          <div style="display:flex; flex:1;" id="dayColumns"></div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<!-- Add to calendar -->
+<div class="card">
+  <h2 class="card-title">Add to Calendar</h2>
+
+  <div style="display:flex; gap:0.5rem; margin-bottom:1.25rem;">
+    <button class="goal-btn active" id="tabBtnActivity" onclick="switchTab('activity')" style="flex:1;">
+      <strong>Past Runs</strong>
+      <span>Push a completed activity</span>
+    </button>
+    <button class="goal-btn" id="tabBtnSuggestion" onclick="switchTab('suggestion')" style="flex:1;">
+      <strong>Planned Workouts</strong>
+      <span>Schedule a suggested workout</span>
+    </button>
+  </div>
+
+  <div id="tabActivity">
+    <div id="recentRunsContainer"><div style="color:var(--text-muted);">Loading recent runs...</div></div>
+  </div>
+
+  <div id="tabSuggestion" style="display:none;">
+    <div id="suggestionsContainer"><div style="color:var(--text-muted);">Loading suggestions...</div></div>
+  </div>
+</div>
+
+<!-- Martial arts sessions -->
+<div class="card" id="sessionsCard">
+  <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1.25rem; flex-wrap:wrap; gap:0.5rem;">
+    <div>
+      <h2 class="card-title" style="margin:0;">&#129354; Sessions</h2>
+      <div style="font-size:0.82rem; color:var(--text-muted); margin-top:0.2rem;">Muay Thai &amp; Kickboxing attendance tracker</div>
+    </div>
+    <div style="display:flex; gap:0.5rem; align-items:center;">
+      <select id="sessionDaysSelect" onchange="loadSessions()" style="background:var(--surface-2); border:1px solid var(--border); border-radius:6px; padding:0.4rem 0.6rem; color:var(--text); font-size:0.82rem;">
+        <option value="30">Last 30 days</option>
+        <option value="60" selected>Last 60 days</option>
+        <option value="90">Last 90 days</option>
+      </select>
+    </div>
+  </div>
+
+  <div id="sessionStatsBar" style="display:none; gap:1.5rem; flex-wrap:wrap; margin-bottom:1.25rem; padding:0.75rem 1rem; background:var(--surface-2); border-radius:8px;"></div>
+  <div id="sessionsNoCalendars" style="display:none; color:var(--text-muted); font-size:0.9rem; padding:1rem 0;">
+    No session calendars configured. Go to <a href="/settings" style="color:var(--accent,#3b82f6);">Settings</a> and tick "Track sessions" for your EUMT and EUKBC calendars.
+  </div>
+  <div id="sessionsContainer"><div style="color:var(--text-muted);">Loading sessions...</div></div>
+</div>
+
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+{% if outlook_connected %}
+<script>
+// ════════════════════════════════════════════════════════════════
+// WEEK-VIEW CALENDAR
+// ════════════════════════════════════════════════════════════════
+
+const HOUR_PX   = 60;    // pixels per hour
+const CAL_START = 6;     // 6am
+const CAL_END   = 23;    // 11pm
+const TOTAL_H   = CAL_END - CAL_START;  // 17 hours
+
+const COLOR_PALETTE = ['#3b82f6','#f97316','#a855f7','#ef4444','#06b6d4','#f59e0b','#ec4899','#84cc16'];
+const CAL_COLOR_MAP = {};
+let _colorIdx = 0;
+
+function getCalColor(key) {
+  if (!key || key === '') key = 'Other';
+  if (key === 'running' || key === 'George Runs') return '#22c55e';
+  if (!CAL_COLOR_MAP[key]) {
+    CAL_COLOR_MAP[key] = COLOR_PALETTE[_colorIdx % COLOR_PALETTE.length];
+    _colorIdx++;
+  }
+  return CAL_COLOR_MAP[key];
+}
+
+// Monday of the week containing `date`
+function weekMonday(date) {
+  const d = new Date(date);
+  d.setHours(0, 0, 0, 0);
+  const dow = d.getDay(); // 0=Sun
+  d.setDate(d.getDate() - (dow === 0 ? 6 : dow - 1));
+  return d;
+}
+
+let currentWeekStart = weekMonday(new Date());
+
+function shiftWeek(delta) {
+  currentWeekStart = new Date(currentWeekStart);
+  currentWeekStart.setDate(currentWeekStart.getDate() + delta * 7);
+  loadWeekView();
+}
+
+function goToToday() {
+  currentWeekStart = weekMonday(new Date());
+  loadWeekView();
+}
+
+function isoDate(d) { return d.toISOString().slice(0, 10); }
+
+function fmtWeekLabel(start) {
+  const end = new Date(start);
+  end.setDate(end.getDate() + 6);
+  const opts = { day: 'numeric', month: 'short' };
+  if (start.getMonth() === end.getMonth()) {
+    return `${start.toLocaleDateString('en-GB', {day:'numeric',month:'short'})} – ${end.getDate()} ${end.toLocaleDateString('en-GB',{month:'short',year:'numeric'})}`;
+  }
+  return `${start.toLocaleDateString('en-GB', opts)} – ${end.toLocaleDateString('en-GB', {...opts, year:'numeric'})}`;
+}
+
+async function loadWeekView() {
+  const startStr = isoDate(currentWeekStart);
+  document.getElementById('weekLabel').textContent = fmtWeekLabel(currentWeekStart);
+
+  try {
+    const res = await fetch(`/api/calendar/week?start=${startStr}`);
+    const data = await res.json();
+    renderWeek(data.events || [], data.activities || []);
+  } catch(e) {
+    console.error('Week load error', e);
+  }
+}
+
+function renderWeek(events, activities) {
+  const today = isoDate(new Date());
+  const days = [];
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(currentWeekStart);
+    d.setDate(d.getDate() + i);
+    days.push(d);
+  }
+
+  // ── Day headers
+  const DAY_NAMES = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+  document.getElementById('dayHeaders').innerHTML = days.map((d, i) => {
+    const ds = isoDate(d);
+    const isToday = ds === today;
+    return `<div style="flex:1; text-align:center; padding:6px 2px; font-size:0.82rem; font-weight:${isToday?700:400};
+                         color:${isToday?'var(--accent,#3b82f6)':'var(--text-muted)'}; border-left:1px solid var(--border);">
+      ${DAY_NAMES[i]} <span style="display:block; font-size:1rem; font-weight:${isToday?700:500}; color:${isToday?'var(--accent,#3b82f6)':'var(--text)'};">${d.getDate()}</span>
+    </div>`;
+  }).join('');
+
+  // ── All-day row (activities + all-day events)
+  const allDayCells = days.map((d, i) => {
+    const ds = isoDate(d);
+    // Running activities
+    const acts = activities.filter(a => a.date === ds);
+    // All-day Outlook events
+    const ods = events.filter(e => e.isAllDay && (e.start.date === ds || (e.start.dateTime || '').slice(0,10) === ds));
+
+    let html = `<div style="flex:1; border-left:1px solid var(--border); padding:2px; min-height:28px;">`;
+    for (const a of acts) {
+      const c = getCalColor('running');
+      html += `<div title="${escHtml(a.name)} · ${a.distance_km}km" style="background:${c}22; border-left:2px solid ${c}; color:${c}; padding:1px 4px; border-radius:3px; font-size:0.68rem; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-bottom:1px;">🏃 ${a.distance_km}km</div>`;
+    }
+    for (const e of ods) {
+      const c = getCalColor(e._calendar || 'Other');
+      html += `<div title="${escHtml(e.subject)}" style="background:${c}22; border-left:2px solid ${c}; color:${c}; padding:1px 4px; border-radius:3px; font-size:0.68rem; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-bottom:1px;">${escHtml(e.subject)}</div>`;
+    }
+    return html + '</div>';
+  });
+  document.getElementById('allDayRow').innerHTML = allDayCells.join('');
+
+  // ── Time labels
+  const totalPx = TOTAL_H * HOUR_PX;
+  let timeLabelHtml = `<div style="position:relative; height:${totalPx}px;">`;
+  for (let h = CAL_START; h < CAL_END; h++) {
+    const top = (h - CAL_START) * HOUR_PX;
+    timeLabelHtml += `<div style="position:absolute; top:${top}px; right:4px; font-size:0.65rem; color:var(--text-muted); transform:translateY(-50%);">${String(h).padStart(2,'0')}:00</div>`;
+  }
+  timeLabelHtml += '</div>';
+  document.getElementById('timeLabels').innerHTML = timeLabelHtml;
+
+  // ── Day columns with events
+  // Group timed events by day
+  const timedByDay = {};
+  for (let i = 0; i < 7; i++) timedByDay[i] = [];
+  for (const ev of events) {
+    if (ev.isAllDay) continue;
+    const dtStr = ev.start.dateTime;
+    if (!dtStr) continue;
+    const evDate = dtStr.slice(0, 10);
+    const dayIdx = days.findIndex(d => isoDate(d) === evDate);
+    if (dayIdx < 0) continue;
+    // Compute top/height
+    const startH = parseInt(dtStr.slice(11,13));
+    const startM = parseInt(dtStr.slice(14,16));
+    const endStr = ev.end?.dateTime || dtStr;
+    const endH = parseInt(endStr.slice(11,13));
+    const endM = parseInt(endStr.slice(14,16));
+    const startMin = startH * 60 + startM;
+    const endMin = endH * 60 + endM;
+    const dur = Math.max(endMin - startMin, 20);
+    ev._top = Math.max((startH - CAL_START) * HOUR_PX + (startM / 60) * HOUR_PX, 0);
+    ev._height = Math.max((dur / 60) * HOUR_PX, 20);
+    ev._startLabel = `${String(startH).padStart(2,'0')}:${String(startM).padStart(2,'0')}`;
+    timedByDay[dayIdx].push(ev);
+  }
+
+  // Layout overlapping events side-by-side
+  for (let i = 0; i < 7; i++) layoutOverlaps(timedByDay[i]);
+
+  const colHtml = days.map((d, i) => {
+    const ds = isoDate(d);
+    const isToday = ds === today;
+    const bg = isToday ? 'var(--accent,#3b82f6)08' : 'transparent';
+    let col = `<div style="flex:1; position:relative; height:${totalPx}px; border-left:1px solid var(--border); background:${bg};">`;
+
+    // Hour lines
+    for (let h = 0; h < TOTAL_H; h++) {
+      col += `<div style="position:absolute; top:${h * HOUR_PX}px; left:0; right:0; border-top:1px solid var(--border); opacity:0.4;"></div>`;
+    }
+    // Half-hour lines
+    for (let h = 0; h < TOTAL_H; h++) {
+      col += `<div style="position:absolute; top:${h * HOUR_PX + 30}px; left:0; right:0; border-top:1px dashed var(--border); opacity:0.25;"></div>`;
+    }
+
+    // Events
+    for (const ev of timedByDay[i]) {
+      const c = getCalColor(ev._calendar || 'Other');
+      const isRun = Array.isArray(ev.categories) && ev.categories.includes('George Runs');
+      const leftPct = (ev._col_left || 0);
+      const widthPct = (ev._col_width || 100);
+      col += `<div style="position:absolute; top:${ev._top}px; height:${ev._height}px; left:calc(${leftPct}% + 2px); width:calc(${widthPct}% - 4px);
+                           background:${c}22; border-left:3px solid ${c}; border-radius:3px;
+                           overflow:hidden; padding:2px 4px; cursor:default; box-sizing:border-box;"
+               title="${escHtml(ev.subject)} (${ev._startLabel}${ev._calendar ? ' · '+ev._calendar : ''})">
+        <div style="font-size:0.7rem; font-weight:600; color:${c}; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${isRun?'🏃 ':''}${escHtml(ev.subject)}</div>
+        <div style="font-size:0.62rem; color:${c}; opacity:0.8;">${ev._startLabel}</div>
+      </div>`;
+    }
+    return col + '</div>';
+  }).join('');
+
+  document.getElementById('dayColumns').innerHTML = colHtml;
+
+  // Build legend
+  updateLegend(events, activities);
+
+  // Scroll to 7am
+  const scrollEl = document.getElementById('calScrollArea');
+  if (scrollEl) scrollEl.scrollTop = 1 * HOUR_PX;
+}
+
+function layoutOverlaps(events) {
+  events.sort((a, b) => a._top - b._top);
+  // Simple column-packing
+  const cols = []; // each entry is the bottom of the last event in that column
+  for (const ev of events) {
+    let placed = false;
+    for (let c = 0; c < cols.length; c++) {
+      if (ev._top >= cols[c]) {
+        ev._col_left = c * (100 / (cols.length || 1));
+        ev._col_width = 100 / (cols.length || 1);
+        cols[c] = ev._top + ev._height;
+        placed = true;
+        break;
+      }
+    }
+    if (!placed) {
+      cols.push(ev._top + ev._height);
+      // Re-distribute widths
+      const n = cols.length;
+      events.forEach(e => {
+        if (e._col_left !== undefined) {
+          const c = Math.round(e._col_left / (100 / (n - 1 || 1)));
+          e._col_left = c * (100 / n);
+          e._col_width = 100 / n;
+        }
+      });
+      ev._col_left = (cols.length - 1) * (100 / cols.length);
+      ev._col_width = 100 / cols.length;
+    }
+  }
+  if (events.length > 0 && cols.length === 1) {
+    events.forEach(e => { e._col_left = 0; e._col_width = 100; });
+  }
+}
+
+function updateLegend(events, activities) {
+  // Collect unique calendar names
+  const seen = new Set();
+  if (activities.length) seen.add('running');
+  for (const ev of events) {
+    seen.add(ev._calendar || 'Other');
+  }
+  const legendEl = document.getElementById('calLegend');
+  if (!seen.size) { legendEl.innerHTML = ''; return; }
+  legendEl.innerHTML = [...seen].map(name => {
+    const c = getCalColor(name);
+    const label = name === 'running' ? 'Running' : name || 'Other';
+    return `<div style="display:flex; align-items:center; gap:0.3rem;">
+      <div style="width:10px; height:10px; border-radius:2px; background:${c}; flex-shrink:0;"></div>
+      <span style="color:var(--text-muted);">${escHtml(label)}</span>
+    </div>`;
+  }).join('');
+}
+
+// ── Sync All ───────────────────────────────────────────────────────────────────
+async function syncAll() {
+  const btn = document.getElementById('calSyncBtn');
+  if (btn) { btn.disabled = true; btn.textContent = '⟳ Syncing...'; }
+  try {
+    await fetch('/api/sync/all', {method: 'POST'});
+    loadWeekView();
+    loadSessions();
+  } catch(e) {}
+  if (btn) { btn.disabled = false; btn.textContent = '⟳ Sync All'; }
+}
+
+// ════════════════════════════════════════════════════════════════
+// ADD TO CALENDAR
+// ════════════════════════════════════════════════════════════════
+
+let calActivities = [];
+let calSuggestions = [];
+
+function fmtPace(sec) {
+  if (!sec) return '';
+  const m = Math.floor(sec / 60), s = sec % 60;
+  return `${m}:${String(s).padStart(2,'0')}/km`;
+}
+function fmtDuration(sec) {
+  if (!sec) return '';
+  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60);
+  if (h) return `${h}h ${m}m`;
+  return `${m}m`;
+}
+function fmtShortDate(str) {
+  const [y, mo, d] = str.split('-').map(Number);
+  return new Date(y, mo - 1, d).toLocaleDateString('en-GB', {weekday:'short', day:'numeric', month:'short'});
+}
+function fmtEventTime(isoStr) {
+  return new Date(isoStr).toLocaleTimeString('en-GB', {hour:'2-digit', minute:'2-digit'});
+}
+function tomorrowStr() {
+  const d = new Date();
+  d.setDate(d.getDate() + 1);
+  return d.toISOString().slice(0, 10);
+}
+
+function switchTab(tab) {
+  document.getElementById('tabActivity').style.display = tab === 'activity' ? '' : 'none';
+  document.getElementById('tabSuggestion').style.display = tab === 'suggestion' ? '' : 'none';
+  document.getElementById('tabBtnActivity').classList.toggle('active', tab === 'activity');
+  document.getElementById('tabBtnSuggestion').classList.toggle('active', tab === 'suggestion');
+}
+
+async function loadRecentRuns() {
+  const res = await fetch('/api/activities?limit=10');
+  calActivities = (await res.json()).activities || [];
+  renderRecentRuns();
+}
+
+function renderRecentRuns() {
+  const container = document.getElementById('recentRunsContainer');
+  if (!calActivities.length) { container.innerHTML = '<div style="color:var(--text-muted);">No activities yet.</div>'; return; }
+  let html = '<div style="display:flex; flex-direction:column; gap:0.5rem;">';
+  calActivities.forEach((act, i) => {
+    const durationMin = Math.round(act.duration_sec / 60);
+    const meta = [act.distance_km ? `${act.distance_km} km` : null, act.avg_pace_sec_km ? fmtPace(act.avg_pace_sec_km) : null, act.duration_sec ? fmtDuration(act.duration_sec) : null].filter(Boolean).join(' · ');
+    html += `<div style="display:flex; align-items:center; gap:0.75rem; padding:0.6rem 0.75rem; background:var(--surface-2); border-radius:8px; flex-wrap:wrap;">
+      <div style="flex:1; min-width:160px;"><div style="font-weight:500;">${escHtml(act.name)}</div><div style="font-size:0.8rem; color:var(--text-muted);">${fmtShortDate(act.date)}${meta?' · '+meta:''}</div></div>
+      <div style="display:flex; align-items:center; gap:0.5rem;">
+        <input type="time" id="time_act_${i}" value="07:00" style="background:var(--surface-2); border:1px solid var(--border); border-radius:6px; padding:0.3rem 0.5rem; color:var(--text); font-size:0.85rem;" />
+        <button id="btn_act_${i}" class="btn btn-primary" style="padding:0.35rem 0.75rem; font-size:0.85rem; white-space:nowrap;" onclick="pushActivity(${i})">Add to Calendar</button>
+      </div>
+    </div>`;
+  });
+  container.innerHTML = html + '</div>';
+}
+
+function pushActivity(idx) {
+  const act = calActivities[idx];
+  const btn = document.getElementById(`btn_act_${idx}`);
+  const time = document.getElementById(`time_act_${idx}`).value;
+  const durationMin = Math.round(act.duration_sec / 60);
+  const desc = [act.distance_km?`${act.distance_km} km`:null, act.avg_pace_sec_km?fmtPace(act.avg_pace_sec_km):null, act.elevation_m?`${act.elevation_m}m elev`:null, act.source?`via ${act.source}`:null].filter(Boolean).join(' · ');
+  pushToCalendar(btn, act.name, act.date, time, durationMin, desc);
+}
+
+async function loadSuggestions() {
+  const res = await fetch('/api/suggestions');
+  calSuggestions = (await res.json()).suggestions || [];
+  renderSuggestions();
+}
+
+function renderSuggestions() {
+  const container = document.getElementById('suggestionsContainer');
+  if (!calSuggestions.length) { container.innerHTML = '<div style="color:var(--text-muted);">No suggestions available.</div>'; return; }
+  const tmrw = tomorrowStr();
+  let html = '<div style="display:flex; flex-direction:column; gap:0.5rem;">';
+  calSuggestions.forEach((s, i) => {
+    const durationMin = (s.pace_sec_km && s.distance_km) ? Math.round(s.distance_km * s.pace_sec_km / 60) : 45;
+    const meta = [s.distance_km?`${s.distance_km} km`:null, s.pace_sec_km?fmtPace(s.pace_sec_km):null].filter(Boolean).join(' · ');
+    html += `<div style="display:flex; align-items:center; gap:0.75rem; padding:0.6rem 0.75rem; background:var(--surface-2); border-radius:8px; flex-wrap:wrap;">
+      <div style="font-size:1.5rem; line-height:1; flex-shrink:0;">${s.icon||'🏃'}</div>
+      <div style="flex:1; min-width:160px;"><div style="font-weight:500;">${escHtml(s.title)}</div><div style="font-size:0.8rem; color:var(--text-muted);">${meta}</div></div>
+      <div style="display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap;">
+        <input type="date" id="date_sug_${i}" value="${tmrw}" style="background:var(--surface-2); border:1px solid var(--border); border-radius:6px; padding:0.3rem 0.5rem; color:var(--text); font-size:0.85rem;" />
+        <input type="time" id="time_sug_${i}" value="07:00" style="background:var(--surface-2); border:1px solid var(--border); border-radius:6px; padding:0.3rem 0.5rem; color:var(--text); font-size:0.85rem;" />
+        <button id="btn_sug_${i}" class="btn btn-primary" style="padding:0.35rem 0.75rem; font-size:0.85rem; white-space:nowrap;" onclick="pushSuggestion(${i})">Schedule</button>
+      </div>
+    </div>`;
+  });
+  container.innerHTML = html + '</div>';
+}
+
+function pushSuggestion(idx) {
+  const s = calSuggestions[idx];
+  const btn = document.getElementById(`btn_sug_${idx}`);
+  const date = document.getElementById(`date_sug_${idx}`).value;
+  const time = document.getElementById(`time_sug_${idx}`).value;
+  if (!date) { alert('Please pick a date.'); return; }
+  const durationMin = (s.pace_sec_km && s.distance_km) ? Math.round(s.distance_km * s.pace_sec_km / 60) : 45;
+  const desc = [s.distance_km?`${s.distance_km} km`:null, s.pace_sec_km?`Target: ${fmtPace(s.pace_sec_km)}`:null, s.tip||null].filter(Boolean).join('\n');
+  pushToCalendar(btn, s.title, date, time, durationMin, desc);
+}
+
+async function pushToCalendar(btn, title, date, time, durationMin, description) {
+  btn.disabled = true; btn.textContent = 'Adding...';
+  try {
+    const res = await fetch('/api/calendar/push', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({title, date, time, duration_min:durationMin, description})});
+    const data = await res.json();
+    if (data.ok) {
+      btn.textContent = '✓ Added'; btn.style.background = 'var(--success)';
+      loadWeekView();
+      setTimeout(() => { btn.disabled = false; btn.textContent = btn.id.startsWith('btn_sug')?'Schedule':'Add to Calendar'; btn.style.background = ''; }, 4000);
+    } else { btn.textContent = 'Error'; btn.style.background = 'var(--danger)'; btn.disabled = false; }
+  } catch(e) { btn.textContent = 'Error'; btn.style.background = 'var(--danger)'; btn.disabled = false; }
+}
+
+// ════════════════════════════════════════════════════════════════
+// SESSIONS TRACKER
+// ════════════════════════════════════════════════════════════════
+
+let sessionData = [];
+
+async function loadSessions() {
+  const days = document.getElementById('sessionDaysSelect').value;
+  document.getElementById('sessionsContainer').innerHTML = '<div style="color:var(--text-muted);">Loading...</div>';
+  const res = await fetch(`/api/sessions?days=${days}`);
+  const data = await res.json();
+  sessionData = data.sessions || [];
+
+  const stats = data.stats || {};
+  const statsBar = document.getElementById('sessionStatsBar');
+  if (Object.keys(stats).length) {
+    statsBar.innerHTML = Object.entries(stats).map(([cal, s]) => {
+      const pct = s.attendance_rate !== null ? Math.round(s.attendance_rate * 100) + '%' : '—';
+      const rating = s.avg_rating !== null ? (+s.avg_rating).toFixed(1) + '/10' : '—';
+      return `<div><div style="font-size:0.78rem; color:var(--text-muted); font-weight:600; text-transform:uppercase; letter-spacing:0.04em;">${escHtml(cal)}</div>
+        <div style="font-size:0.95rem; font-weight:500;">${pct} · ${rating} avg</div>
+        <div style="font-size:0.75rem; color:var(--text-muted);">${s.manually_set} confirmed</div></div>`;
+    }).join('<div style="width:1px; background:var(--border);"></div>');
+    statsBar.style.display = 'flex';
+  } else { statsBar.style.display = 'none'; }
+
+  if (!sessionData.length) {
+    document.getElementById('sessionsNoCalendars').style.display = '';
+    document.getElementById('sessionsContainer').innerHTML = '';
+    return;
+  }
+  document.getElementById('sessionsNoCalendars').style.display = 'none';
+  renderSessions();
+}
+
+function renderSessions() {
+  const container = document.getElementById('sessionsContainer');
+  const today = new Date().toISOString().slice(0, 10);
+
+  const grouped = {};
+  for (const s of sessionData) {
+    if (!grouped[s.calendar_name]) grouped[s.calendar_name] = [];
+    grouped[s.calendar_name].push(s);
+  }
+
+  let html = '';
+  for (const [calName, sessions] of Object.entries(grouped)) {
+    const calColor = getCalColor(calName);
+    html += `<div style="margin-bottom:1.5rem;">
+      <div style="display:flex; align-items:center; gap:0.5rem; margin-bottom:0.6rem; padding-bottom:0.3rem; border-bottom:1px solid var(--border);">
+        <div style="width:10px; height:10px; border-radius:2px; background:${calColor};"></div>
+        <span style="font-size:0.8rem; font-weight:600; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.06em;">${escHtml(calName)}</span>
+      </div>`;
+
+    for (const s of sessions) {
+      const isPast = s.session_date <= today;
+      const attendedVal = s.attended !== null ? s.attended : (isPast ? s.assumed_attended : null);
+      const ratingVal = s.rating !== null ? s.rating : (isPast ? s.assumed_rating : null);
+      const isAssumedAtt = s.attended === null && isPast;
+      const isAssumedRat = s.rating === null && isPast && ratingVal !== null;
+      const idx = sessionData.indexOf(s);
+      const borderColor = attendedVal === 1 ? 'var(--success,#22c55e)' : attendedVal === 0 ? 'var(--danger,#ef4444)' : 'var(--border)';
+
+      const reInfo = s.re_score != null ? `<span style="font-size:0.72rem; color:var(--text-muted); margin-left:0.5rem;" title="Relative Effort">RE ${s.re_score}</span>` : '';
+      const recovInfo = s.recovery_label ? `<span style="font-size:0.72rem; color:var(--text-muted); margin-left:0.5rem;">· ${escHtml(s.recovery_label)}</span>` : '';
+
+      html += `<div style="display:flex; align-items:center; gap:0.75rem; padding:0.55rem 0.75rem;
+                             background:var(--surface-2); border-radius:8px; margin-bottom:0.4rem;
+                             border-left:3px solid ${borderColor}; flex-wrap:wrap;">
+        <div style="flex:1; min-width:160px;">
+          <div style="font-weight:500;">${escHtml(s.title || calName)}${reInfo}${recovInfo}</div>
+          <div style="font-size:0.8rem; color:var(--text-muted);">${fmtShortDate(s.session_date)}${s.session_time?' · '+s.session_time:''}${s.duration_min?' · '+s.duration_min+'min':''}</div>
+        </div>
+        ${isPast ? `
+        <div style="display:flex; align-items:center; gap:0.4rem; white-space:nowrap;">
+          <label style="display:flex; align-items:center; gap:0.3rem; cursor:pointer; font-size:0.85rem;" title="${isAssumedAtt?'Auto-assumed — click to confirm':'Manually set'}">
+            <input type="checkbox" id="att_${idx}" ${attendedVal?'checked':''} onchange="setAttendance(${idx}, this.checked)" style="width:1rem; height:1rem; cursor:pointer;" />
+            <span style="${isAssumedAtt?'color:var(--text-muted); font-style:italic;':''}">Attended${isAssumedAtt?' (assumed)':''}</span>
+          </label>
+          ${s.attended!==null?`<button onclick="clearAttendance(${idx})" title="Reset to auto" style="background:none; border:none; color:var(--text-muted); cursor:pointer; font-size:0.75rem; padding:0;">✕</button>`:''}
+        </div>
+        <div style="display:flex; align-items:center; gap:0.3rem; white-space:nowrap;">
+          <input type="number" id="rating_${idx}" min="1" max="10" step="0.5"
+            value="${ratingVal!==null?ratingVal:''}" placeholder="${isAssumedRat?ratingVal:'—'}"
+            onchange="setRating(${idx}, this.value)"
+            style="width:4rem; background:var(--surface-2); border:1px solid var(--border); border-radius:6px; padding:0.25rem 0.4rem; color:var(--text); font-size:0.85rem; ${isAssumedRat&&s.rating===null?'color:var(--text-muted);font-style:italic;':''}" />
+          <span style="font-size:0.8rem; color:var(--text-muted);">/10${isAssumedRat&&s.rating===null?' est.':''}</span>
+          ${s.rating!==null?`<button onclick="clearRating(${idx})" title="Reset" style="background:none; border:none; color:var(--text-muted); cursor:pointer; font-size:0.75rem; padding:0;">✕</button>`:''}
+        </div>
+        ` : `<span style="font-size:0.8rem; color:var(--text-muted); font-style:italic;">Upcoming</span>`}
+      </div>`;
+    }
+    html += '</div>';
+  }
+  container.innerHTML = html;
+}
+
+async function setAttendance(idx, checked) {
+  const s = sessionData[idx]; s.attended = checked?1:0; s.assumed_attended = null;
+  await fetch(`/api/sessions/${encodeURIComponent(s.event_id)}/attendance`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({attended:checked})});
+  renderSessions();
+}
+async function clearAttendance(idx) {
+  const s = sessionData[idx]; s.attended = null;
+  await fetch(`/api/sessions/${encodeURIComponent(s.event_id)}/attendance`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({attended:null})});
+  loadSessions();
+}
+async function setRating(idx, value) {
+  const s = sessionData[idx];
+  const rating = value ? Math.min(10, Math.max(1, parseFloat(value))) : null;
+  s.rating = rating;
+  await fetch(`/api/sessions/${encodeURIComponent(s.event_id)}/rating`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({rating})});
+  renderSessions();
+}
+async function clearRating(idx) {
+  const s = sessionData[idx]; s.rating = null;
+  await fetch(`/api/sessions/${encodeURIComponent(s.event_id)}/rating`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({rating:null})});
+  loadSessions();
+}
+
+// ════════════════════════════════════════════════════════════════
+// UTILS
+// ════════════════════════════════════════════════════════════════
+
+function escHtml(str) {
+  return String(str||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+// ── Init ──────────────────────────────────────────────────────────────────────
+loadWeekView();
+loadRecentRuns();
+loadSuggestions();
+loadSessions();
+</script>
+{% endif %}
+{% endblock %}

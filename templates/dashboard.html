@@ -1,0 +1,382 @@
+{% extends "base.html" %}
+{% block title %}Dashboard — George Runs{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Dashboard</h1>
+    {% if athlete_name %}<p class="page-subtitle">Welcome back, {{ athlete_name }}</p>{% endif %}
+  </div>
+  <div style="display:flex; gap:0.75rem; align-items:center; flex-wrap:wrap;">
+    <div class="timeframe-selector" id="timeframeSelector">
+      <button class="tf-btn" data-days="7">7d</button>
+      <button class="tf-btn active" data-days="30">30d</button>
+      <button class="tf-btn" data-days="90">90d</button>
+      <button class="tf-btn" data-days="365">1y</button>
+    </div>
+    <button class="btn btn-primary" id="syncBtn" onclick="syncAll()">&#8635; Sync All</button>
+  </div>
+</div>
+
+<!-- Training Summary -->
+<div class="card" id="summaryCard" style="border-left:3px solid var(--accent); padding:1rem 1.25rem;">
+  <p id="summaryText" style="margin:0; color:var(--text-muted); font-size:0.92rem; line-height:1.6;">Loading summary...</p>
+</div>
+
+<!-- Stats Cards -->
+<div class="stats-grid" id="statsGrid">
+  <div class="stat-card">
+    <div class="stat-label" id="periodLabel">30-day km</div>
+    <div class="stat-value" id="periodKm">—</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Avg/week</div>
+    <div class="stat-value" id="weeklyAvg">—</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label" id="paceLabel">Avg Pace</div>
+    <div class="stat-value" id="avgPace">—</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label" id="runsLabel">Runs</div>
+    <div class="stat-value" id="runCount">—</div>
+  </div>
+  <div class="stat-card stat-card--accent">
+    <div class="stat-label">Total Distance</div>
+    <div class="stat-value" id="totalKm">—</div>
+  </div>
+</div>
+
+<!-- Charts -->
+<div class="charts-grid">
+  <div class="card chart-card">
+    <h2 class="card-title" id="weeklyChartTitle">Weekly Mileage</h2>
+    <div class="chart-wrapper">
+      <canvas id="weeklyChart"></canvas>
+    </div>
+  </div>
+  <div class="card chart-card">
+    <h2 class="card-title">Pace Trend</h2>
+    <div class="chart-wrapper">
+      <canvas id="paceChart"></canvas>
+    </div>
+  </div>
+</div>
+
+<!-- Upcoming Events -->
+<div class="card">
+  <div class="card-header-row">
+    <h2 class="card-title">&#127942; Upcoming Events</h2>
+    <button class="btn btn-ghost btn-sm" onclick="toggleEventForm()">+ Add Event</button>
+  </div>
+
+  <!-- Add Event Form -->
+  <div id="eventForm" style="display:none; padding:1rem; background:var(--surface-2); border-radius:8px; margin-bottom:1rem;">
+    <div class="form-grid">
+      <div class="form-group">
+        <label>Name</label>
+        <input type="text" id="evName" placeholder="e.g. Fight Night, London Marathon" />
+      </div>
+      <div class="form-group">
+        <label>Date</label>
+        <input type="date" id="evDate" />
+      </div>
+      <div class="form-group">
+        <label>Type</label>
+        <select id="evType" style="background:var(--surface-2); border:1px solid var(--border); border-radius:6px; padding:0.5rem 0.75rem; color:var(--text); width:100%;">
+          <option value="race">Race</option>
+          <option value="fight">Fight</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Priority (1–10)</label>
+        <input type="number" id="evPriority" min="1" max="10" value="7" />
+      </div>
+    </div>
+    <div class="form-group">
+      <label>Notes (optional)</label>
+      <input type="text" id="evNotes" placeholder="e.g. 10K target pace, weight cut" />
+    </div>
+    <div class="form-actions">
+      <button class="btn btn-primary" onclick="saveEvent()">Save Event</button>
+      <button class="btn btn-ghost" onclick="toggleEventForm()">Cancel</button>
+    </div>
+  </div>
+
+  <div id="eventsList">
+    {% if upcoming_events %}
+      {% for ev in upcoming_events %}
+      <div class="event-row" id="ev_{{ ev.id }}">
+        <div class="event-urgency-bar" style="width:{{ [ev.urgency_score, 100]|min }}%"></div>
+        <div style="display:flex; align-items:center; gap:0.75rem; padding:0.6rem 0.75rem; background:var(--surface-2); border-radius:8px; margin-bottom:0.4rem; flex-wrap:wrap; position:relative; overflow:hidden;">
+          <div style="flex-shrink:0; font-size:1.4rem;">{% if ev.event_type == 'fight' %}🥊{% else %}🏁{% endif %}</div>
+          <div style="flex:1; min-width:160px;">
+            <div style="font-weight:600;">{{ ev.name }}</div>
+            <div style="font-size:0.8rem; color:var(--text-muted);">
+              {{ ev.event_date }} &middot; {{ ev.event_type|capitalize }} &middot; Priority {{ ev.priority }}/10
+              {% set days_away = ((ev.event_date | string)[:10] | strptime('%Y-%m-%d') - today).days if false else "" %}
+            </div>
+          </div>
+          <div style="display:flex; align-items:center; gap:0.5rem;">
+            <span class="urgency-badge" title="Urgency score (priority × proximity)">{{ ev.urgency_score }}</span>
+            <button class="btn btn-ghost btn-sm" onclick="deleteEvent({{ ev.id }})">&#128465;</button>
+          </div>
+        </div>
+      </div>
+      {% endfor %}
+    {% else %}
+      <p id="noEventsMsg" style="color:var(--text-muted); font-size:0.9rem;">No upcoming events. Add a fight or race to focus your training.</p>
+    {% endif %}
+  </div>
+</div>
+
+<!-- PRs & 5K Trend -->
+<div class="charts-grid">
+  <div class="card">
+    <h2 class="card-title">Personal Records</h2>
+    <div id="prSection"><div class="loading-text">Loading...</div></div>
+  </div>
+  <div class="card chart-card">
+    <h2 class="card-title">5K Time Over Time</h2>
+    <div class="chart-wrapper">
+      <canvas id="fiveKChart"></canvas>
+    </div>
+  </div>
+</div>
+
+<!-- Health (Garmin) -->
+<div class="card" id="healthSection">
+  <div class="card-header-row">
+    <h2 class="card-title">&#10084; Health</h2>
+    {% if garmin_connected %}
+    <button class="btn btn-ghost btn-sm" onclick="syncWellness()">&#8635; Sync Wellness</button>
+    {% endif %}
+  </div>
+  {% if not garmin_connected %}
+  <p style="color:var(--text-muted); font-size:0.9rem;">
+    <a href="/settings" style="color:var(--accent);">Connect Garmin</a> to see wellness data.
+  </p>
+  {% else %}
+  <div class="stats-grid" id="todayStats" style="margin-bottom:1.5rem;">
+    <div class="stat-card"><div class="stat-label">Steps</div><div class="stat-value" id="statSteps">—</div></div>
+    <div class="stat-card"><div class="stat-label">Resting HR</div><div class="stat-value" id="statHR">—</div></div>
+    <div class="stat-card"><div class="stat-label">Sleep</div><div class="stat-value" id="statSleep">—</div></div>
+    <div class="stat-card"><div class="stat-label">Body Battery</div><div class="stat-value" id="statBattery">—</div></div>
+    <div class="stat-card"><div class="stat-label">HRV</div><div class="stat-value" id="statHRV">—</div></div>
+    <div class="stat-card"><div class="stat-label">Stress</div><div class="stat-value" id="statStress">—</div></div>
+  </div>
+  <div class="charts-grid">
+    <div class="card chart-card"><div class="card-title">Daily Steps</div><div class="chart-wrapper"><canvas id="stepsChart"></canvas></div></div>
+    <div class="card chart-card"><div class="card-title">Resting HR</div><div class="chart-wrapper"><canvas id="hrChart"></canvas></div></div>
+    <div class="card chart-card"><div class="card-title">Sleep</div><div class="chart-wrapper"><canvas id="sleepChart"></canvas></div></div>
+    <div class="card chart-card"><div class="card-title">Body Battery</div><div class="chart-wrapper"><canvas id="batteryChart"></canvas></div></div>
+    <div class="card chart-card"><div class="card-title">HRV</div><div class="chart-wrapper"><canvas id="hrvChart"></canvas></div></div>
+    <div class="card chart-card"><div class="card-title">Stress</div><div class="chart-wrapper"><canvas id="stressChart"></canvas></div></div>
+  </div>
+  {% endif %}
+</div>
+
+<!-- Recent Runs -->
+<div class="card">
+  <div class="card-header-row">
+    <h2 class="card-title">Recent Runs</h2>
+    <a href="/training?tab=activities" class="btn btn-ghost btn-sm">View all</a>
+  </div>
+  <div id="recentRuns"><div class="loading-text">Loading...</div></div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/app.js') }}"></script>
+<script>
+// ── Timeframe selector ────────────────────────────────────────────────────────
+let currentDays = 30;
+
+document.querySelectorAll('.tf-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.tf-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    currentDays = parseInt(btn.dataset.days);
+    loadPeriodStats();
+    loadSummary();
+  });
+});
+
+async function loadSummary() {
+  const res = await fetch(`/api/training/summary?days=${currentDays}`);
+  const data = await res.json();
+  document.getElementById('summaryText').textContent = data.summary || '';
+}
+
+async function loadPeriodStats() {
+  const res = await fetch(`/api/stats?days=${currentDays}`);
+  const data = await res.json();
+  const p = data.period || {};
+
+  const dLabel = currentDays === 365 ? '1-year' : `${currentDays}-day`;
+  document.getElementById('periodLabel').textContent = `${dLabel} km`;
+  document.getElementById('paceLabel').textContent = `Avg Pace (${dLabel})`;
+  document.getElementById('runsLabel').textContent = `Runs (${dLabel})`;
+
+  document.getElementById('periodKm').textContent = (p.period_km || 0) + ' km';
+  document.getElementById('weeklyAvg').textContent = (p.avg_weekly_km || 0) + ' km';
+  document.getElementById('runCount').textContent = p.run_count || 0;
+  document.getElementById('totalKm').textContent = (p.total_km || 0) + ' km';
+
+  const pace = p.avg_pace_sec_km;
+  if (pace) {
+    const m = Math.floor(pace / 60), s = pace % 60;
+    document.getElementById('avgPace').textContent = `${m}:${String(s).padStart(2,'0')} /km`;
+  } else {
+    document.getElementById('avgPace').textContent = '—';
+  }
+
+  const title = data.chart_type === 'monthly' ? 'Monthly Mileage' : 'Weekly Mileage';
+  document.getElementById('weeklyChartTitle').textContent = title;
+  buildWeeklyChart(data.weekly || [], data.chart_type);
+  buildPaceChart(data.pace_trend || []);
+  buildFiveKChart(data.fiveK_trend || []);
+  renderPRs(data.prs || {});
+
+  // Also refresh recent runs (only on first load to avoid flicker)
+  if (!window._runsLoaded) {
+    window._runsLoaded = true;
+    loadRecentRunsForDashboard();
+  }
+}
+
+// ── Events ────────────────────────────────────────────────────────────────────
+function toggleEventForm() {
+  const f = document.getElementById('eventForm');
+  f.style.display = f.style.display === 'none' ? '' : 'none';
+}
+
+async function saveEvent() {
+  const name = document.getElementById('evName').value.trim();
+  const date = document.getElementById('evDate').value;
+  const type = document.getElementById('evType').value;
+  const priority = parseInt(document.getElementById('evPriority').value) || 5;
+  const notes = document.getElementById('evNotes').value.trim();
+  if (!name || !date) { alert('Name and date are required.'); return; }
+  const res = await fetch('/api/events', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({name, event_date: date, event_type: type, priority, notes})
+  });
+  if ((await res.json()).ok) {
+    toggleEventForm();
+    window.location.reload();
+  }
+}
+
+async function deleteEvent(id) {
+  if (!confirm('Delete this event?')) return;
+  await fetch(`/api/events/${id}`, {method: 'DELETE'});
+  document.getElementById(`ev_${id}`)?.remove();
+  loadSummary();
+}
+
+// ── Wellness ──────────────────────────────────────────────────────────────────
+{% if garmin_connected %}
+const accent2  = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim();
+const textMuted2 = getComputedStyle(document.documentElement).getPropertyValue('--text-muted').trim();
+const success2 = getComputedStyle(document.documentElement).getPropertyValue('--success').trim();
+const warning2 = getComputedStyle(document.documentElement).getPropertyValue('--warning').trim();
+
+const hChartDefaults = {
+  responsive: true, maintainAspectRatio: false,
+  plugins: { legend: { display: false } },
+  scales: {
+    x: { ticks: { color: textMuted2, maxTicksLimit: 8, maxRotation: 0 }, grid: { color: 'rgba(255,255,255,0.05)' } },
+    y: { ticks: { color: textMuted2 }, grid: { color: 'rgba(255,255,255,0.05)' } }
+  }
+};
+
+const hCharts = {};
+function destroyHChart(id) { if (hCharts[id]) { hCharts[id].destroy(); delete hCharts[id]; } }
+function fmtSecH(s) { if (!s) return '—'; const h = Math.floor(s/3600), m = Math.floor((s%3600)/60); return `${h}h ${m}m`; }
+function shortDateH(d) { return d ? d.slice(5) : ''; }
+
+function buildHLine(id, labels, data, color, unit) {
+  destroyHChart(id);
+  const ctx = document.getElementById(id); if (!ctx) return;
+  hCharts[id] = new Chart(ctx, {
+    type: 'line',
+    data: { labels, datasets: [{ data, borderColor: color, backgroundColor: color+'22', borderWidth: 2, pointRadius: 3, tension: 0.3, spanGaps: true }] },
+    options: { ...hChartDefaults, scales: { ...hChartDefaults.scales, y: { ...hChartDefaults.scales.y, ticks: { ...hChartDefaults.scales.y.ticks, callback: v => v+(unit||'') } } } }
+  });
+}
+function buildHBar(id, labels, data, color, unit) {
+  destroyHChart(id);
+  const ctx = document.getElementById(id); if (!ctx) return;
+  hCharts[id] = new Chart(ctx, {
+    type: 'bar',
+    data: { labels, datasets: [{ data, backgroundColor: color+'bb', borderRadius: 4 }] },
+    options: { ...hChartDefaults, scales: { ...hChartDefaults.scales, y: { ...hChartDefaults.scales.y, ticks: { ...hChartDefaults.scales.y.ticks, callback: v => v+(unit||'') } } } }
+  });
+}
+function buildSleepHChart(id, labels, deep, rem, light) {
+  destroyHChart(id);
+  const ctx = document.getElementById(id); if (!ctx) return;
+  const toH = arr => arr.map(v => v ? +(v/3600).toFixed(2) : null);
+  hCharts[id] = new Chart(ctx, {
+    type: 'bar',
+    data: { labels, datasets: [
+      { label:'Deep', data: toH(deep), backgroundColor:'#1f6feb', borderRadius:2 },
+      { label:'REM',  data: toH(rem),  backgroundColor: accent2+'bb', borderRadius:2 },
+      { label:'Light',data: toH(light), backgroundColor: textMuted2+'88', borderRadius:2 },
+    ]},
+    options: { ...hChartDefaults,
+      plugins: { legend: { display:true, labels:{color:textMuted2,boxWidth:12,font:{size:11}} } },
+      scales: { ...hChartDefaults.scales, x:{...hChartDefaults.scales.x,stacked:true}, y:{...hChartDefaults.scales.y,stacked:true,ticks:{...hChartDefaults.scales.y.ticks,callback:v=>v+'h'}} }
+    }
+  });
+}
+
+async function loadWellness() {
+  const res = await fetch('/api/garmin/wellness?days=30');
+  const json = await res.json();
+  const rows = json.wellness || [];
+  if (!rows.length) return;
+  const labels = rows.map(r => shortDateH(r.date));
+  const lastWith = f => { for (let i=rows.length-1;i>=0;i--) if (rows[i][f]!=null) return rows[i][f]; return null; };
+  document.getElementById('statSteps').textContent   = lastWith('steps')?.toLocaleString() || '—';
+  document.getElementById('statHR').textContent      = (lastWith('resting_hr')||'—') + (lastWith('resting_hr')?' bpm':'');
+  document.getElementById('statSleep').textContent   = fmtSecH(lastWith('sleep_sec'));
+  document.getElementById('statBattery').textContent = (lastWith('body_battery_high')||'—') + (lastWith('body_battery_high')?'%':'');
+  document.getElementById('statHRV').textContent     = lastWith('hrv_weekly_avg') ? Math.round(lastWith('hrv_weekly_avg'))+' ms' : '—';
+  document.getElementById('statStress').textContent  = lastWith('avg_stress') || '—';
+  buildHBar('stepsChart', labels, rows.map(r=>r.steps), accent2);
+  buildHLine('hrChart', labels, rows.map(r=>r.resting_hr), accent2, ' bpm');
+  buildSleepHChart('sleepChart', labels, rows.map(r=>r.deep_sleep_sec), rows.map(r=>r.rem_sleep_sec), rows.map(r=>r.light_sleep_sec));
+  buildHLine('batteryChart', labels, rows.map(r=>r.body_battery_high), success2, '%');
+  buildHLine('hrvChart', labels, rows.map(r=>r.hrv_weekly_avg), warning2, ' ms');
+  buildHLine('stressChart', labels, rows.map(r=>r.avg_stress), '#a371f7');
+}
+
+async function syncWellness() {
+  const btn = event.target;
+  btn.disabled = true; btn.textContent = 'Syncing...';
+  try {
+    const res = await fetch('/api/garmin/sync/wellness', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({days:30})});
+    const data = await res.json();
+    btn.textContent = data.ok ? `✓ Synced ${data.added} days` : 'Error';
+    if (data.ok) loadWellness();
+  } catch { btn.textContent = 'Failed'; }
+  setTimeout(() => { btn.disabled=false; btn.textContent='⟳ Sync Wellness'; }, 4000);
+}
+
+loadWellness();
+{% endif %}
+
+// ── Init ──────────────────────────────────────────────────────────────────────
+loadPeriodStats();
+loadSummary();
+
+// Scroll to #health if hash present
+if (window.location.hash === '#health') {
+  setTimeout(() => document.getElementById('healthSection')?.scrollIntoView({behavior:'smooth'}), 300);
+}
+</script>
+{% endblock %}

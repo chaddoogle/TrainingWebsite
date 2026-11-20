@@ -1,0 +1,125 @@
+from datetime import date, timedelta
+import database as db
+
+
+def _get_client():
+    from garminconnect import Garmin
+    email = db.get_setting("garmin_email")
+    password = db.get_setting("garmin_password")
+    if not email or not password:
+        raise RuntimeError("Garmin credentials not configured")
+    client = Garmin(email, password)
+    client.login()
+    return client
+
+
+def is_connected():
+    return bool(db.get_setting("garmin_email") and db.get_setting("garmin_password"))
+
+
+def save_credentials(email, password):
+    """Test login then persist credentials. Raises on bad credentials."""
+    from garminconnect import Garmin
+    client = Garmin(email, password)
+    client.login()
+    db.set_setting("garmin_email", email)
+    db.set_setting("garmin_password", password)
+
+
+def disconnect():
+    for key in ("garmin_email", "garmin_password"):
+        db.delete_setting(key)
+
+
+def sync_activities():
+    """Sync Garmin running activities into the shared activities table."""
+    client = _get_client()
+    end = date.today()
+    start = end - timedelta(days=365)
+    activities = client.get_activities_by_date(
+        start.isoformat(), end.isoformat(), "running"
+    )
+    added = 0
+    for a in activities:
+        distance_m = a.get("distance") or 0
+        distance_km = round(distance_m / 1000, 2)
+        duration_sec = int(a.get("duration") or 0)
+        avg_pace = int(duration_sec / distance_km) if distance_km > 0 else 0
+        inserted = db.upsert_garmin_activity({
+            "garmin_id": a.get("activityId"),
+            "name": a.get("activityName") or "Run",
+            "date": (a.get("startTimeLocal") or "")[:10],
+            "distance_km": distance_km,
+            "duration_sec": duration_sec,
+            "avg_pace_sec_km": avg_pace,
+            "elevation_m": round(a.get("elevationGain") or 0, 1),
+            "type": "Run",
+            "source": "garmin",
+        })
+        if inserted:
+            added += 1
+    return added
+
+
+def sync_wellness(days=30):
+    """Sync daily wellness data into garmin_daily table."""
+    client = _get_client()
+    today = date.today()
+    end_str = today.isoformat()
+    start_str = (today - timedelta(days=days - 1)).isoformat()
+
+    # Body battery: fetch whole range in one call
+    bb_by_date = {}
+    try:
+        bb_data = client.get_body_battery(start_str, end_str)
+        for entry in (bb_data or []):
+            # entry may be {"date": "...", "charged": 85} or similar
+            d = str(entry.get("date") or "")[:10]
+            val = entry.get("charged") or entry.get("value")
+            if d and val is not None:
+                bb_by_date[d] = max(bb_by_date.get(d, 0), int(val))
+    except Exception:
+        pass
+
+    added = 0
+    for i in range(days):
+        d = (today - timedelta(days=i)).isoformat()
+        row = {"date": d}
+
+        try:
+            stats = client.get_stats(d)
+            row["steps"] = stats.get("totalSteps")
+            row["avg_stress"] = stats.get("averageStressLevel")
+            if not row.get("resting_hr"):
+                row["resting_hr"] = stats.get("restingHeartRate")
+        except Exception:
+            pass
+
+        try:
+            hr = client.get_heart_rates(d)
+            row["resting_hr"] = hr.get("restingHeartRate")
+        except Exception:
+            pass
+
+        try:
+            sleep = client.get_sleep_data(d)
+            dto = (sleep or {}).get("dailySleepDTO") or {}
+            row["sleep_sec"] = dto.get("sleepTimeSeconds")
+            row["deep_sleep_sec"] = dto.get("deepSleepSeconds")
+            row["rem_sleep_sec"] = dto.get("remSleepSeconds")
+            row["light_sleep_sec"] = dto.get("lightSleepSeconds")
+        except Exception:
+            pass
+
+        try:
+            hrv = client.get_hrv_data(d)
+            summary = (hrv or {}).get("hrvSummary") or {}
+            row["hrv_weekly_avg"] = summary.get("weeklyAvg") or summary.get("lastNight")
+        except Exception:
+            pass
+
+        row["body_battery_high"] = bb_by_date.get(d)
+        if db.upsert_wellness(row):
+            added += 1
+
+    return added
