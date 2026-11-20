@@ -109,6 +109,8 @@ def init_db():
         "ALTER TABLE activities ADD COLUMN avg_hr INTEGER",
         "ALTER TABLE activities ADD COLUMN max_hr INTEGER",
         "ALTER TABLE activities ADD COLUMN relative_effort INTEGER",
+        "ALTER TABLE activities ADD COLUMN hr_zone_secs TEXT",
+        "ALTER TABLE activities ADD COLUMN garmin_load INTEGER",
         "ALTER TABLE events ADD COLUMN outlook_event_id TEXT",
         "ALTER TABLE events ADD COLUMN outlook_account_id INTEGER",
         "ALTER TABLE events ADD COLUMN source TEXT DEFAULT 'app'",
@@ -605,8 +607,10 @@ def upsert_garmin_activity(act):
     """Insert or update a Garmin activity. Garmin is the trusted source: if the
     same run already exists (e.g. from Strava) its numbers are replaced with
     Garmin's, keeping the Strava link and name. Returns True if newly inserted."""
-    act = {"start_time": None, "avg_hr": None, "max_hr": None, **act}
+    act = {"start_time": None, "avg_hr": None, "max_hr": None, "hr_zone_secs": None, "garmin_load": None, **act}
     garmin_fields = """garmin_id = :garmin_id, date = :date,
+                       hr_zone_secs = COALESCE(:hr_zone_secs, hr_zone_secs),
+                       garmin_load = COALESCE(:garmin_load, garmin_load),
                        start_time = COALESCE(:start_time, start_time),
                        distance_km = :distance_km, duration_sec = :duration_sec,
                        avg_pace_sec_km = :avg_pace_sec_km, elevation_m = :elevation_m,
@@ -627,8 +631,8 @@ def upsert_garmin_activity(act):
         return False
     conn.execute(
         """INSERT OR IGNORE INTO activities
-           (garmin_id, name, date, start_time, distance_km, duration_sec, avg_pace_sec_km, elevation_m, type, source, avg_hr, max_hr)
-           VALUES (:garmin_id, :name, :date, :start_time, :distance_km, :duration_sec, :avg_pace_sec_km, :elevation_m, :type, :source, :avg_hr, :max_hr)""",
+           (garmin_id, name, date, start_time, distance_km, duration_sec, avg_pace_sec_km, elevation_m, type, source, avg_hr, max_hr, hr_zone_secs, garmin_load)
+           VALUES (:garmin_id, :name, :date, :start_time, :distance_km, :duration_sec, :avg_pace_sec_km, :elevation_m, :type, :source, :avg_hr, :max_hr, :hr_zone_secs, :garmin_load)""",
         act,
     )
     conn.commit()

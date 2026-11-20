@@ -9,8 +9,9 @@ Readiness combines four parts, each scored 0–100 against your own baseline:
                         plus how hard yesterday was
 
 Training load uses one unit for everything, on Strava's Relative Effort scale:
-  - Runs: Strava's Relative Effort for that run when Strava has it; otherwise
-    estimated as hours × effort (0–1) × 100, effort from heart rate or pace.
+  - Runs: Strava's Relative Effort when Strava has it; otherwise the same kind
+    of score worked out from Garmin's time in each heart-rate zone (or Garmin's
+    Training Load), scaled to match your Strava scores; otherwise an estimate.
   - Muay Thai: your session rating / 10 (the same "RE" score the Sessions
     tracker shows), so a session you rated 8/10 for 90 min = 120.
 
@@ -76,6 +77,53 @@ def run_effort(run, hr=None, typical_pace=None):
     return 0.6
 
 
+# ── Relative Effort from Garmin ───────────────────────────────────────────────
+# Strava's Relative Effort weights each minute by heart-rate zone. Garmin records
+# time in each zone, so we score it the same way, then scale it to match your
+# own Strava scores on runs that have both (self-calibrating).
+ZONE_WEIGHTS = (0.4, 0.9, 1.8, 3.2, 5.0)        # per minute in zones 1–5
+
+
+def _zone_score(run):
+    secs = [int(x) for x in (run.get("hr_zone_secs") or "").split(",") if x.strip().isdigit()]
+    if len(secs) != 5 or not sum(secs):
+        return None
+    return sum(s / 60 * w for s, w in zip(secs, ZONE_WEIGHTS))
+
+
+_calibration = {"at": 0, "zone": 1.0, "load": 0.6}
+
+
+def _calibrate():
+    """Median ratio of Strava Relative Effort to our Garmin-based scores."""
+    import time as _t
+    if _t.time() - _calibration["at"] < 60:
+        return _calibration
+    both = [r for r in db.get_recent_runs(days=365) if r.get("relative_effort")]
+    zr = sorted(r["relative_effort"] / z for r in both if (z := _zone_score(r)))
+    lr = sorted(r["relative_effort"] / r["garmin_load"] for r in both if r.get("garmin_load"))
+    if len(zr) >= 3:
+        _calibration["zone"] = zr[len(zr) // 2]
+    if len(lr) >= 3:
+        _calibration["load"] = lr[len(lr) // 2]
+    _calibration["at"] = _t.time()
+    return _calibration
+
+
+def run_load(run, hr=None, typical_pace=None):
+    """(load, source) for a run on Strava's Relative Effort scale."""
+    if run.get("relative_effort") is not None:
+        return run["relative_effort"], "strava"
+    cal = _calibrate()
+    z = _zone_score(run)
+    if z:
+        return round(z * cal["zone"]), "garmin_zones"
+    if run.get("garmin_load"):
+        return round(run["garmin_load"] * cal["load"]), "garmin_load"
+    hours = (run.get("duration_sec") or 0) / 3600
+    return round(hours * run_effort(run, hr, typical_pace) * 100), "estimate"
+
+
 # ── Training load ─────────────────────────────────────────────────────────────
 
 def daily_loads(days=42):
@@ -92,10 +140,7 @@ def daily_loads(days=42):
     for r in runs:
         hours = (r.get("duration_sec") or 0) / 3600
         d = loads.setdefault(r["date"], {"run": 0, "mt": 0, "mt_hard": False, "hard_kinds": []})
-        if r.get("relative_effort") is not None:
-            d["run"] += r["relative_effort"]                       # Strava Relative Effort
-        else:
-            d["run"] += hours * run_effort(r, hr, typical) * 100   # estimate when Strava hasn't got it
+        d["run"] += run_load(r, hr, typical)[0]   # Strava RE → Garmin zones → Garmin load → estimate
 
     try:
         sessions = sess.get_sessions_with_assumptions(days=days)

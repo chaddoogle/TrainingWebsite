@@ -56,6 +56,10 @@ def sync_activities():
             "elevation_m": round(a.get("elevationGain") or 0, 1),
             "avg_hr": int(a["averageHR"]) if a.get("averageHR") else None,
             "max_hr": int(a["maxHR"]) if a.get("maxHR") else None,
+            # Garmin's own per-activity numbers, used to work out a Relative Effort-style load
+            "hr_zone_secs": ",".join(str(int(a.get(f"hrTimeInZone_{z}") or 0)) for z in range(1, 6))
+                            if any(a.get(f"hrTimeInZone_{z}") for z in range(1, 6)) else None,
+            "garmin_load": round(a["activityTrainingLoad"]) if a.get("activityTrainingLoad") else None,
             "type": "Run",
             "source": "garmin",
         })

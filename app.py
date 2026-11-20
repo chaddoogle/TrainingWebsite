@@ -235,6 +235,11 @@ def api_activities():
     offset = int(request.args.get("offset", 0))
     activity_type = request.args.get("type")
     rows = db.get_activities(limit=limit, offset=offset, activity_type=activity_type)
+    for r in rows:
+        if r.get("relative_effort") is None and r.get("type") == "Run":
+            load, src = rd.run_load(r)
+            if src != "estimate":
+                r["relative_effort"], r["relative_effort_source"] = load, src
     total = db.get_activity_count(activity_type=activity_type)
     return jsonify({"activities": rows, "total": total})
 
@@ -442,6 +447,10 @@ def api_week():
 
     for r in db.get_activities_in_range(monday.isoformat(), end.isoformat()):
         if r.get("type") == "Run":
+            if r.get("relative_effort") is None:
+                load, src = rd.run_load(r)
+                if src != "estimate":
+                    r["relative_effort"], r["relative_effort_source"] = load, src
             by_date[r["date"]]["runs"].append(r)
 
     for w in db.get_wellness_range(monday.isoformat(), end.isoformat()):
