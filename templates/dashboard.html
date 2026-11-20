@@ -421,6 +421,12 @@ async function renderDayDetail(dateStr) {
       <button class="btn btn-ghost btn-sm" onclick="selectDay('${dateStr}')">Close</button></div>`;
   if (well.length) html += `<div class="day-well">${well.map(([l, v]) => `<div class="metric"><span class="metric-label">${l}</span><span class="metric-value">${v}</span></div>`).join('')}</div>`;
 
+  const fwDay = lastWeight && lastWeight.fight && lastWeight.fight.fight_week
+    && lastWeight.fight.fight_week.days.find(x => x.date === dateStr);
+  if (fwDay) {
+    html += `<div class="day-section"><div class="eyebrow">Fight week · ${grEsc(fwDay.label)}</div>
+      <div class="day-row" style="display:block;"><ul style="margin:0;padding-left:1.1rem;">${fwDay.items.map(i => `<li style="font-size:0.85rem;margin:0.15rem 0;">${grEsc(i)}</li>`).join('')}</ul></div></div>`;
+  }
   if ((d.uni || []).length) {
     html += `<div class="day-section"><div class="eyebrow">Uni</div>` + d.uni.map(u => `
       <div class="day-row"><div><strong>${u.kind === 'exam' ? '📚' : '📝'} ${grEsc(u.title)}</strong>
@@ -607,8 +613,15 @@ function sparkline(points, w = 260, h = 56) {
   return `<svg viewBox="0 0 ${w} ${h}" class="spark"><polyline points="${xy}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/></svg>`;
 }
 
+let lastWeight = null, fwWeighIn = null;
+function setWeighIn(v) {
+  fwWeighIn = v;
+  document.querySelectorAll('#fwWeighIn .seg-btn').forEach(b => b.classList.toggle('is-on', b.dataset.v === v));
+}
+
 async function loadWeight() {
   const w = await (await fetch('/api/weight')).json();
+  lastWeight = w;
   const el = document.getElementById('weightBody');
   const events = (await (await fetch('/api/events')).json()).events || [];
   const fights = events.filter(e => e.event_type === 'fight');
@@ -625,23 +638,59 @@ async function loadWeight() {
       ${sparkline(w.series.slice(-60))}</div>`;
   if (w.fight) {
     const f = w.fight, col = {too_fast: 'var(--danger)', losing_fast: 'var(--warning)', behind: 'var(--warning)'}[f.status] || 'var(--success)';
+    const wi = f.weigh_in === 'day_before' ? 'day-before weigh-in' : f.weigh_in === 'day_of' ? 'same-day weigh-in' : null;
     html += `<div class="fight-weight" style="border-left-color:${col};">
-        <strong>🥊 ${grEsc(f.name)}</strong> · ${grDate(f.date)} · target ${f.target} kg
-        <div class="muted" style="font-size:0.8rem;">${f.to_lose > 0 ? `${f.to_lose} kg to go in ${f.weeks_left} weeks · safe pace up to ${f.safe_per_week} kg/week` : ''}</div>
+        <strong>🥊 ${grEsc(f.name)}</strong> · ${grDate(f.date)} · target ${f.target} kg${wi ? ` · ${wi}${f.weigh_in_time ? ' ' + grEsc(f.weigh_in_time) : ''}` : ''}
+        ${f.needs_weigh_in_info ? `<div style="font-size:0.85rem;color:var(--warning);margin-top:0.2rem;">When's the weigh-in — the day before or the day of? Set it below so the fight-week cut is planned safely.</div>` : `
+        <div class="muted" style="font-size:0.8rem;">Fight-week cut up to ${f.acute_limit_pct}% → be around <strong>${f.walk_around} kg</strong> by fight week${f.to_lose > 0 && f.status !== 'fight_week' ? ` · ${f.to_lose} kg to go in ${f.weeks_left} weeks (safe pace ≤ ${f.safe_per_week} kg/week)` : ''}</div>`}
         <div style="font-size:0.85rem;margin-top:0.2rem;color:${col};">${grEsc(f.message)}</div></div>`;
+    if (f.fight_week) html += renderFightWeek(f.fight_week, f);
   }
   if (fights.length) {
-    html += `<div class="fight-target-form"><span class="muted" style="font-size:0.8rem;">Fight weight:</span>
-      <select id="fwEvent">${fights.map(f => `<option value="${f.id}">${grEsc(f.name)} (${grDate(f.event_date)})</option>`).join('')}</select>
-      <input id="fwKg" type="number" step="0.1" placeholder="kg" value="${fights[0].target_weight_kg || ''}" />
-      <button class="btn btn-ghost btn-sm" onclick="saveFightWeight()">Set</button></div>`;
+    const sel = fights.find(x => x.id === (w.fight && w.fight.id)) || fights[0];
+    fwWeighIn = sel.weigh_in || null;
+    html += `<div class="fight-target-form">
+      <select id="fwEvent" onchange="prefillFight()">${fights.map(f => `<option value="${f.id}" ${f.id === sel.id ? 'selected' : ''}>${grEsc(f.name)} (${grDate(f.event_date)})</option>`).join('')}</select>
+      <input id="fwKg" type="number" step="0.1" placeholder="Target kg" value="${sel.target_weight_kg || ''}" />
+      <div class="seg" id="fwWeighIn">
+        <button class="seg-btn${sel.weigh_in === 'day_before' ? ' is-on' : ''}" data-v="day_before" onclick="setWeighIn('day_before')">Weigh-in day before</button>
+        <button class="seg-btn${sel.weigh_in === 'day_of' ? ' is-on' : ''}" data-v="day_of" onclick="setWeighIn('day_of')">Day of</button>
+      </div>
+      <input id="fwTime" type="time" title="Weigh-in time (optional)" value="${sel.weigh_in_time || ''}" />
+      <button class="btn btn-primary btn-sm" onclick="saveFightWeight()">Save</button></div>`;
+    window._fights = fights;
   }
   el.innerHTML = html;
 }
+
+function prefillFight() {
+  const f = (window._fights || []).find(x => String(x.id) === document.getElementById('fwEvent').value);
+  if (!f) return;
+  document.getElementById('fwKg').value = f.target_weight_kg || '';
+  document.getElementById('fwTime').value = f.weigh_in_time || '';
+  setWeighIn(f.weigh_in || null);
+}
+
+function renderFightWeek(fw, f) {
+  return `<details class="fight-week"${f.status === 'fight_week' || fw.exceeds_safe ? ' open' : ''}><summary><strong>Fight-week plan</strong>
+      <span class="muted"> · ${fw.plan_kg} kg planned${fw.uses_water_cut ? ' · includes a water cut' : ' · no water cut needed'}</span></summary>
+    ${fw.warning ? `<div class="fw-warning">⚠️ ${grEsc(fw.warning)}</div>` : ''}
+    ${fw.days.map(d => `<div class="fw-day${d.date === new Date().toISOString().slice(0,10) ? ' is-today' : ''}">
+        <div class="fw-when"><strong>${grDate(d.date)}</strong><span>${d.offset === 0 ? 'Weigh-in' : `${-d.offset} day${d.offset === -1 ? '' : 's'} out`}</span></div>
+        <div><div class="fw-label">${grEsc(d.label)}</div><ul>${d.items.map(i => `<li>${grEsc(i)}</li>`).join('')}</ul></div></div>`).join('')}
+    <div class="fw-day"><div class="fw-when"><strong>After</strong><span>Rehydrate</span></div>
+      <div><div class="fw-label">Rehydrate & refuel</div><ul>${fw.rehydrate.map(i => `<li>${grEsc(i)}</li>`).join('')}</ul></div></div>
+    <p class="muted" style="font-size:0.75rem;margin-top:0.5rem;">⚠️ ${grEsc(fw.safety)}</p></details>`;
+}
+
 async function saveFightWeight() {
+  if (!fwWeighIn) { alert("Choose whether the weigh-in is the day before or the day of the fight."); return; }
   await fetch(`/api/events/${document.getElementById('fwEvent').value}/target-weight`, {method: 'POST',
-    headers: {'Content-Type': 'application/json'}, body: JSON.stringify({target_weight_kg: document.getElementById('fwKg').value})});
+    headers: {'Content-Type': 'application/json'}, body: JSON.stringify({
+      target_weight_kg: document.getElementById('fwKg').value, weigh_in: fwWeighIn,
+      weigh_in_time: document.getElementById('fwTime').value})});
   loadWeight();
+  if (selectedDay) renderDayDetail(selectedDay);
 }
 
 // ── Balance ─────────────────────────────────────────────────────

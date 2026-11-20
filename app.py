@@ -679,8 +679,11 @@ def api_weight():
 
 @app.route("/api/events/<int:event_id>/target-weight", methods=["POST"])
 def api_event_target_weight(event_id):
-    kg = request.get_json(force=True).get("target_weight_kg")
-    db.set_event_target_weight(event_id, float(kg) if kg not in (None, "") else None)
+    data = request.get_json(force=True)
+    kg = data.get("target_weight_kg")
+    weigh_in = data.get("weigh_in") if data.get("weigh_in") in ("day_before", "day_of") else None
+    t = (data.get("weigh_in_time") or "").strip()[:5] or None
+    db.set_event_target_weight(event_id, float(kg) if kg not in (None, "") else None, weigh_in, t)
     return jsonify({"ok": True})
 
 

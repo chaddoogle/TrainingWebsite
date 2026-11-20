@@ -91,29 +91,140 @@ def weight_status():
               if e["event_type"] == "fight" and e.get("target_weight_kg")]
     fights.sort(key=lambda e: e["event_date"])
     if fights:
-        f = fights[0]
-        weeks_left = max((date.fromisoformat(f["event_date"]) - today).days / 7, 0.1)
-        to_lose = round(now - f["target_weight_kg"], 1)
-        needed = to_lose / weeks_left if to_lose > 0 else 0
-        safe = now * SAFE_WEEKLY_PCT / 100
-        status, message = "on_track", ""
-        if to_lose <= 0:
-            status, message = "at_weight", "You're at or under fight weight — hold steady."
-        elif needed > safe:
-            status = "too_fast"
-            message = (f"Needs {needed:.1f} kg/week — more than {SAFE_WEEKLY_PCT:.0f}% of body weight. "
-                       "That's too fast to do safely; talk to your coach about the target or timeline.")
-        elif weekly is not None and weekly_pct is not None and weekly_pct < -SAFE_WEEKLY_PCT:
-            status, message = "losing_fast", "Losing more than 1% a week — eat a bit more to protect training."
-        elif weekly is not None and -weekly < needed * 0.6:
-            status, message = "behind", f"Aim for about {needed:.1f} kg a week to make weight comfortably."
-        else:
-            message = f"On track — about {needed:.1f} kg a week needed."
-        out["fight"] = {"name": f["name"], "date": f["event_date"], "target": f["target_weight_kg"],
-                        "to_lose": to_lose, "weeks_left": round(weeks_left, 1),
-                        "needed_per_week": round(needed, 2), "safe_per_week": round(safe, 2),
-                        "status": status, "message": message}
+        out["fight"] = _fight_weight(fights[0], now, weekly, weekly_pct)
     return out
+
+
+# ── Fight weight & fight week ─────────────────────────────────────────────────
+# How much can come off in fight week (water / gut contents / glycogen) depends
+# on recovery time between weigh-in and fight. Conservative limits:
+ACUTE_LIMIT_PCT = {"day_before": 3.0, "day_of": 1.5}
+
+
+def _fight_weight(f, now, weekly, weekly_pct):
+    today = date.today()
+    fight_day = date.fromisoformat(f["event_date"])
+    weigh_in = f.get("weigh_in")
+    weigh_day = fight_day - timedelta(days=1) if weigh_in == "day_before" else fight_day
+    target = f["target_weight_kg"]
+    acute_pct = ACUTE_LIMIT_PCT.get(weigh_in, ACUTE_LIMIT_PCT["day_of"])
+    walk_around = round(target * (1 + acute_pct / 100), 1)   # where to be at the start of fight week
+    fight_week_start = weigh_day - timedelta(days=6)
+    weeks_left = max((fight_week_start - today).days / 7, 0.1)
+    to_lose = round(now - walk_around, 1)
+    needed = to_lose / weeks_left if to_lose > 0 and today < fight_week_start else 0
+    safe = now * SAFE_WEEKLY_PCT / 100
+
+    status, message = "on_track", ""
+    if today >= fight_week_start:
+        status, message = "fight_week", "Fight week — follow the day-by-day plan below."
+        if now - target > target * acute_pct / 100 + 0.3:
+            status = "too_fast"
+            message = (f"You're {now - target:.1f} kg over with fight week started — more than the "
+                       f"{acute_pct:g}% that's safe to cut for a {'day-before' if weigh_in == 'day_before' else 'same-day'} weigh-in. "
+                       "Talk to your coach about the weight class.")
+    elif to_lose <= 0:
+        status, message = "at_weight", f"You're within the fight-week cut already — hold around {walk_around} kg."
+    elif needed > safe:
+        status = "too_fast"
+        message = (f"Needs {needed:.1f} kg/week to reach {walk_around} kg by fight week — more than "
+                   f"{SAFE_WEEKLY_PCT:.0f}% of body weight. Too fast to do safely; talk to your coach.")
+    elif weekly is not None and weekly_pct is not None and weekly_pct < -SAFE_WEEKLY_PCT:
+        status, message = "losing_fast", "Losing more than 1% a week — eat a bit more to protect training."
+    elif weekly is not None and -weekly < needed * 0.6:
+        status, message = "behind", f"Aim for about {needed:.1f} kg a week to reach {walk_around} kg by fight week."
+    else:
+        message = f"On track — about {needed:.1f} kg a week to reach {walk_around} kg by fight week."
+
+    res = {"id": f["id"], "name": f["name"], "date": f["event_date"], "target": target,
+           "weigh_in": weigh_in, "weigh_in_time": f.get("weigh_in_time"), "weigh_in_date": weigh_day.isoformat(),
+           "acute_limit_pct": acute_pct, "walk_around": walk_around, "to_lose": to_lose,
+           "weeks_left": round(weeks_left, 1), "needed_per_week": round(needed, 2), "safe_per_week": round(safe, 2),
+           "status": status, "message": message, "needs_weigh_in_info": not weigh_in}
+    if weigh_in and (weigh_day - today).days <= 13:
+        res["fight_week"] = fight_week_plan(res, now)
+    return res
+
+
+def fight_week_plan(f, now):
+    """Day-by-day plan for the 6 days before weigh-in, weigh-in day and rehydration.
+    Water is only manipulated if the remaining cut needs it."""
+    weigh_day = date.fromisoformat(f["weigh_in_date"])
+    target = f["target"]
+    over = max(now - target, 0)
+    over_pct = over / now * 100 if now else 0
+    day_before = f["weigh_in"] == "day_before"
+    limit_pct = f["acute_limit_pct"]
+    # Never plan a cut bigger than the safe limit for this weigh-in format
+    exceeds_safe = over_pct > limit_pct + 0.3
+    plan_pct = min(over_pct, limit_pct)
+    plan_kg = now * plan_pct / 100
+    use_water = plan_pct > 1.0                 # under ~1 %: gut/salt/carb changes are enough
+    water_load = use_water and day_before      # same-day weigh-in: no water loading, only a mild taper
+    low_carb = plan_pct > 2.0
+    t = f.get("weigh_in_time") or ("evening" if day_before else "morning")
+
+    def L(ml_per_kg):
+        return f"{now * ml_per_kg / 1000:.1f} L"
+
+    days = []
+    for offset in range(-6, 1):
+        d = weigh_day + timedelta(days=offset)
+        items = []
+        if offset <= -4:
+            label = "Normal eating"
+            items.append("Eat normally, plenty of veg and protein. Keep training light-moderate.")
+            if water_load:
+                label = "Water loading"
+                items.insert(0, f"Drink about {L(80)} of water spread through the day (~80 ml per kg).")
+            items.append("Normal salt.")
+        elif offset in (-3, -2):
+            label = "Low residue"
+            items.append("Low-fibre foods: white rice, white bread, eggs, chicken/fish, yoghurt. Skip veg, beans, oats, wholegrains (aim under ~10 g fibre).")
+            items.append("No added salt; avoid processed/salty foods.")
+            if water_load:
+                items.insert(0, f"Keep water high: about {L(80 if offset == -3 else 60)}.")
+            if low_carb:
+                items.append("Lower carbs (roughly 50–100 g) to let some glycogen-bound water go.")
+        elif offset == -1:
+            label = "Taper water" if use_water else "Low residue"
+            if water_load:
+                items.append(f"Cut water to about {L(15)} (~15 ml per kg), sipped through the day.")
+            elif use_water:
+                items.append(f"Slightly less water than usual — about {L(30)} — and stop drinking large amounts in the evening.")
+            items.append("Small, low-fibre, low-salt meals. Light shakeout only.")
+            items.append("Weigh yourself in the evening and the morning to see where you are.")
+        else:
+            label = "Weigh-in day"
+            items.append(f"Weigh-in: {t}. Sip only small amounts before it if you're still over.")
+            items.append("Small low-residue breakfast if there's room under the limit.")
+        days.append({"date": d.isoformat(), "offset": offset, "label": label, "items": items})
+
+    lost_est = round(max(plan_kg, 0), 1)
+    rehydrate = (
+        [f"Straight after weigh-in: drink about {max(lost_est, 0.5) * 1.5:.1f} L (150% of what you cut) over the next 4–6 hours, "
+         "with electrolytes/sodium (e.g. a rehydration drink).",
+         "Then carb-rich, low-fibre meals (rice, pasta, bagels, fruit juice) — around 5–8 g carbs per kg before the fight.",
+         "Normal salt again. Avoid big fatty or high-fibre meals.",
+         "Sleep well and keep sipping fluids up to the fight."]
+        if day_before else
+        [f"Straight after weigh-in: drink about {max(lost_est, 0.5) * 1.5:.1f} L with electrolytes, sipped steadily.",
+         "Small, easy carb snacks (bananas, rice cakes, sports drink) rather than a big meal.",
+         "Little recovery time — don't cut more than planned."])
+    return {
+        "days": days,
+        "rehydrate": rehydrate,
+        "over_kg": round(over, 1), "over_pct": round(over_pct, 1),
+        "plan_kg": round(plan_kg, 1), "limit_pct": limit_pct,
+        "exceeds_safe": exceeds_safe,
+        "warning": (f"You're {over:.1f} kg ({over_pct:.1f}%) over — more than the {limit_pct:g}% that's safe to cut for a "
+                    f"{'day-before' if day_before else 'same-day'} weigh-in. This plan only covers {plan_kg:.1f} kg. "
+                    "Don't try to cut the rest — talk to your coach about the weight class or the fight.")
+                   if exceeds_safe else None,
+        "uses_water_cut": use_water,
+        "safety": ("General guidance — check it with your coach. Don't use saunas, sweat suits, diuretics or laxatives. "
+                   "Stop and get help if you feel dizzy, confused, have a racing heart or stop needing to pee."),
+    }
 
 
 # ── Uni pressure ──────────────────────────────────────────────────────────────

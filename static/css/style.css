@@ -432,3 +432,16 @@ button.day-cell:hover { border-color: var(--border); }
 .readiness-hero { background: radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--accent) 9%, var(--surface)) 0%, var(--surface) 55%); }
 .plan-big, .suggestion-dist { color: var(--accent); }
 .pending-card { border-color: color-mix(in srgb, var(--accent) 50%, var(--border)); }
+
+.fight-week { margin-top: 0.9rem; background: var(--surface-2); border-radius: 10px; padding: 0.7rem 0.9rem; }
+.fight-week summary { cursor: pointer; font-size: 0.9rem; margin-bottom: 0.4rem; }
+.fw-day { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 0.75rem; padding: 0.55rem 0; border-top: 1px solid var(--border); }
+.fw-day.is-today .fw-when strong { color: var(--accent); }
+.fw-when { display: flex; flex-direction: column; font-size: 0.8rem; }
+.fw-when span { color: var(--text-muted); font-size: 0.72rem; }
+.fw-label { font-weight: 700; font-size: 0.85rem; margin-bottom: 0.2rem; }
+.fw-day ul { margin: 0; padding-left: 1.05rem; }
+.fw-day li { font-size: 0.82rem; margin: 0.1rem 0; color: var(--text); }
+.fight-target-form #fwTime { width: 110px; }
+.fw-warning { margin: 0.4rem 0 0.6rem; padding: 0.5rem 0.7rem; border-radius: 8px; font-size: 0.85rem;
+  background: color-mix(in srgb, var(--danger) 14%, transparent); color: var(--danger); }

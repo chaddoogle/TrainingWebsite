@@ -118,6 +118,8 @@ def init_db():
         "ALTER TABLE garmin_daily ADD COLUMN sleep_start TEXT",
         "ALTER TABLE garmin_daily ADD COLUMN sleep_end TEXT",
         "ALTER TABLE events ADD COLUMN target_weight_kg REAL",
+        "ALTER TABLE events ADD COLUMN weigh_in TEXT",
+        "ALTER TABLE events ADD COLUMN weigh_in_time TEXT",
     ):
         try:
             conn.execute(col_sql)
@@ -1077,8 +1079,10 @@ def get_weights(days=120):
     return [dict(r) for r in rows]
 
 
-def set_event_target_weight(event_id, kg):
+def set_event_target_weight(event_id, kg, weigh_in=None, weigh_in_time=None):
+    """weigh_in: 'day_before' | 'day_of'; weigh_in_time: 'HH:MM' or None."""
     conn = get_db()
-    conn.execute("UPDATE events SET target_weight_kg = ? WHERE id = ?", (kg, event_id))
+    conn.execute("UPDATE events SET target_weight_kg = ?, weigh_in = ?, weigh_in_time = ? WHERE id = ?",
+                 (kg, weigh_in, weigh_in_time, event_id))
     conn.commit()
     conn.close()
