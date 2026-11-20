@@ -445,3 +445,7 @@ button.day-cell:hover { border-color: var(--border); }
 .fight-target-form #fwTime { width: 110px; }
 .fw-warning { margin: 0.4rem 0 0.6rem; padding: 0.5rem 0.7rem; border-radius: 8px; font-size: 0.85rem;
   background: color-mix(in srgb, var(--danger) 14%, transparent); color: var(--danger); }
+.weight-headline { font-size: 0.95rem; font-variant-numeric: tabular-nums; }
+.weight-headline strong { font-size: 1.15rem; }
+.weight-headline .muted { font-size: 0.8rem; margin-left: 0.3rem; }
+#weightCard { align-self: start; }

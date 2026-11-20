@@ -88,7 +88,10 @@
   </section>
   <section class="card" id="weightCard">
     <div class="card-header-row" style="cursor:pointer;" onclick="toggleWeight()">
-      <h2 class="card-title">&#9878; Weight</h2>
+      <div style="display:flex;align-items:baseline;gap:0.75rem;">
+        <h2 class="card-title" style="margin:0;">&#9878; Weight</h2>
+        <span id="weightHeadline" class="weight-headline"></span>
+      </div>
       <span style="display:flex;align-items:center;gap:0.5rem;">
         <span class="muted" id="weightSub" style="font-size:0.8rem;"></span>
         <span id="weightChevron" style="font-size:0.8rem;color:var(--text-muted);transition:transform 0.2s;">&#9660;</span>
@@ -622,6 +625,7 @@ function refreshBody() { loadInjuries(); loadPending(); loadReadiness(); loadTod
 
 // ── Weight ──────────────────────────────────────────────────────
 let _weightOpen = false;
+loadWeight();   // fills the header even while the card is collapsed
 function toggleWeight() {
   _weightOpen = !_weightOpen;
   document.getElementById('weightBody').style.display = _weightOpen ? '' : 'none';
@@ -654,6 +658,9 @@ async function loadWeight() {
   }
   const ch = w.weekly_change;
   document.getElementById('weightSub').textContent = `Garmin scale · last ${grDate(w.latest.date)}`;
+  const chg = w.weekly_change;
+  document.getElementById('weightHeadline').innerHTML = `<strong>${w.current}</strong> kg`
+    + (chg != null ? ` <span class="muted">${chg > 0 ? '+' : ''}${chg} kg this week</span>` : '');
   let html = `<div style="display:flex;align-items:flex-end;gap:1.5rem;flex-wrap:wrap;">
       <div class="metric"><span class="metric-label">7-day avg</span><span class="metric-value" style="font-size:1.6rem;">${w.current}<small> kg</small></span></div>
       ${ch != null ? `<div class="metric"><span class="metric-label">Last week</span><span class="metric-value">${ch > 0 ? '+' : ''}${ch}<small> kg</small></span></div>` : ''}
