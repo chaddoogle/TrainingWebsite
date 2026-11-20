@@ -127,6 +127,9 @@
   </div>
 </div>
 
+{% if suggestions and suggestions[0].basis %}
+<p style="font-size:0.85rem; color:var(--text-muted); margin:0 0 0.75rem;">{{ suggestions[0].basis }}</p>
+{% endif %}
 <div class="suggestions-grid">
   {% if suggestions %}
     {% for s in suggestions %}

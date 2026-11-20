@@ -1,16 +1,21 @@
 """
 Workout suggestion engine.
 
-Analyses the last 4 weeks of runs and produces 3–5 tailored workout
-recommendations based on:
-  - Weekly load (10 % rule)
-  - Recovery need (last run effort)
-  - Workout variety (avoid repeating the same type)
-  - User goal (5K / 10K / Half / Full / General fitness)
+Every pace and distance is derived from your own recent runs (last 8 weeks):
+  - Current fitness: your best recent effort, converted to an equivalent 5K
+    time with Riegel's formula. Training paces are set relative to that.
+  - Easy pace is also anchored to the pace you actually run most of your runs at.
+  - Distances come from your typical (median) run, your longest recent run and
+    your average weekly volume, with at most ~10 % progression.
 """
 
 from datetime import date, timedelta
+from statistics import median
 import database as db
+
+HISTORY_DAYS = 56          # look back 8 weeks
+MIN_RUN_KM = 1.0           # ignore tiny / mis-recorded activities
+PACE_SANE = (150, 720)     # 2:30–12:00 /km; outside this is GPS noise or walking
 
 
 # ── Helpers ────────────────────────────────────────────────────────────────────
@@ -18,138 +23,226 @@ import database as db
 def _fmt_pace(sec_per_km):
     if not sec_per_km or sec_per_km <= 0:
         return "—"
-    m, s = divmod(int(sec_per_km), 60)
+    m, s = divmod(int(round(sec_per_km)), 60)
     return f"{m}:{s:02d} /km"
 
 
-def _pace_zone(pace_sec, threshold_sec):
-    """Return 'easy', 'moderate', or 'hard' relative to a threshold pace."""
-    if pace_sec == 0:
-        return "unknown"
-    if pace_sec > threshold_sec * 1.10:
-        return "easy"
-    if pace_sec < threshold_sec * 0.95:
-        return "hard"
-    return "moderate"
+def _fmt_range(fast, slow):
+    if not fast or not slow:
+        return "—"
+    return f"{_fmt_pace(fast)[:-4]}–{_fmt_pace(slow)}"
 
 
-def _week_km(runs, weeks_ago=0):
+def _fmt_time(sec):
+    sec = int(round(sec))
+    h, m, s = sec // 3600, (sec % 3600) // 60, sec % 60
+    return f"{h}:{m:02d}:{s:02d}" if h else f"{m}:{s:02d}"
+
+
+def _round_km(km, step=0.5):
+    return round(round(km / step) * step, 1)
+
+
+def _clamp(v, lo, hi):
+    return max(lo, min(hi, v))
+
+
+def _weekly_avg_km(runs, weeks=4):
+    """Average km over the last N complete weeks (Mon–Sun), ignoring weeks
+    before you started logging so a short history isn't diluted."""
     today = date.today()
-    start = today - timedelta(days=today.weekday()) - timedelta(weeks=weeks_ago)
-    end = start + timedelta(days=7)
-    return sum(r["distance_km"] for r in runs if start.isoformat() <= r["date"] < end.isoformat())
+    this_monday = today - timedelta(days=today.weekday())
+    totals = []
+    for w in range(1, weeks + 1):
+        start = this_monday - timedelta(weeks=w)
+        end = start + timedelta(days=7)
+        totals.append(sum(r["distance_km"] for r in runs if start.isoformat() <= r["date"] < end.isoformat()))
+    first_run = min(r["date"] for r in runs)
+    counted = [t for w, t in enumerate(totals, 1)
+               if (this_monday - timedelta(weeks=w - 1)).isoformat() > first_run]
+    return sum(counted) / len(counted) if counted else 0
+
+
+def _this_week_km(runs):
+    monday = (date.today() - timedelta(days=date.today().weekday())).isoformat()
+    return sum(r["distance_km"] for r in runs if r["date"] >= monday)
+
+
+def _equiv_5k_sec(run):
+    """Riegel: T2 = T1 * (D2/D1)^1.06"""
+    return run["duration_sec"] * (5.0 / run["distance_km"]) ** 1.06
+
+
+def _profile(runs):
+    """Summarise the runner from real data."""
+    paces = sorted(r["avg_pace_sec_km"] for r in runs)
+    dists = [r["distance_km"] for r in runs]
+    recent4 = [r for r in runs if r["date"] >= (date.today() - timedelta(days=28)).isoformat()] or runs
+
+    # Fitness: best equivalent 5K among runs of 3 km+. Most runs are easy, so
+    # also infer it from your everyday pace (easy pace is ~1.2x 5K pace) and
+    # use whichever says you're fitter.
+    candidates = [_equiv_5k_sec(r) for r in runs if r["distance_km"] >= 3] or \
+                 [_equiv_5k_sec(r) for r in runs]
+    typical_pace = median(paces)
+    five_k = min(min(candidates), typical_pace / 1.20 * 5)
+
+    return {
+        "n": len(runs),
+        "five_k_sec": five_k,
+        "p5": five_k / 5,                                  # 5K race pace, sec/km
+        "typical_pace": typical_pace,
+        "typical_km": median(dists),
+        "longest_km": max(r["distance_km"] for r in recent4),
+        "weekly_km": _weekly_avg_km(runs),
+        "this_week_km": _this_week_km(runs),
+        "last_run": runs[0],
+        "days_since_last": (date.today() - date.fromisoformat(runs[0]["date"])).days,
+    }
+
+
+def _paces(p):
+    """Training paces relative to current 5K pace (Daniels-style ratios),
+    with easy pace pulled towards what you actually run day to day."""
+    p5 = p["p5"]
+    # Easy = around the pace you normally run, never quicker than ~1.15x 5K pace
+    easy_fast = max(p5 * 1.15, p["typical_pace"] - 10)
+    easy_slow = easy_fast + 30
+    return {
+        "easy": (easy_fast, easy_slow),
+        "long": (easy_fast + 5, easy_slow + 10),
+        "tempo": (p5 * 1.06, p5 * 1.09),
+        "interval": (p5 * 0.97, p5 * 1.00),
+    }
 
 
 # ── Main entry point ───────────────────────────────────────────────────────────
 
 def get_suggestions():
-    runs = db.get_recent_runs(days=28)
     goal = db.get_setting("goal_type", "general")
-
-    if not runs:
+    runs = [r for r in db.get_recent_runs(days=HISTORY_DAYS)
+            if (r.get("distance_km") or 0) >= MIN_RUN_KM and r.get("duration_sec")
+            and PACE_SANE[0] <= (r.get("avg_pace_sec_km") or 0) <= PACE_SANE[1]]
+    if len(runs) < 2:
         return _default_suggestions(goal)
 
-    avg_pace = 0
-    pace_runs = [r for r in runs if r.get("avg_pace_sec_km", 0) > 0]
-    if pace_runs:
-        avg_pace = sum(r["avg_pace_sec_km"] for r in pace_runs) / len(pace_runs)
+    p = _profile(runs)
+    z = _paces(p)
+    basis = (f"Based on your {p['n']} runs in the last 8 weeks: usually {p['typical_km']:.1f} km "
+             f"at {_fmt_pace(p['typical_pace'])}, longest recently {p['longest_km']:.1f} km, "
+             f"~{p['weekly_km']:.0f} km/week. Estimated 5K: {_fmt_time(p['five_k_sec'])}.")
 
-    this_week_km = _week_km(runs, 0)
-    last_week_km = _week_km(runs, 1)
-    avg_weekly_km = sum(_week_km(runs, w) for w in range(1, 4)) / 3 if len(runs) > 3 else this_week_km
-
-    last_run = runs[0] if runs else None
-    last_effort = _pace_zone(last_run["avg_pace_sec_km"], avg_pace) if last_run and avg_pace else "unknown"
-
-    # How many km can we safely add?
-    safe_weekly_km = max(avg_weekly_km * 1.10, 5)
+    last = p["last_run"]
+    last_was_hard = last["avg_pace_sec_km"] < p["p5"] * 1.10 or last["distance_km"] >= p["longest_km"] * 0.95
+    fresh = p["days_since_last"] >= 1 and not (last_was_hard and p["days_since_last"] <= 1)
 
     suggestions = []
 
-    # 1 — Recovery / easy run (always useful)
-    easy_pace = int(avg_pace * 1.15) if avg_pace else 0
+    # 1 — Easy run: your normal distance, at a genuinely easy pace
+    easy_km = _round_km(_clamp(p["typical_km"], 3, p["longest_km"]))
+    easy_mid = sum(z["easy"]) / 2
     suggestions.append({
         "type": "Easy Run",
         "icon": "🟢",
-        "distance_km": round(min(max(last_run["distance_km"] * 0.7, 3), 8), 1) if last_run else 5,
-        "target_pace": _fmt_pace(easy_pace),
+        "distance_km": easy_km,
+        "target_pace": _fmt_range(*z["easy"]),
+        "pace_sec_km": round(easy_mid),
         "effort": "Easy (conversational)",
-        "description": "A relaxed run to promote recovery and build your aerobic base. You should be able to hold a full conversation throughout.",
+        "description": f"Your usual {easy_km} km, kept relaxed. Most of your running should feel like this.",
         "tips": [
-            "Keep your breathing easy — if you can't chat, slow down",
-            "Focus on form: tall posture, relaxed shoulders",
-            "Aim for the lower end of your comfortable pace",
+            f"If you're quicker than {_fmt_pace(z['easy'][0])}, ease off — easy days make the hard days work",
+            "You should be able to hold a full conversation",
         ],
-        "priority": 1 if last_effort == "hard" else 2,
+        "basis": basis,
+        "priority": 1 if not fresh else 2,
     })
 
-    # 2 — Tempo run (if not too fatigued)
-    if last_effort != "hard" or len(runs) >= 5:
-        tempo_pace = int(avg_pace * 0.93) if avg_pace else 0
+    # 2 — Tempo: warm-up + threshold block + cool-down, totalling about a normal run
+    if p["n"] >= 3:
+        total = _clamp(p["typical_km"] * 1.1, 4, p["longest_km"])
+        tempo_block = _round_km(_clamp(total * 0.5, 2, 8))
+        wu, cd = 1.5, 1.0
+        total = round(wu + tempo_block + cd, 1)
+        tempo_mid = sum(z["tempo"]) / 2
+        session_sec = (wu + cd) * easy_mid + tempo_block * tempo_mid
         suggestions.append({
             "type": "Tempo Run",
             "icon": "🟠",
-            "distance_km": round(max(min(avg_weekly_km * 0.25, 10), 4), 1),
-            "target_pace": _fmt_pace(tempo_pace),
-            "effort": "Comfortably hard (6–7/10)",
-            "description": "A sustained effort at your lactate threshold to improve running economy and race pace. Should feel 'comfortably hard'.",
+            "distance_km": total,
+            "target_pace": _fmt_range(*z["tempo"]),
+            "pace_sec_km": round(session_sec / total),
+            "effort": "Comfortably hard (7/10)",
+            "description": f"{wu} km easy warm-up, {tempo_block} km at {_fmt_range(*z['tempo'])}, {cd} km easy cool-down.",
             "tips": [
-                "Warm up for 10 min easy before starting",
-                "Hold an effort you could sustain for ~1 hour in a race",
-                "Cool down for 5–10 min afterwards",
+                "Tempo pace should feel controlled — you could hold it for about an hour",
+                "If the last km is a struggle, start the next tempo 5 s/km slower",
             ],
-            "priority": 3 if last_effort == "hard" else 1,
+            "basis": basis,
+            "priority": 1 if fresh else 3,
         })
 
-    # 3 — Long run (weekly cornerstone)
-    long_dist = round(min(max(avg_weekly_km * 0.35, 8), _long_run_cap(goal)), 1)
+    # 3 — Long run: ~10 % past your longest recent run
+    long_km = _round_km(_clamp(max(p["longest_km"] * 1.10, p["typical_km"] * 1.3),
+                               p["longest_km"], min(p["longest_km"] + 2, _long_run_cap(goal))))
     suggestions.append({
         "type": "Long Run",
         "icon": "🔵",
-        "distance_km": long_dist,
-        "target_pace": _fmt_pace(int(avg_pace * 1.20)) if avg_pace else "—",
-        "effort": "Easy-moderate (5–6/10)",
-        "description": "Your key weekly run for building endurance. Go slow — this run builds the aerobic engine that powers all your other workouts.",
+        "distance_km": long_km,
+        "target_pace": _fmt_range(*z["long"]),
+        "pace_sec_km": round(sum(z["long"]) / 2),
+        "effort": "Easy, steady (5/10)",
+        "description": (f"Your longest run lately was {p['longest_km']:.1f} km — this nudges it to {long_km} km at easy pace."
+                        if long_km > p["longest_km"] else f"Repeat your longest recent run ({long_km} km) at easy pace."),
         "tips": [
-            "Run at least 60–90 seconds per km slower than race pace",
-            "Bring water/gels for runs over 75 minutes",
-            "Don't skip this one — it's the most important run of the week",
+            "Slower than feels necessary for the first half",
+            "Take water if it's over 75 minutes",
         ],
+        "basis": basis,
         "priority": 2,
     })
 
-    # 4 — Interval session (for 10K+ goals or when base is solid)
-    if goal in ("10k", "half", "full") or (avg_weekly_km >= 25 and len(runs) >= 6):
-        interval_pace = int(avg_pace * 0.87) if avg_pace else 0
+    # 4 — Intervals: 800 m reps at 5K pace, number of reps scaled to your volume
+    if goal in ("5k", "10k", "half", "full") or (p["weekly_km"] >= 15 and p["n"] >= 5):
+        reps = int(_clamp(round(p["weekly_km"] * 0.08 / 0.8), 4, 8))
+        wu = cd = _round_km(_clamp(p["typical_km"] * 0.2, 1.0, 2.0))
+        jog = 0.4 if p["weekly_km"] >= 30 else 0.2
+        total = round(wu + reps * 0.8 + (reps - 1) * jog + cd, 1)
+        rep_sec = 0.8 * sum(z["interval"]) / 2
+        session_sec = (wu + cd + (reps - 1) * jog) * easy_mid + reps * rep_sec
         suggestions.append({
             "type": "Interval Session",
             "icon": "🔴",
-            "distance_km": round(min(avg_weekly_km * 0.15, 6), 1),
-            "target_pace": _fmt_pace(interval_pace),
+            "distance_km": total,
+            "target_pace": _fmt_range(*z["interval"]),
+            "pace_sec_km": round(session_sec / total),
             "effort": "Hard (8/10)",
-            "description": f"6 × 800m at 5K effort with 90-second recovery jogs. Builds speed, VO2max, and running efficiency.",
+            "description": (f"{reps} × 800 m in {_fmt_time(0.8 * z['interval'][0])}–{_fmt_time(0.8 * z['interval'][1])} "
+                            f"each, with {int(jog * 1000)} m easy jogs between. {wu} km warm-up, {cd} km cool-down."),
             "tips": [
-                "Warm up 15 min easy before starting",
-                "Each rep should feel the same — don't go out too fast",
-                "Full recovery between reps is key",
+                "Every rep should be the same time — don't win the first one",
+                "Skip this if you ran hard yesterday",
             ],
-            "priority": 4,
+            "basis": basis,
+            "priority": 4 if fresh else 5,
         })
 
-    # 5 — Mileage increase or maintenance note
-    if this_week_km < safe_weekly_km * 0.7 and this_week_km > 0:
+    # 5 — Weekly volume top-up (only when this week is clearly behind your norm)
+    target_week = p["weekly_km"] * 1.10
+    gap = target_week - p["this_week_km"]
+    if p["weekly_km"] > 0 and gap >= max(3, p["typical_km"] * 0.6) and date.today().weekday() >= 3:
+        km = _round_km(_clamp(gap, 3, p["typical_km"] * 1.2))
         suggestions.append({
             "type": "Mileage Builder",
             "icon": "📈",
-            "distance_km": round(safe_weekly_km - this_week_km, 1),
-            "target_pace": _fmt_pace(easy_pace),
+            "distance_km": km,
+            "target_pace": _fmt_range(*z["easy"]),
+            "pace_sec_km": round(easy_mid),
             "effort": "Easy (5/10)",
-            "description": f"You've run {this_week_km:.1f} km this week. You can safely add {(safe_weekly_km - this_week_km):.1f} more km to stay on track without overloading.",
-            "tips": [
-                "Split this across 1–2 additional easy runs",
-                "Consistency beats intensity — fill the weekly volume first",
-            ],
-            "priority": 5,
+            "description": (f"You've run {p['this_week_km']:.1f} km this week vs a usual ~{p['weekly_km']:.0f} km. "
+                            f"An easy {km} km keeps you on track."),
+            "tips": ["Keep it fully easy — it's about volume, not speed"],
+            "basis": basis,
+            "priority": 3,
         })
 
     suggestions.sort(key=lambda x: x["priority"])
