@@ -2,41 +2,50 @@
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
 :root {
-  /* Palette: #2c363f · #8f8389 · #f4d58d · #bf0603 · #60e1e0 */
-  --bg:           #1e2830;
-  --surface:      #2c363f;
-  --surface-2:    #384550;
-  --border:       #4a5868;
-  --accent:       #f4d58d;
-  --accent-hover: #e8c574;
-  --accent-dim:   rgba(244,213,141,0.12);
-  --text:         #f0ece8;
-  --text-muted:   #8f8389;
-  --success:      #22c55e;
-  --danger:       #bf0603;
-  --warning:      #f97316;
-  --secondary:    #60e1e0;
+  /* Palette: #2c1320 (plum) · #41658a (steel blue) · #53f4ff (cyan) */
+  --bg:           #1c0c15;
+  --surface:      #2c1320;
+  --surface-2:    #3b1f2e;
+  --border:       #563a4c;
+  --accent:       #53f4ff;
+  --accent-hover: #2fe3f0;
+  --accent-dim:   rgba(83,244,255,0.12);
+  --text:         #f3eef4;
+  --text-muted:   #a897ab;
+  --success:      #3ddc97;
+  --danger:       #ff5c7a;
+  --warning:      #ffb454;
+  --secondary:    #41658a;
   --strava:       #fc4c02;
   --radius:       10px;
   --shadow:       0 4px 20px rgba(0,0,0,0.5);
+
+  /* Calendar palette — kept separate so each event type stays distinguishable */
+  --cal-run-done:    #53f4ff;
+  --cal-run-planned: #7fa7d1;
+  --cal-locked:      #ff6b8b;
 }
 
 [data-theme="light"] {
-  --bg:           #f0ece8;
+  --bg:           #f5f1f6;
   --surface:      #ffffff;
-  --surface-2:    #e8e4e0;
-  --border:       #c8c0bc;
-  --accent:       #b8830a;
-  --accent-hover: #9a6e08;
-  --accent-dim:   rgba(184,131,10,0.1);
-  --text:         #2c363f;
-  --text-muted:   #6b5f65;
-  --success:      #16a34a;
-  --danger:       #bf0603;
-  --warning:      #c2410c;
-  --secondary:    #0891b2;
+  --surface-2:    #ece5ef;
+  --border:       #cfc0d5;
+  --accent:       #41658a;
+  --accent-hover: #34526f;
+  --accent-dim:   rgba(65,101,138,0.1);
+  --text:         #2c1320;
+  --text-muted:   #6e5a68;
+  --success:      #138a5a;
+  --danger:       #c8264a;
+  --warning:      #b8610a;
+  --secondary:    #0e9aa6;
   --strava:       #fc4c02;
   --shadow:       0 4px 16px rgba(0,0,0,0.1);
+
+  --cal-run-done:    #0e9aa6;
+  --cal-run-planned: #41658a;
+  --cal-locked:      #c8264a;
 }
 
 html { font-size: 16px; scroll-behavior: smooth; }

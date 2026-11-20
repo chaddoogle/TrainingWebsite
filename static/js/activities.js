@@ -128,6 +128,7 @@ async function submitActivity(event) {
   const payload = {
     name: fd.get('name'),
     date: fd.get('date'),
+    start_time: fd.get('start_time') || null,
     distance_km: parseFloat(fd.get('distance_km')),
     duration_sec: durationSec,
     elevation_m: parseFloat(fd.get('elevation_m') || 0),

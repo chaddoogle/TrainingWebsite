@@ -100,6 +100,18 @@ def init_db():
         conn.commit()
     except Exception:
         pass
+    # Columns linking a completed run to its Outlook calendar event
+    for col_sql in (
+        "ALTER TABLE activities ADD COLUMN start_time TEXT",
+        "ALTER TABLE activities ADD COLUMN outlook_event_id TEXT",
+        "ALTER TABLE activities ADD COLUMN outlook_account_id INTEGER",
+        "ALTER TABLE activities ADD COLUMN outlook_synced TEXT",
+    ):
+        try:
+            conn.execute(col_sql)
+            conn.commit()
+        except Exception:
+            pass
     # Add garmin_id column and index to existing DBs that pre-date this migration
     try:
         conn.execute("ALTER TABLE activities ADD COLUMN garmin_id INTEGER")
@@ -376,20 +388,31 @@ def delete_setting(key):
 # ── Activity helpers ──────────────────────────────────────────────────────────
 
 def upsert_activity(act):
-    """Insert or update an activity. Returns True if newly inserted."""
+    """Insert or update an activity. Returns True if newly inserted.
+    Existing Strava activities are updated so edits made in Strava flow through."""
+    act = {"start_time": None, **act}
     conn = get_db()
     if act.get("strava_id"):
         existing = conn.execute(
             "SELECT id FROM activities WHERE strava_id = ?", (act["strava_id"],)
         ).fetchone()
         if existing:
+            conn.execute(
+                """UPDATE activities SET name = :name, date = :date,
+                       start_time = COALESCE(:start_time, start_time),
+                       distance_km = :distance_km, duration_sec = :duration_sec,
+                       avg_pace_sec_km = :avg_pace_sec_km, elevation_m = :elevation_m
+                   WHERE strava_id = :strava_id""",
+                act,
+            )
+            conn.commit()
             conn.close()
             return False
 
     conn.execute(
         """INSERT OR IGNORE INTO activities
-           (strava_id, name, date, distance_km, duration_sec, avg_pace_sec_km, elevation_m, type, source)
-           VALUES (:strava_id, :name, :date, :distance_km, :duration_sec, :avg_pace_sec_km, :elevation_m, :type, :source)""",
+           (strava_id, name, date, start_time, distance_km, duration_sec, avg_pace_sec_km, elevation_m, type, source)
+           VALUES (:strava_id, :name, :date, :start_time, :distance_km, :duration_sec, :avg_pace_sec_km, :elevation_m, :type, :source)""",
         act
     )
     conn.commit()
@@ -552,6 +575,7 @@ def get_5k_times():
 
 def upsert_garmin_activity(act):
     """Insert a Garmin activity, skipping if garmin_id or same-day/distance already exists."""
+    act = {"start_time": None, **act}
     conn = get_db()
     if act.get("garmin_id"):
         if conn.execute(
@@ -568,8 +592,8 @@ def upsert_garmin_activity(act):
             return False
     conn.execute(
         """INSERT OR IGNORE INTO activities
-           (garmin_id, name, date, distance_km, duration_sec, avg_pace_sec_km, elevation_m, type, source)
-           VALUES (:garmin_id, :name, :date, :distance_km, :duration_sec, :avg_pace_sec_km, :elevation_m, :type, :source)""",
+           (garmin_id, name, date, start_time, distance_km, duration_sec, avg_pace_sec_km, elevation_m, type, source)
+           VALUES (:garmin_id, :name, :date, :start_time, :distance_km, :duration_sec, :avg_pace_sec_km, :elevation_m, :type, :source)""",
         act,
     )
     conn.commit()
@@ -748,3 +772,62 @@ def get_summary_stats():
 
     conn.close()
     return result
+
+
+# ── Activity ↔ Outlook event links ─────────────────────────────────────────────
+
+def get_activity(activity_id):
+    conn = get_db()
+    row = conn.execute("SELECT * FROM activities WHERE id = ?", (activity_id,)).fetchone()
+    conn.close()
+    return dict(row) if row else None
+
+
+def update_activity(activity_id, fields):
+    """Update editable fields of an activity; recomputes pace."""
+    allowed = ("name", "date", "start_time", "distance_km", "duration_sec", "elevation_m")
+    fields = {k: v for k, v in fields.items() if k in allowed}
+    if not fields:
+        return
+    act = get_activity(activity_id) or {}
+    dist = float(fields.get("distance_km", act.get("distance_km") or 0))
+    dur = int(fields.get("duration_sec", act.get("duration_sec") or 0))
+    fields["avg_pace_sec_km"] = int(dur / dist) if dist > 0 else 0
+    sets = ", ".join(f"{k} = ?" for k in fields)
+    conn = get_db()
+    conn.execute(f"UPDATE activities SET {sets} WHERE id = ?", (*fields.values(), activity_id))
+    conn.commit()
+    conn.close()
+
+
+def get_runs_since(start_date):
+    conn = get_db()
+    rows = conn.execute(
+        "SELECT * FROM activities WHERE type = 'Run' AND date >= ? ORDER BY date ASC, start_time ASC, id ASC",
+        (start_date,),
+    ).fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
+
+
+def get_linked_outlook_event_ids():
+    conn = get_db()
+    rows = conn.execute(
+        "SELECT outlook_event_id FROM activities WHERE outlook_event_id IS NOT NULL"
+    ).fetchall()
+    conn.close()
+    return {r[0] for r in rows}
+
+
+def link_activity_event(activity_id, event_id, account_id, synced):
+    conn = get_db()
+    conn.execute(
+        "UPDATE activities SET outlook_event_id = ?, outlook_account_id = ?, outlook_synced = ? WHERE id = ?",
+        (event_id, account_id, synced, activity_id),
+    )
+    conn.commit()
+    conn.close()
+
+
+def unlink_activity_event(activity_id):
+    link_activity_event(activity_id, None, None, None)

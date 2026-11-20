@@ -15,10 +15,6 @@ STRAVA_REDIRECT_URI = "http://localhost:5000/auth/strava/callback"
 # Flask secret key — change this to a random string in production
 SECRET_KEY = os.environ.get("SECRET_KEY", "change-me-to-something-random")
 
-# Anthropic API key — set this to use the AI chat feature
-# Get your key at https://console.anthropic.com/
-ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
-
 # ─────────────────────────────────────────────────────────────────────────────
 # Microsoft Outlook / Graph API Credentials
 # ─────────────────────────────────────────────────────────────────────────────

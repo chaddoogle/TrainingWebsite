@@ -49,6 +49,7 @@ def sync_activities():
             "garmin_id": a.get("activityId"),
             "name": a.get("activityName") or "Run",
             "date": (a.get("startTimeLocal") or "")[:10],
+            "start_time": (a.get("startTimeLocal") or "")[11:16] or None,
             "distance_km": distance_km,
             "duration_sec": duration_sec,
             "avg_pace_sec_km": avg_pace,

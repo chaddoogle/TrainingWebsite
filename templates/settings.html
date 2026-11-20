@@ -185,56 +185,6 @@
   </div>
 </div>
 
-<!-- AI Coach -->
-<div class="card">
-  <h2 class="card-title">&#129302; AI Coach</h2>
-
-  <!-- Provider toggle -->
-  <div style="display:flex; gap:0.5rem; margin-bottom:1.25rem;">
-    <button class="goal-btn" id="providerOllama" onclick="setProvider('ollama')" style="flex:1;">
-      <strong>Ollama (local, free)</strong>
-      <span>Runs on your machine — no account needed</span>
-    </button>
-    <button class="goal-btn" id="providerClaude" onclick="setProvider('claude')" style="flex:1;">
-      <strong>Claude API</strong>
-      <span>Anthropic cloud — requires API key</span>
-    </button>
-  </div>
-
-  <!-- Ollama section -->
-  <div id="ollamaSection">
-    <div id="ollamaStatus" style="margin-bottom:1rem; font-size:0.88rem; color:var(--text-muted);">Checking Ollama...</div>
-    <div class="form-group" style="max-width:320px; margin-bottom:0.75rem;">
-      <label>Model</label>
-      <select id="ollamaModel" style="background:var(--surface-2); border:1px solid var(--border); border-radius:6px; padding:0.5rem 0.75rem; color:var(--text); font-size:0.9rem;">
-        <option value="">Loading...</option>
-      </select>
-    </div>
-    <div class="form-actions">
-      <button class="btn btn-primary" onclick="saveOllama()">Save</button>
-      <span id="ollamaSaveStatus" style="font-size:0.85rem; color:var(--text-muted); align-self:center;"></span>
-    </div>
-    <p style="margin-top:1rem; font-size:0.82rem; color:var(--text-muted);">
-      No models? Run <code>ollama pull llama3.2</code> in a terminal, then refresh this page.
-      Start Ollama with <code>ollama serve</code> if it's not running.
-    </p>
-  </div>
-
-  <!-- Claude section -->
-  <div id="claudeSection" style="display:none;">
-    <div class="form-grid" style="max-width:480px;">
-      <div class="form-group" style="grid-column:1/-1;">
-        <label for="apiKeyInput">Anthropic API Key</label>
-        <input type="password" id="apiKeyInput" placeholder="sk-ant-..." />
-      </div>
-    </div>
-    <div class="form-actions" style="margin-top:0.75rem;">
-      <button class="btn btn-primary" onclick="saveApiKey()">Save Key</button>
-      <span id="apiKeyStatus" style="font-size:0.85rem; color:var(--text-muted); align-self:center;"></span>
-    </div>
-  </div>
-</div>
-
 <!-- About -->
 <div class="card">
   <h2 class="card-title">About</h2>
@@ -282,74 +232,6 @@ async function toggleCalendar(accountId, calendarId, fields) {
     body: JSON.stringify(fields),
   });
 }
-
-// ── AI Coach ──────────────────────────────────────────────────────────────────
-let currentProvider = 'ollama';
-
-function setProvider(p) {
-  currentProvider = p;
-  document.getElementById('providerOllama').classList.toggle('active', p === 'ollama');
-  document.getElementById('providerClaude').classList.toggle('active', p === 'claude');
-  document.getElementById('ollamaSection').style.display = p === 'ollama' ? '' : 'none';
-  document.getElementById('claudeSection').style.display = p === 'claude' ? '' : 'none';
-}
-
-async function loadOllamaStatus() {
-  const res = await fetch('/api/ollama/models');
-  const data = await res.json();
-
-  // Set active provider
-  setProvider(data.provider || 'ollama');
-
-  const statusEl = document.getElementById('ollamaStatus');
-  const select = document.getElementById('ollamaModel');
-
-  if (!data.running) {
-    statusEl.innerHTML = '<span style="color:var(--danger)">● Ollama not running</span> — start with <code>ollama serve</code>';
-    select.innerHTML = '<option value="">No connection</option>';
-    return;
-  }
-  statusEl.innerHTML = '<span style="color:var(--success)">● Ollama running</span>';
-
-  if (!data.models.length) {
-    select.innerHTML = '<option value="">No models installed</option>';
-    return;
-  }
-  select.innerHTML = data.models.map(m =>
-    `<option value="${m}" ${m === data.current ? 'selected' : ''}>${m}</option>`
-  ).join('');
-}
-
-async function saveOllama() {
-  const model = document.getElementById('ollamaModel').value;
-  const status = document.getElementById('ollamaSaveStatus');
-  const res = await fetch('/api/settings/ai-provider', {
-    method: 'POST', headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({provider: 'ollama', model})
-  });
-  const data = await res.json();
-  status.textContent = data.ok ? '✓ Saved' : 'Error';
-  setTimeout(() => status.textContent = '', 3000);
-}
-
-async function saveApiKey() {
-  const key = document.getElementById('apiKeyInput').value.trim();
-  const status = document.getElementById('apiKeyStatus');
-  if (!key) { status.textContent = 'Please enter a key.'; return; }
-  await fetch('/api/settings/ai-provider', {
-    method: 'POST', headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({provider: 'claude'})
-  });
-  const res = await fetch('/api/settings/apikey', {
-    method: 'POST', headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({api_key: key})
-  });
-  const data = await res.json();
-  status.textContent = data.ok ? '✓ Saved' : 'Error: ' + data.error;
-  if (data.ok) document.getElementById('apiKeyInput').value = '';
-}
-
-loadOllamaStatus();
 
 async function syncGarminActivities() {
   const btn = document.getElementById('garminSyncActivitiesBtn');

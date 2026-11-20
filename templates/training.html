@@ -55,15 +55,13 @@
   </div>
 </div>
 
+<!-- Run-session overlay (positioned next to the clicked run event) -->
+<div id="runOverlay" style="display:none; position:fixed; z-index:1000; width:280px; background:var(--surface); border:1px solid var(--border); border-radius:10px; box-shadow:0 10px 30px rgba(0,0,0,0.45); padding:0.85rem;"></div>
+
 <!-- Add to Calendar -->
 <div class="card">
-  <h2 class="card-title">Add to Calendar</h2>
-  <div style="display:flex; gap:0.5rem; margin-bottom:1.25rem;">
-    <button class="goal-btn active" id="tabBtnActivity" onclick="switchCalTab('activity')" style="flex:1;"><strong>Past Runs</strong><span>Push a completed activity</span></button>
-    <button class="goal-btn" id="tabBtnSuggestion" onclick="switchCalTab('suggestion')" style="flex:1;"><strong>Planned Workouts</strong><span>Schedule a suggested workout</span></button>
-  </div>
+  <h2 class="card-title">Add Past Runs to Calendar</h2>
   <div id="tabActivity"><div style="color:var(--text-muted);">Loading recent runs...</div></div>
-  <div id="tabSuggestion" style="display:none;"><div style="color:var(--text-muted);">Loading suggestions...</div></div>
 </div>
 {% endif %}
 </div>
@@ -83,6 +81,7 @@
     <div class="form-grid">
       <div class="form-group"><label>Name</label><input type="text" name="name" value="Morning Run" required /></div>
       <div class="form-group"><label>Date</label><input type="date" name="date" id="actDate" required /></div>
+      <div class="form-group"><label>Start time</label><input type="time" name="start_time" /></div>
       <div class="form-group"><label>Distance (km)</label><input type="number" name="distance_km" step="0.01" min="0.1" placeholder="5.0" required /></div>
       <div class="form-group"><label>Duration (mm:ss)</label><input type="text" name="duration" placeholder="25:30" pattern="\d+:\d{2}" title="Format: mm:ss" required /></div>
       <div class="form-group"><label>Elevation (m)</label><input type="number" name="elevation_m" step="1" min="0" placeholder="50" /></div>
@@ -244,15 +243,32 @@ async function syncAll() {
 // ════════════════════════════════════════════════════════════════
 {% if outlook_connected %}
 const HOUR_PX = 60, CAL_START = 6, CAL_END = 23, TOTAL_H = CAL_END - CAL_START;
-const COLOR_PALETTE = ['#f4d58d','#60e1e0','#bf0603','#a855f7','#f97316','#06b6d4','#ec4899','#84cc16'];
+// Calendar palette: separate from the app theme so every event type gets its own colour.
+const CAL_LIGHT = document.documentElement.getAttribute('data-theme') === 'light';
+const CAL_TYPE_COLORS = CAL_LIGHT
+  ? {done:'#0e9aa6', planned:'#41658a', locked:'#c8264a'}
+  : {done:'#53f4ff', planned:'#7fa7d1', locked:'#ff6b8b'};
+const CAL_TYPE_LABELS = {done:'Completed run', planned:'Planned run', locked:'Muay Thai'};
+const COLOR_PALETTE = CAL_LIGHT
+  ? ['#b7791f','#7e57c2','#1b8a5a','#c75b12','#c2185b','#3f51b5','#827717','#00838f']
+  : ['#ffd166','#c792ea','#5ee6a8','#ff9e64','#f78fb3','#9fb4ff','#e6ee9c','#80deea'];
 const CAL_COLOR_MAP = {};
 let _colorIdx = 0;
 
 function getCalColor(key) {
   if (!key || key === '') key = 'Other';
-  if (key === 'running' || key === 'George Runs') return '#22c55e';
+  if (key === 'running') return CAL_TYPE_COLORS.done;
+  if (CAL_TYPE_COLORS[key]) return CAL_TYPE_COLORS[key];
   if (!CAL_COLOR_MAP[key]) { CAL_COLOR_MAP[key] = COLOR_PALETTE[_colorIdx % COLOR_PALETTE.length]; _colorIdx++; }
   return CAL_COLOR_MAP[key];
+}
+
+// Which legend/colour bucket an Outlook event belongs to
+function eventColorKey(ev) {
+  if (actByEventId[ev.id] || (ev.subject || '').startsWith('✅')) return 'done';
+  if (isLockedCalendar(ev._calendar)) return 'locked';
+  if (isRunEvent(ev)) return 'planned';
+  return ev._calendar || 'Other';
 }
 
 function weekMonday(date) {
@@ -283,7 +299,10 @@ async function loadWeekView() {
   } catch(e) { console.error('Week load error',e); }
 }
 
+let actByEventId = {};
 function renderWeek(events, activities) {
+  actByEventId = {};
+  for (const a of activities) if (a.outlook_event_id) actByEventId[a.outlook_event_id] = a;
   const today = isoDate(new Date());
   const days = [];
   for (let i = 0; i < 7; i++) {
@@ -314,11 +333,16 @@ function renderWeek(events, activities) {
     cell.style.cssText = 'border-left:1px solid var(--border);padding:2px;min-height:28px;overflow:hidden;min-width:0;';
     for (const a of acts) {
       const c = getCalColor('running');
-      cell.innerHTML += `<div title="${escHtml(a.name)}" style="background:${c}22;border-left:2px solid ${c};color:${c};padding:1px 4px;border-radius:3px;font-size:0.68rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:1px;">🏃 ${a.distance_km}km</div>`;
+      const chip = document.createElement('div');
+      chip.title = `${a.name} — click to edit`;
+      chip.style.cssText = `background:${c}22;border-left:2px solid ${c};color:${c};padding:1px 4px;border-radius:3px;font-size:0.68rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:1px;cursor:pointer;`;
+      chip.textContent = `🏃 ${a.distance_km}km${a.outlook_event_id ? ' ✓' : ''}`;
+      chip.addEventListener('click', e => { e.stopPropagation(); openActivityOverlay(a, chip); });
+      cell.appendChild(chip);
     }
     for (const e of ods) {
-      const c = getCalColor(e._calendar || 'Other');
-      cell.innerHTML += `<div title="${escHtml(e.subject)}" style="background:${c}22;border-left:2px solid ${c};color:${c};padding:1px 4px;border-radius:3px;font-size:0.68rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:1px;">${escHtml(e.subject)}</div>`;
+      const c = getCalColor(eventColorKey(e));
+      cell.insertAdjacentHTML('beforeend', `<div title="${escHtml(e.subject)}" style="background:${c}22;border-left:2px solid ${c};color:${c};padding:1px 4px;border-radius:3px;font-size:0.68rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:1px;">${escHtml(e.subject)}</div>`);
     }
     adGrid.appendChild(cell);
   });
@@ -365,7 +389,7 @@ function renderWeek(events, activities) {
     // Today background behind everything (z-index:0)
     if (isToday) {
       const bg = document.createElement('div');
-      bg.style.cssText = 'position:absolute;inset:0;background:var(--accent-dim);pointer-events:none;z-index:0;';
+      bg.style.cssText = `position:absolute;inset:0;background:${CAL_TYPE_COLORS.done}0d;pointer-events:none;z-index:0;`;
       col.appendChild(bg);
     }
 
@@ -381,17 +405,28 @@ function renderWeek(events, activities) {
 
     // Events — z-index:2, contained within col via overflow:hidden
     for (const ev of timedByDay[i]) {
-      const c   = getCalColor(ev._calendar || 'Other');
+      const colorKey = eventColorKey(ev);
+      const c   = getCalColor(colorKey);
       const lp  = ev._col_left  || 0;
       const wp  = ev._col_width || 100;
       const div = document.createElement('div');
       div.title = `${ev.subject} (${ev._startLabel}${ev._calendar ? ' · '+ev._calendar : ''})`;
       div.style.cssText = `position:absolute;top:${ev._top}px;height:${ev._height}px;`
         + `left:calc(${lp}% + 1px);width:calc(${wp}% - 2px);`
-        + `background:${c}22;border-left:3px solid ${c};border-radius:3px;`
+        + `background:${c}22;border-left:3px ${colorKey === 'planned' ? 'dashed' : 'solid'} ${c};border-radius:3px;`
         + `overflow:hidden;padding:2px 4px;box-sizing:border-box;cursor:default;z-index:2;`;
-      div.innerHTML = `<div style="font-size:0.7rem;font-weight:600;color:${c};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escHtml(ev.subject)}</div>`
+      const doneAct = actByEventId[ev.id];
+      const isRun = !doneAct && isRunEvent(ev), locked = isRun && isLockedCalendar(ev._calendar);
+      const badge = doneAct ? ' ✎' : isRun ? (locked ? ' 🔒' : ' ▾') : '';
+      div.innerHTML = `<div style="font-size:0.7rem;font-weight:600;color:${c};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escHtml(ev.subject)}${badge}</div>`
         + `<div style="font-size:0.62rem;color:${c};opacity:0.8;">${ev._startLabel}</div>`;
+      if (doneAct) {
+        div.style.cursor = 'pointer';
+        div.addEventListener('click', e => { e.stopPropagation(); openActivityOverlay(doneAct, div); });
+      } else if (isRun) {
+        div.style.cursor = 'pointer';
+        div.addEventListener('click', e => { e.stopPropagation(); openRunOverlay(ev, div); });
+      }
       col.appendChild(div);
     }
     tGrid.appendChild(col);
@@ -426,22 +461,16 @@ function layoutOverlaps(events) {
 
 function updateLegend(events,activities) {
   const seen=new Set();
-  if(activities.length)seen.add('running');
-  for(const ev of events)seen.add(ev._calendar||'Other');
+  if(activities.length)seen.add('done');
+  for(const ev of events)seen.add(eventColorKey(ev));
   const el=document.getElementById('calLegend');if(!seen.size){el.innerHTML='';return;}
-  el.innerHTML=[...seen].map(name=>{const c=getCalColor(name),label=name==='running'?'Running':name||'Other';return`<div style="display:flex;align-items:center;gap:0.3rem;"><div style="width:10px;height:10px;border-radius:2px;background:${c};flex-shrink:0;"></div><span style="color:var(--text-muted);">${escHtml(label)}</span></div>`;}).join('');
+  const order=['done','planned','locked'];
+  const keys=[...seen].sort((a,b)=>(order.indexOf(a)+1||99)-(order.indexOf(b)+1||99));
+  el.innerHTML=keys.map(name=>{const c=getCalColor(name),label=CAL_TYPE_LABELS[name]||name||'Other';return`<div style="display:flex;align-items:center;gap:0.3rem;"><div style="width:10px;height:10px;border-radius:2px;background:${c};flex-shrink:0;"></div><span style="color:var(--text-muted);">${escHtml(label)}</span></div>`;}).join('');
 }
 
 // Add-to-calendar helpers
 let calActivities=[], calSuggestions=[];
-
-function switchCalTab(tab){
-  document.getElementById('tabActivity').style.display=tab==='activity'?'':'none';
-  document.getElementById('tabSuggestion').style.display=tab==='suggestion'?'':'none';
-  document.getElementById('tabBtnActivity').classList.toggle('active',tab==='activity');
-  document.getElementById('tabBtnSuggestion').classList.toggle('active',tab==='suggestion');
-}
-
 async function loadCalActivities(){
   const res=await fetch('/api/activities?limit=10');
   calActivities=(await res.json()).activities||[];
@@ -470,53 +499,171 @@ function pushCalActivity(idx){
   const time=document.getElementById(`time_act_${idx}`).value;
   const dur=Math.round(act.duration_sec/60);
   const desc=[act.distance_km?`${act.distance_km} km`:null,act.avg_pace_sec_km?fmtPaceC(act.avg_pace_sec_km):null,act.source?`via ${act.source}`:null].filter(Boolean).join(' · ');
-  pushToCalendar(btn,act.name,act.date,time,dur,desc);
+  pushToCalendar(btn,act.name,act.date,time,dur,desc,act.id);
 }
 
 async function loadCalSuggestions(){
   const res=await fetch('/api/suggestions');
   calSuggestions=(await res.json()).suggestions||[];
-  renderCalSuggestions();
 }
 
-function renderCalSuggestions(){
-  const tmrw=new Date();tmrw.setDate(tmrw.getDate()+1);const tmrwStr=tmrw.toISOString().slice(0,10);
-  if(!calSuggestions.length){document.getElementById('tabSuggestion').innerHTML='<div style="color:var(--text-muted);">No suggestions.</div>';return;}
-  let html='<div style="display:flex;flex-direction:column;gap:0.5rem;">';
-  calSuggestions.forEach((s,i)=>{
-    const dur=(s.pace_sec_km&&s.distance_km)?Math.round(s.distance_km*s.pace_sec_km/60):45;
-    const meta=[s.distance_km?`${s.distance_km} km`:null,s.target_pace&&s.target_pace!=='—'?s.target_pace:null].filter(Boolean).join(' · ');
-    html+=`<div style="display:flex;align-items:center;gap:0.75rem;padding:0.6rem 0.75rem;background:var(--surface-2);border-radius:8px;flex-wrap:wrap;">
-      <div style="font-size:1.5rem;line-height:1;flex-shrink:0;">${s.icon||'🏃'}</div>
-      <div style="flex:1;min-width:160px;"><div style="font-weight:500;">${escHtml(s.type)}</div><div style="font-size:0.8rem;color:var(--text-muted);">${meta}</div></div>
-      <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
-        <input type="date" id="date_sug_${i}" value="${tmrwStr}" style="background:var(--surface-2);border:1px solid var(--border);border-radius:6px;padding:0.3rem 0.5rem;color:var(--text);font-size:0.85rem;" />
-        <input type="time" id="time_sug_${i}" value="07:00" style="background:var(--surface-2);border:1px solid var(--border);border-radius:6px;padding:0.3rem 0.5rem;color:var(--text);font-size:0.85rem;" />
-        <button id="btn_sug_${i}" class="btn btn-primary" style="padding:0.35rem 0.75rem;font-size:0.85rem;white-space:nowrap;" onclick="pushCalSuggestion(${i})">Schedule</button>
-      </div></div>`;
-  });
-  document.getElementById('tabSuggestion').innerHTML=html+'</div>';
+// ── Run-session overlay ─────────────────────────────────────────
+const RUN_PATTERN = /\b(run|runs|running|jog|jogging|parkrun|tempo|intervals?|fartlek|strides|hill repeats?|long run|easy run|recovery run)\b/i;
+const LOCKED_PATTERN = /muay\s*thai|\beumt\b/i;
+
+function isRunEvent(ev) {
+  return RUN_PATTERN.test(ev.subject || '') || (ev.categories || []).includes('George Runs');
+}
+function isLockedCalendar(name) { return LOCKED_PATTERN.test(name || ''); }
+
+function sugDurationMin(s) {
+  return (s.pace_sec_km && s.distance_km) ? Math.round(s.distance_km * s.pace_sec_km / 60) : null;
+}
+function sugLabel(s) {
+  return [s.type, s.distance_km ? `${s.distance_km} km` : null,
+          s.target_pace && s.target_pace !== '—' ? s.target_pace : null].filter(Boolean).join(' · ');
 }
 
-function pushCalSuggestion(idx){
-  const s=calSuggestions[idx];
-  const btn=document.getElementById(`btn_sug_${idx}`);
-  const date=document.getElementById(`date_sug_${idx}`).value;
-  const time=document.getElementById(`time_sug_${idx}`).value;
-  if(!date){alert('Please pick a date.');return;}
-  const dur=(s.pace_sec_km&&s.distance_km)?Math.round(s.distance_km*s.pace_sec_km/60):45;
-  pushToCalendar(btn,s.type,date,time,dur,s.description||'');
+let overlayEvent = null;
+
+function openRunOverlay(ev, anchorEl) {
+  overlayEvent = ev; overlayActivity = null;
+  const box = document.getElementById('runOverlay');
+  const locked = isLockedCalendar(ev._calendar);
+  const slotMin = ev.end?.dateTime ? Math.round((new Date(ev.end.dateTime.slice(0,19)+'Z') - new Date(ev.start.dateTime.slice(0,19)+'Z')) / 60000) : null;
+  let html = `<div style="display:flex;justify-content:space-between;align-items:start;gap:0.5rem;margin-bottom:0.6rem;">
+      <div><div style="font-weight:600;font-size:0.9rem;">${escHtml(ev.subject)}</div>
+      <div style="font-size:0.75rem;color:var(--text-muted);">${ev._startLabel}${slotMin ? ` · ${slotMin} min slot` : ''}${ev._calendar ? ' · '+escHtml(ev._calendar) : ''}</div></div>
+      <button class="btn btn-ghost" style="padding:0 0.4rem;font-size:1rem;line-height:1.4;" onclick="closeRunOverlay()">×</button></div>`;
+  if (locked) {
+    html += `<div style="font-size:0.82rem;color:var(--text-muted);padding:0.5rem 0.6rem;background:var(--surface-2);border-radius:6px;">🔒 This run is in your Muay Thai calendar, so it can't be changed.</div>`;
+  } else if (!calSuggestions.length) {
+    html += `<div style="font-size:0.82rem;color:var(--text-muted);">No suggested sessions yet — log a few runs first.</div>`;
+  } else {
+    html += `<label style="font-size:0.75rem;color:var(--text-muted);display:block;margin-bottom:0.25rem;">Suggested session</label>
+      <select id="overlaySugSelect" style="width:100%;background:var(--surface-2);border:1px solid var(--border);border-radius:6px;padding:0.4rem 0.5rem;color:var(--text);font-size:0.85rem;margin-bottom:0.5rem;">`
+      + calSuggestions.map((s,i) => `<option value="${i}">${s.icon||'🏃'} ${escHtml(sugLabel(s))}</option>`).join('')
+      + `</select><div id="overlaySugDesc" style="font-size:0.78rem;color:var(--text-muted);margin-bottom:0.6rem;"></div>
+      <button id="overlayApplyBtn" class="btn btn-primary" style="width:100%;padding:0.4rem;font-size:0.85rem;" onclick="applyRunSuggestion()">Use this session</button>`;
+  }
+  box.innerHTML = html;
+  box.style.display = 'block';
+
+  const sel = document.getElementById('overlaySugSelect');
+  if (sel) { sel.addEventListener('change', () => showSugDesc(slotMin)); showSugDesc(slotMin); }
+
+  positionOverlay(box, anchorEl);
 }
 
-async function pushToCalendar(btn,title,date,time,durationMin,description){
+function positionOverlay(box, anchorEl) {
+  const r = anchorEl.getBoundingClientRect(), bw = box.offsetWidth, bh = box.offsetHeight;
+  let left = r.right + 8; if (left + bw > window.innerWidth - 8) left = Math.max(8, r.left - bw - 8);
+  const top = Math.min(Math.max(8, r.top), window.innerHeight - bh - 8);
+  box.style.left = left + 'px'; box.style.top = top + 'px';
+}
+
+function secToHms(sec) {
+  sec = Math.round(sec || 0); const h = Math.floor(sec/3600), m = Math.floor((sec%3600)/60), s = sec%60;
+  return h ? `${h}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}` : `${m}:${String(s).padStart(2,'0')}`;
+}
+function hmsToSec(str) {
+  const parts = String(str).trim().split(':').map(Number);
+  if (parts.some(isNaN) || !parts.length) return null;
+  return parts.reduce((acc, p) => acc * 60 + p, 0);
+}
+
+let overlayActivity = null;
+function openActivityOverlay(act, anchorEl) {
+  overlayEvent = null; overlayActivity = act;
+  const box = document.getElementById('runOverlay');
+  const inp = 'width:100%;background:var(--surface-2);border:1px solid var(--border);border-radius:6px;padding:0.35rem 0.5rem;color:var(--text);font-size:0.85rem;box-sizing:border-box;';
+  const lbl = 'font-size:0.72rem;color:var(--text-muted);display:block;margin:0.4rem 0 0.15rem;';
+  box.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:start;gap:0.5rem;">
+      <div style="font-weight:600;font-size:0.9rem;">Edit run</div>
+      <button class="btn btn-ghost" style="padding:0 0.4rem;font-size:1rem;line-height:1.4;" onclick="closeRunOverlay()">×</button></div>
+    <label style="${lbl}">Name</label><input id="eaName" style="${inp}" value="${escHtml(act.name)}">
+    <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 0.5rem;">
+      <div><label style="${lbl}">Date</label><input id="eaDate" type="date" style="${inp}" value="${act.date}"></div>
+      <div><label style="${lbl}">Start time</label><input id="eaStart" type="time" style="${inp}" value="${act.start_time||''}"></div>
+      <div><label style="${lbl}">Distance (km)</label><input id="eaDist" type="number" step="0.01" min="0" style="${inp}" value="${act.distance_km}"></div>
+      <div><label style="${lbl}">Time (h:mm:ss)</label><input id="eaDur" style="${inp}" value="${secToHms(act.duration_sec)}"></div>
+      <div><label style="${lbl}">Elevation (m)</label><input id="eaElev" type="number" step="1" min="0" style="${inp}" value="${act.elevation_m||0}"></div>
+    </div>
+    <div style="font-size:0.72rem;color:var(--text-muted);margin-top:0.5rem;">${act.outlook_event_id ? 'Changes also update the Outlook event.' : 'Not linked to an Outlook event yet.'}</div>
+    <button id="eaSave" class="btn btn-primary" style="width:100%;padding:0.4rem;font-size:0.85rem;margin-top:0.6rem;" onclick="saveActivityEdit()">Save</button>`;
+  box.style.display = 'block';
+  positionOverlay(box, anchorEl);
+}
+
+async function saveActivityEdit() {
+  const act = overlayActivity; if (!act) return;
+  const btn = document.getElementById('eaSave');
+  const duration_sec = hmsToSec(document.getElementById('eaDur').value);
+  if (!duration_sec) { btn.textContent = 'Time must look like 42:10'; btn.style.background = 'var(--danger)'; return; }
+  btn.disabled = true; btn.textContent = 'Saving...';
+  const body = {
+    name: document.getElementById('eaName').value,
+    date: document.getElementById('eaDate').value,
+    start_time: document.getElementById('eaStart').value || null,
+    distance_km: parseFloat(document.getElementById('eaDist').value),
+    duration_sec,
+    elevation_m: parseFloat(document.getElementById('eaElev').value) || 0,
+  };
+  try {
+    const res = await fetch(`/api/activities/${act.id}`, {method:'PATCH', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
+    const data = await res.json();
+    if (data.ok && data.calendar !== 'error') { closeRunOverlay(); loadWeekView(); loadCalActivities(); }
+    else { btn.disabled = false; btn.textContent = data.error || 'Error'; btn.style.background = 'var(--danger)'; }
+  } catch { btn.disabled = false; btn.textContent = 'Error'; btn.style.background = 'var(--danger)'; }
+}
+
+function showSugDesc(slotMin) {
+  const s = calSuggestions[document.getElementById('overlaySugSelect').value];
+  const dur = sugDurationMin(s);
+  const warn = (dur && slotMin && dur > slotMin) ? ` <span style="color:var(--danger);">(~${dur} min — longer than this slot)</span>` : (dur ? ` (~${dur} min)` : '');
+  document.getElementById('overlaySugDesc').innerHTML = escHtml(s.description || '') + warn;
+}
+
+function closeRunOverlay() {
+  document.getElementById('runOverlay').style.display = 'none';
+  overlayEvent = null; overlayActivity = null;
+}
+
+async function applyRunSuggestion() {
+  const ev = overlayEvent; if (!ev) return;
+  const s = calSuggestions[document.getElementById('overlaySugSelect').value];
+  const btn = document.getElementById('overlayApplyBtn');
+  btn.disabled = true; btn.textContent = 'Updating...';
+  const title = `🏃 ${s.type}${s.distance_km ? ` – ${s.distance_km} km` : ''}`;
+  const description = [s.description, s.target_pace && s.target_pace !== '—' ? `Target pace: ${s.target_pace}` : null,
+                       ...(s.tips || []).map(t => `• ${t}`)].filter(Boolean).join('\n');
+  try {
+    const res = await fetch(`/api/calendar/events/${encodeURIComponent(ev.id)}`, {
+      method: 'PATCH', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({account_id: ev._account_id, title, description}),
+    });
+    const data = await res.json();
+    if (data.ok) { closeRunOverlay(); loadWeekView(); }
+    else { btn.textContent = data.error || 'Error'; btn.style.background = 'var(--danger)'; }
+  } catch { btn.textContent = 'Error'; btn.style.background = 'var(--danger)'; }
+}
+
+document.addEventListener('click', e => {
+  const box = document.getElementById('runOverlay');
+  if (box && box.style.display !== 'none' && !box.contains(e.target)) closeRunOverlay();
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeRunOverlay(); });
+document.getElementById('calScrollArea')?.addEventListener('scroll', closeRunOverlay);
+
+async function pushToCalendar(btn,title,date,time,durationMin,description,activityId){
   btn.disabled=true;btn.textContent='Adding...';
   try{
-    const res=await fetch('/api/calendar/push',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title,date,time,duration_min:durationMin,description})});
+    const res=await fetch('/api/calendar/push',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title,date,time,duration_min:durationMin,description,activity_id:activityId||null})});
     const data=await res.json();
     if(data.ok){btn.textContent='✓ Added';btn.style.background='var(--success)';loadWeekView();}
     else{btn.textContent='Error';btn.style.background='var(--danger)';}
   }catch{btn.textContent='Error';btn.style.background='var(--danger)';}
-  setTimeout(()=>{btn.disabled=false;btn.textContent=btn.id.startsWith('btn_sug')?'Schedule':'Add to Calendar';btn.style.background='';},4000);
+  setTimeout(()=>{btn.disabled=false;btn.textContent='Add to Calendar';btn.style.background='';},4000);
 }
 
 // Init calendar tab

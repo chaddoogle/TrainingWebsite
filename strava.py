@@ -111,6 +111,7 @@ def sync_activities():
                 "strava_id": a["id"],
                 "name": a.get("name", "Run"),
                 "date": a.get("start_date_local", "")[:10],
+                "start_time": a.get("start_date_local", "")[11:16] or None,
                 "distance_km": distance_km,
                 "duration_sec": duration_sec,
                 "avg_pace_sec_km": avg_pace,

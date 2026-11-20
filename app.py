@@ -10,7 +10,6 @@ import config
 import database as db
 import strava
 import garmin
-import coach
 import outlook
 import sessions as sess
 import suggestions as sug
@@ -67,14 +66,6 @@ def health():
 @app.route("/calendar")
 def calendar():
     return redirect(url_for("training") + "?tab=calendar")
-
-
-@app.route("/chat")
-def chat():
-    provider = db.get_setting("ai_provider", "ollama")
-    model = db.get_setting("ollama_model", "llama3.2")
-    api_key_set = bool(config.ANTHROPIC_API_KEY or db.get_setting("anthropic_api_key", ""))
-    return render_template("chat.html", provider=provider, model=model, api_key_set=api_key_set)
 
 
 @app.route("/settings")
@@ -208,11 +199,20 @@ def auth_garmin_disconnect():
 
 # ── API routes ─────────────────────────────────────────────────────────────────
 
+def _reconcile_calendar():
+    """Replace planned run events with completed runs (never raises)."""
+    try:
+        return outlook.reconcile_runs()
+    except Exception as e:
+        print(f"[calendar] reconcile failed: {e}")
+        return 0
+
+
 @app.route("/api/sync", methods=["POST"])
 def api_sync():
     try:
         added = strava.sync_activities()
-        return jsonify({"ok": True, "added": added})
+        return jsonify({"ok": True, "added": added, "calendar_updated": _reconcile_calendar()})
     except Exception as e:
         return jsonify({"ok": False, "error": str(e)}), 400
 
@@ -249,8 +249,40 @@ def api_add_activity():
         "elevation_m": float(data.get("elevation_m", 0)),
         "type": data.get("type", "Run"),
         "source": "manual",
+        "start_time": data.get("start_time") or None,
     })
-    return jsonify({"ok": True})
+    return jsonify({"ok": True, "calendar_updated": _reconcile_calendar()})
+
+
+@app.route("/api/activities/<int:activity_id>", methods=["PATCH"])
+def api_edit_activity(activity_id):
+    """Edit a run; the linked Outlook event (if any) is updated to match."""
+    if not db.get_activity(activity_id):
+        return jsonify({"ok": False, "error": "Run not found"}), 404
+    data = request.get_json(force=True)
+    fields = {}
+    try:
+        if "name" in data: fields["name"] = str(data["name"]).strip() or "Run"
+        if "date" in data: fields["date"] = str(data["date"])[:10]
+        if "start_time" in data: fields["start_time"] = (data["start_time"] or None) and str(data["start_time"])[:5]
+        if "distance_km" in data: fields["distance_km"] = round(float(data["distance_km"]), 2)
+        if "duration_sec" in data: fields["duration_sec"] = int(data["duration_sec"])
+        if "elevation_m" in data: fields["elevation_m"] = float(data["elevation_m"] or 0)
+    except (TypeError, ValueError):
+        return jsonify({"ok": False, "error": "Invalid value"}), 400
+    db.update_activity(activity_id, fields)
+
+    act = db.get_activity(activity_id)
+    calendar = "not_linked"
+    if outlook.is_connected():
+        try:
+            if act.get("outlook_event_id"):
+                calendar = "updated" if outlook.sync_activity_to_event(act) else "event_missing"
+            elif act.get("type") == "Run" and outlook.reconcile_activity(act):
+                calendar = "replaced_planned_run"
+        except Exception as e:
+            return jsonify({"ok": True, "calendar": "error", "error": str(e)})
+    return jsonify({"ok": True, "calendar": calendar})
 
 
 @app.route("/api/stats")
@@ -346,61 +378,11 @@ def api_training_summary():
     return jsonify({"summary": text})
 
 
-@app.route("/api/chat", methods=["POST"])
-def api_chat():
-    data = request.get_json(force=True)
-    messages = data.get("messages", [])
-    if not messages:
-        return jsonify({"error": "No messages provided"}), 400
-
-    def generate():
-        for chunk in coach.stream_chat(messages):
-            yield f"data: {json.dumps({'text': chunk})}\n\n"
-        yield "data: [DONE]\n\n"
-
-    return Response(
-        stream_with_context(generate()),
-        mimetype="text/event-stream",
-        headers={"X-Accel-Buffering": "no", "Cache-Control": "no-cache"},
-    )
-
-
-@app.route("/api/settings/apikey", methods=["POST"])
-def api_set_apikey():
-    data = request.get_json(force=True)
-    key = data.get("api_key", "").strip()
-    if not key:
-        return jsonify({"ok": False, "error": "Empty key"}), 400
-    db.set_setting("anthropic_api_key", key)
-    return jsonify({"ok": True})
-
-
-@app.route("/api/settings/ai-provider", methods=["POST"])
-def api_set_ai_provider():
-    data = request.get_json(force=True)
-    provider = data.get("provider", "ollama")
-    model = data.get("model", "").strip()
-    db.set_setting("ai_provider", provider)
-    if model:
-        db.set_setting("ollama_model", model)
-    return jsonify({"ok": True})
-
-
-@app.route("/api/ollama/models")
-def api_ollama_models():
-    return jsonify({
-        "running": coach.ollama_running(),
-        "models": coach.ollama_models(),
-        "current": db.get_setting("ollama_model", "llama3.2"),
-        "provider": db.get_setting("ai_provider", "ollama"),
-    })
-
-
 @app.route("/api/garmin/sync/activities", methods=["POST"])
 def api_garmin_sync_activities():
     try:
         added = garmin.sync_activities()
-        return jsonify({"ok": True, "added": added})
+        return jsonify({"ok": True, "added": added, "calendar_updated": _reconcile_calendar()})
     except Exception as e:
         return jsonify({"ok": False, "error": str(e)}), 400
 
@@ -586,7 +568,29 @@ def api_calendar_push():
             duration_min=int(data["duration_min"]),
             description=data.get("description", ""),
         )
+        if data.get("activity_id"):
+            act = db.get_activity(int(data["activity_id"]))
+            if act:
+                db.link_activity_event(act["id"], event["id"], event["_account_id"], None)
+                outlook.sync_activity_to_event(db.get_activity(act["id"]))
         return jsonify({"ok": True, "event_id": event.get("id")})
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)}), 400
+
+
+@app.route("/api/calendar/events/<event_id>", methods=["PATCH"])
+def api_calendar_update_event(event_id):
+    data = request.get_json(force=True)
+    account_id = data.get("account_id")
+    title = (data.get("title") or "").strip()
+    if not account_id or not title:
+        return jsonify({"ok": False, "error": "Missing account_id or title"}), 400
+    try:
+        cal_name = outlook.get_event_calendar_name(event_id, int(account_id))
+        if outlook.is_locked_calendar(cal_name):
+            return jsonify({"ok": False, "error": f"Events in '{cal_name}' can't be changed"}), 403
+        outlook.update_event(event_id, int(account_id), title, data.get("description", ""))
+        return jsonify({"ok": True})
     except Exception as e:
         return jsonify({"ok": False, "error": str(e)}), 400
 
@@ -617,6 +621,7 @@ def api_sync_all():
             garmin.sync_wellness()
         except Exception:
             pass
+    result["calendar_updated"] = _reconcile_calendar()
     if outlook.is_connected():
         try:
             sess.sync_sessions()

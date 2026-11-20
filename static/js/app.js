@@ -1,15 +1,15 @@
 // Dashboard — charts + recent runs + PRs
 
-const ACCENT = '#f4d58d';
-const ACCENT_DIM = 'rgba(244,213,141,0.12)';
+const ACCENT = '#53f4ff';
+const ACCENT_DIM = 'rgba(83,244,255,0.12)';
 
 function isLight() {
   return document.documentElement.getAttribute('data-theme') === 'light';
 }
 
 function applyChartTheme() {
-  Chart.defaults.color = isLight() ? '#656d76' : '#8b949e';
-  Chart.defaults.borderColor = isLight() ? 'rgba(208,215,222,0.8)' : 'rgba(48,54,61,0.8)';
+  Chart.defaults.color = isLight() ? '#6e5a68' : '#a897ab';
+  Chart.defaults.borderColor = isLight() ? 'rgba(207,192,213,0.8)' : 'rgba(86,58,76,0.8)';
   Chart.defaults.font.family = "-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
 }
 
