@@ -1,4 +1,4 @@
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 import database as db
 
 
@@ -115,6 +115,10 @@ def sync_wellness(days=30):
             row["deep_sleep_sec"] = dto.get("deepSleepSeconds")
             row["rem_sleep_sec"] = dto.get("remSleepSeconds")
             row["light_sleep_sec"] = dto.get("lightSleepSeconds")
+            # Bed / wake times (Garmin gives local time as epoch ms) — for sleep consistency
+            for key, field in (("sleep_start", "sleepStartTimestampLocal"), ("sleep_end", "sleepEndTimestampLocal")):
+                if dto.get(field):
+                    row[key] = datetime.utcfromtimestamp(dto[field] / 1000).strftime("%Y-%m-%d %H:%M")
         except Exception:
             pass
 
@@ -129,4 +133,21 @@ def sync_wellness(days=30):
         if db.upsert_wellness(row):
             added += 1
 
+    return added
+
+
+def sync_weight(days=120):
+    """Weigh-ins from your Garmin scale (Index etc.) into the weights table."""
+    client = _get_client()
+    end = date.today()
+    start = end - timedelta(days=days)
+    data = client.get_body_composition(start.isoformat(), end.isoformat()) or {}
+    added = 0
+    for w in data.get("dateWeightList") or []:
+        grams = w.get("weight")
+        d = w.get("calendarDate") or (datetime.utcfromtimestamp(w["date"] / 1000).strftime("%Y-%m-%d") if w.get("date") else None)
+        if not grams or not d:
+            continue
+        db.upsert_weight(d[:10], round(grams / 1000, 2), w.get("bodyFat"))
+        added += 1
     return added

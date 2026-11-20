@@ -15,6 +15,7 @@ import sessions as sess
 import suggestions as sug
 import readiness as rd
 import events_sync
+import life
 
 app = Flask(__name__)
 app.secret_key = config.SECRET_KEY
@@ -539,6 +540,12 @@ def api_week():
     except Exception as e:
         print(f"[plan] {e}")
 
+    for u in life.uni_events(monday, end):
+        if u["date"] in by_date:
+            by_date[u["date"]].setdefault("uni", []).append(u)
+    for d in days:
+        d.setdefault("uni", [])
+
     target = int(db.get_setting("runs_per_week", "5") or 5)
     return jsonify({
         "plan": plan_summary,
@@ -606,6 +613,61 @@ def api_sessions_pending():
             print(f"[pending] {e}")
     out.sort(key=lambda x: (x["date"], x.get("time") or ""), reverse=True)
     return jsonify({"pending": out})
+
+
+# ── Life: injuries, weight, balance ───────────────────────────────────────────
+
+@app.route("/api/injuries")
+def api_injuries():
+    return jsonify({**life.injury_status(), "body_parts": life.BODY_PARTS})
+
+
+@app.route("/api/injuries", methods=["POST"])
+def api_injuries_add():
+    data = request.get_json(force=True)
+    part = (data.get("body_part") or "").strip()
+    if not part:
+        return jsonify({"ok": False, "error": "Pick a body part"}), 400
+    pain = max(0, min(10, int(data.get("pain", 3))))
+    iid = db.add_injury(part, (data.get("side") or "").strip() or None, pain, (data.get("notes") or "").strip())
+    return jsonify({"ok": True, "id": iid})
+
+
+@app.route("/api/injuries/<int:injury_id>/check", methods=["POST"])
+def api_injuries_check(injury_id):
+    pain = max(0, min(10, int(request.get_json(force=True).get("pain", 0))))
+    db.check_injury(injury_id, pain)
+    return jsonify({"ok": True})
+
+
+@app.route("/api/injuries/<int:injury_id>/resolve", methods=["POST"])
+def api_injuries_resolve(injury_id):
+    db.resolve_injury(injury_id)
+    return jsonify({"ok": True})
+
+
+@app.route("/api/injuries/<int:injury_id>", methods=["DELETE"])
+def api_injuries_delete(injury_id):
+    db.delete_injury(injury_id)
+    return jsonify({"ok": True})
+
+
+@app.route("/api/weight")
+def api_weight():
+    return jsonify(life.weight_status())
+
+
+@app.route("/api/events/<int:event_id>/target-weight", methods=["POST"])
+def api_event_target_weight(event_id):
+    kg = request.get_json(force=True).get("target_weight_kg")
+    db.set_event_target_weight(event_id, float(kg) if kg not in (None, "") else None)
+    return jsonify({"ok": True})
+
+
+@app.route("/api/balance")
+def api_balance():
+    weeks = max(1, min(26, int(request.args.get("weeks", 8))))
+    return jsonify({"weeks": life.balance(weeks), "sleep": life.sleep_consistency()})
 
 
 @app.route("/api/readiness")
@@ -844,6 +906,10 @@ def api_sync_all():
             garmin.sync_wellness()
         except Exception:
             pass
+        try:
+            result["weight"] = {"synced": garmin.sync_weight()}
+        except Exception as e:
+            result["weight"] = {"error": str(e)}
     # Remove missed runs only when every connected run source synced successfully
     sources = [result[k] for k in ("strava", "garmin") if k in result]
     all_synced = bool(sources) and all("error" not in r for r in sources)

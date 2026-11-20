@@ -205,6 +205,15 @@ def get_readiness():
         detail = f"{int(hrs)}h {round((hrs % 1) * 60):02d}m"
         if base:
             detail += f" · avg {base / 3600:.1f}h"
+        # Regular bed/wake times matter as well as hours: 70 % duration, 30 % consistency
+        try:
+            import life
+            cons = life.sleep_consistency()
+        except Exception:
+            cons = None
+        if cons:
+            score = score * 0.7 + cons["score"] * 0.3
+            detail += f" · bedtime ±{cons['spread_min']} min"
         parts.append({"key": "sleep", "name": "Sleep", "score": round(_clamp(score)), "detail": detail})
 
     # Body Battery & stress
@@ -278,8 +287,18 @@ def get_readiness():
         "parts": parts,
         "hard_mt_yesterday": yesterday["mt_hard"],
         "hard_mt_today": today_l["mt_hard"],
+        "injuries": _injury_flags(),
         "hard_yesterday": [db.SESSION_KINDS[k]["label"] for k in yesterday["hard_kinds"]],
         "hard_today": [db.SESSION_KINDS[k]["label"] for k in today_l["hard_kinds"]],
         "acute_load": round(acute),
         "chronic_week_load": round(chronic_week),
     }
+
+
+def _injury_flags():
+    try:
+        import life
+        return [f"🩹 {i['label'].capitalize()} {i['pain']}/10" for i in life.injury_status()["injuries"]
+                if not i.get("resolved")]
+    except Exception:
+        return []

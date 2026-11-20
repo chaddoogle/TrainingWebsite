@@ -70,6 +70,40 @@
   <div class="day-detail" id="dayDetail" style="display:none;"></div>
 </section>
 
+<!-- Body: injuries + weight -->
+<div class="charts-grid body-grid">
+  <section class="card" id="injuryCard">
+    <div class="card-header-row">
+      <h2 class="card-title">&#129657; Injuries &amp; niggles</h2>
+      <button class="btn btn-ghost btn-sm" onclick="toggleInjuryForm()">+ Log a niggle</button>
+    </div>
+    <div id="injuryForm" class="injury-form" style="display:none;">
+      <select id="injPart"></select>
+      <select id="injSide"><option value="">Side</option><option>Left</option><option>Right</option><option>Both</option></select>
+      <div class="rate-row" id="injPain"></div>
+      <input id="injNotes" placeholder="Notes (optional)" />
+      <button class="btn btn-primary btn-sm" onclick="saveInjury()">Save</button>
+    </div>
+    <div id="injuryList"><div class="loading-text">Loading…</div></div>
+  </section>
+  <section class="card" id="weightCard">
+    <div class="card-header-row"><h2 class="card-title">&#9878; Weight</h2><span class="muted" id="weightSub" style="font-size:0.8rem;"></span></div>
+    <div id="weightBody"><div class="loading-text">Loading…</div></div>
+  </section>
+</div>
+
+<!-- Balance -->
+<section class="card" id="balanceCard">
+  <div class="card-header-row">
+    <div><h2 class="card-title" style="margin-bottom:0.2rem;">&#9878;&#65039; Balance</h2>
+      <div class="muted" style="font-size:0.8rem;">Running, sessions, sleep and body — the goal to 25 April is keeping it all going together.</div></div>
+  </div>
+  <div class="balance-wrap">
+    <div class="balance-bars" id="balanceBars"></div>
+    <div class="balance-now" id="balanceNow"></div>
+  </div>
+</section>
+
 <!-- Training Summary -->
 <div class="card" id="summaryCard" style="border-left:3px solid var(--accent); padding:1rem 1.25rem;">
   <p id="summaryText" style="margin:0; color:var(--text-muted); font-size:0.92rem; line-height:1.6;">Loading summary...</p>
@@ -266,6 +300,7 @@ async function loadReadiness() {
   document.getElementById('rdLabel').textContent = r.label;
   document.getElementById('rdAdvice').textContent = r.advice;
   const flags = [];
+  (r.injuries || []).forEach(t => flags.push(t));
   (r.hard_yesterday || []).forEach(k => flags.push(`${k === 'Gym' ? '🏋️ Heavy gym' : '🥊 Hard ' + k} yesterday`));
   (r.hard_today || []).forEach(k => flags.push(`${k === 'Gym' ? '🏋️ Heavy gym' : '🥊 Hard ' + k} today`));
   document.getElementById('rdFlags').innerHTML = flags.map(f => `<span class="chip">${f}</span>`).join('');
@@ -334,7 +369,7 @@ async function loadWeek() {
           <span class="chip phase-${pl.phase}">${grEsc(pl.phase_label)}</span>
           <span class="muted">${pl.weeks_to_go} week${pl.weeks_to_go === 1 ? '' : 's'} to go</span>`
         : `<span class="plan-event">🥊 ${grEsc(pl.phase_label)}</span>`}
-        <span class="muted">· ${pl.planned_km} km planned · long run ${pl.long_km} km</span></div>
+        <span class="muted">· ${pl.planned_km} km planned${pl.long_km ? ` · long run ${pl.long_km} km` : ''}</span></div>
       ${(pl.notes || []).map(n => `<span class="chip">${grEsc(n)}</span>`).join('')}`;
   } else pb.style.display = 'none';
 
@@ -343,6 +378,7 @@ async function loadWeek() {
     const pills = d.runs.map(r => `<span class="pill pill-run">🏃 ${r.distance_km} km</span>`).join('')
       + d.mt.map(m => { const st = mtStatus(m); return `<span class="pill pill-${m.kind || 'muaythai'} ${st.cls}">${st.icon} ${st.txt}</span>`; }).join('')
       + d.planned.map(p => `<span class="pill pill-plan${past ? ' pill-missed' : ''}">○ ${grEsc(p.time)} run</span>`).join('')
+      + (d.uni || []).map(u => `<span class="pill pill-uni">${u.kind === 'exam' ? '📚' : '📝'} ${grEsc(u.kind === 'exam' ? 'Exam' : 'Due')}</span>`).join('')
       + (!past && d.plan && !d.plan.club && !d.runs.length ? `<span class="pill pill-program">◇ ${grEsc(shortType(d.plan.type))} ${d.plan.distance_km} km</span>` : '');
     const empty = !pills ? `<span class="day-empty">${past ? 'Rest' : ''}</span>` : '';
     return `<button class="day-cell${isToday ? ' is-today' : ''}${d.date === selectedDay ? ' is-selected' : ''}" onclick="selectDay('${d.date}')">
@@ -385,6 +421,11 @@ async function renderDayDetail(dateStr) {
       <button class="btn btn-ghost btn-sm" onclick="selectDay('${dateStr}')">Close</button></div>`;
   if (well.length) html += `<div class="day-well">${well.map(([l, v]) => `<div class="metric"><span class="metric-label">${l}</span><span class="metric-value">${v}</span></div>`).join('')}</div>`;
 
+  if ((d.uni || []).length) {
+    html += `<div class="day-section"><div class="eyebrow">Uni</div>` + d.uni.map(u => `
+      <div class="day-row"><div><strong>${u.kind === 'exam' ? '📚' : '📝'} ${grEsc(u.title)}</strong>
+      <div class="muted" style="font-size:0.8rem;">${u.time ? grEsc(u.time) : 'All day'} · ${u.kind === 'exam' ? 'Exam — nothing hard today or the day before' : 'Deadline — hard runs kept off today'}</div></div></div>`).join('') + `</div>`;
+  }
   html += `<div class="day-section"><div class="eyebrow">Runs</div>`;
   html += d.runs.length ? `<div class="run-feed">${d.runs.map(grRunCard).join('')}</div>`
                         : `<p class="muted day-none">${isPast ? 'No runs logged.' : 'No runs yet.'}</p>`;
@@ -476,12 +517,20 @@ let pendingSessions = [];
 async function loadPending() {
   const data = await (await fetch('/api/sessions/pending')).json();
   pendingSessions = data.pending || [];
+  const inj = await (await fetch('/api/injuries')).json();
+  const checks = (inj.injuries || []).filter(x => x.needs_check);
   const card = document.getElementById('pendingCard');
-  if (!pendingSessions.length) { card.style.display = 'none'; return; }
+  if (!pendingSessions.length && !checks.length) { card.style.display = 'none'; return; }
   card.style.display = '';
-  const n = pendingSessions.length;
-  document.getElementById('pendingTitle').textContent = `You have ${n} session${n > 1 ? 's' : ''} to log`;
-  document.getElementById('pendingList').innerHTML = pendingSessions.map((m, i) => {
+  const n = pendingSessions.length + checks.length;
+  document.getElementById('pendingTitle').textContent = `You have ${n} thing${n > 1 ? 's' : ''} to log`;
+  const checkRows = checks.map(x => `<div class="session-row">
+      <div class="session-info"><strong>🩹 How's your ${grEsc(x.label)} today?</strong>
+        <div class="muted" style="font-size:0.8rem;">Last: ${x.pain}/10 on ${grDate(x.last_check)} · 0 = no pain</div></div>
+      <div class="session-controls"><div class="rate-row">${Array.from({length: 11}, (_, k) => k).map(p =>
+        `<button class="rate-btn" onclick="checkInjury(${x.id}, ${p})">${p}</button>`).join('')}</div>
+        <button class="btn btn-ghost btn-sm" onclick="resolveInjury(${x.id})">Healed</button></div></div>`).join('');
+  document.getElementById('pendingList').innerHTML = checkRows + pendingSessions.map((m, i) => {
     const needsAttend = m.attended == null;
     return `<div class="session-row">
       <div class="session-info"><strong>${m.icon} ${grEsc(m.title || 'Session')}</strong>
@@ -510,6 +559,112 @@ async function logPending(i, fields) {
   loadPending(); loadWeek(); loadReadiness(); loadTodayPlan();
 }
 
+// ── Injuries ────────────────────────────────────────────────────
+let injPain = 3;
+function toggleInjuryForm() { const f = document.getElementById('injuryForm'); f.style.display = f.style.display === 'none' ? '' : 'none'; }
+function setInjPain(p) { injPain = p; document.querySelectorAll('#injPain .rate-btn').forEach((b, i) => b.classList.toggle('is-on', i + 1 === p)); }
+
+async function loadInjuries() {
+  const data = await (await fetch('/api/injuries')).json();
+  const sel = document.getElementById('injPart');
+  if (!sel.options.length) {
+    sel.innerHTML = data.body_parts.map(b => `<option>${b}</option>`).join('');
+    document.getElementById('injPain').innerHTML = Array.from({length: 10}, (_, k) => k + 1)
+      .map(p => `<button class="rate-btn" onclick="setInjPain(${p})">${p}</button>`).join('');
+    setInjPain(3);
+  }
+  const list = document.getElementById('injuryList');
+  if (!data.injuries.length) { list.innerHTML = '<p class="muted" style="font-size:0.88rem;">No niggles logged. 👍</p>'; return; }
+  list.innerHTML = (data.advice ? `<div class="chip" style="margin-bottom:0.6rem;">Running: ${grEsc(data.advice)}</div>` : '')
+    + data.injuries.map(x => {
+      const spark = x.checks.slice(-10).map(c => `<span title="${c.date}: ${c.pain}/10" style="height:${4 + c.pain * 2.4}px;background:${c.pain >= 7 ? 'var(--danger)' : c.pain >= 4 ? 'var(--warning)' : 'var(--success)'}"></span>`).join('');
+      return `<div class="day-row injury-row">
+        <div><strong>${grEsc(x.label.charAt(0).toUpperCase() + x.label.slice(1))}</strong> ${x.resolved ? '<span class="chip">Healed</span>' : `<span class="chip">${x.pain}/10</span>`}
+          <div class="muted" style="font-size:0.78rem;">Since ${grDate(x.started)}${x.notes ? ' · ' + grEsc(x.notes) : ''}${x.affects_running ? '' : ' · doesn’t limit running'}</div></div>
+        <div class="pain-spark">${spark}</div>
+        <div style="display:flex;gap:0.3rem;">${x.resolved ? '' : `<button class="btn btn-ghost btn-sm" onclick="resolveInjury(${x.id})">Healed</button>`}
+          <button class="btn btn-ghost btn-sm" onclick="deleteInjury(${x.id})" title="Delete">✕</button></div></div>`;
+    }).join('');
+}
+
+async function saveInjury() {
+  await fetch('/api/injuries', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({
+    body_part: document.getElementById('injPart').value, side: document.getElementById('injSide').value,
+    pain: injPain, notes: document.getElementById('injNotes').value})});
+  document.getElementById('injNotes').value = ''; toggleInjuryForm();
+  refreshBody();
+}
+async function checkInjury(id, pain) { await fetch(`/api/injuries/${id}/check`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({pain})}); refreshBody(); }
+async function resolveInjury(id) { await fetch(`/api/injuries/${id}/resolve`, {method: 'POST'}); refreshBody(); }
+async function deleteInjury(id) { if (!confirm('Delete this injury and its history?')) return; await fetch(`/api/injuries/${id}`, {method: 'DELETE'}); refreshBody(); }
+function refreshBody() { loadInjuries(); loadPending(); loadReadiness(); loadTodayPlan(); loadWeek(); loadBalance(); }
+
+// ── Weight ──────────────────────────────────────────────────────
+function sparkline(points, w = 260, h = 56) {
+  if (points.length < 2) return '';
+  const ys = points.map(p => p.kg), lo = Math.min(...ys), hi = Math.max(...ys), span = (hi - lo) || 1;
+  const xy = points.map((p, i) => `${(i / (points.length - 1)) * w},${h - 4 - ((p.kg - lo) / span) * (h - 8)}`).join(' ');
+  return `<svg viewBox="0 0 ${w} ${h}" class="spark"><polyline points="${xy}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/></svg>`;
+}
+
+async function loadWeight() {
+  const w = await (await fetch('/api/weight')).json();
+  const el = document.getElementById('weightBody');
+  const events = (await (await fetch('/api/events')).json()).events || [];
+  const fights = events.filter(e => e.event_type === 'fight');
+  if (!w.has_data) {
+    el.innerHTML = '<p class="muted" style="font-size:0.88rem;">No weigh-ins yet — they sync from your Garmin scale with Sync All.</p>';
+    document.getElementById('weightSub').textContent = '';
+    return;
+  }
+  const ch = w.weekly_change;
+  document.getElementById('weightSub').textContent = `Garmin scale · last ${grDate(w.latest.date)}`;
+  let html = `<div style="display:flex;align-items:flex-end;gap:1.5rem;flex-wrap:wrap;">
+      <div class="metric"><span class="metric-label">7-day avg</span><span class="metric-value" style="font-size:1.6rem;">${w.current}<small> kg</small></span></div>
+      ${ch != null ? `<div class="metric"><span class="metric-label">Last week</span><span class="metric-value">${ch > 0 ? '+' : ''}${ch}<small> kg</small></span></div>` : ''}
+      ${sparkline(w.series.slice(-60))}</div>`;
+  if (w.fight) {
+    const f = w.fight, col = {too_fast: 'var(--danger)', losing_fast: 'var(--warning)', behind: 'var(--warning)'}[f.status] || 'var(--success)';
+    html += `<div class="fight-weight" style="border-left-color:${col};">
+        <strong>🥊 ${grEsc(f.name)}</strong> · ${grDate(f.date)} · target ${f.target} kg
+        <div class="muted" style="font-size:0.8rem;">${f.to_lose > 0 ? `${f.to_lose} kg to go in ${f.weeks_left} weeks · safe pace up to ${f.safe_per_week} kg/week` : ''}</div>
+        <div style="font-size:0.85rem;margin-top:0.2rem;color:${col};">${grEsc(f.message)}</div></div>`;
+  }
+  if (fights.length) {
+    html += `<div class="fight-target-form"><span class="muted" style="font-size:0.8rem;">Fight weight:</span>
+      <select id="fwEvent">${fights.map(f => `<option value="${f.id}">${grEsc(f.name)} (${grDate(f.event_date)})</option>`).join('')}</select>
+      <input id="fwKg" type="number" step="0.1" placeholder="kg" value="${fights[0].target_weight_kg || ''}" />
+      <button class="btn btn-ghost btn-sm" onclick="saveFightWeight()">Set</button></div>`;
+  }
+  el.innerHTML = html;
+}
+async function saveFightWeight() {
+  await fetch(`/api/events/${document.getElementById('fwEvent').value}/target-weight`, {method: 'POST',
+    headers: {'Content-Type': 'application/json'}, body: JSON.stringify({target_weight_kg: document.getElementById('fwKg').value})});
+  loadWeight();
+}
+
+// ── Balance ─────────────────────────────────────────────────────
+const BAL_LABELS = {running: 'Running', sessions: 'Sessions', sleep: 'Sleep', body: 'Body'};
+async function loadBalance() {
+  const data = await (await fetch('/api/balance?weeks=8')).json();
+  const weeks = data.weeks || [];
+  document.getElementById('balanceBars').innerHTML = weeks.map(w => `
+    <div class="bal-col${w.partial ? ' is-partial' : ''}" title="Week of ${grDate(w.week_start)}: ${w.score ?? '—'}">
+      <div class="bal-score">${w.score ?? '—'}</div>
+      <div class="bal-bar"><div style="height:${w.score || 0}%;background:${rdColor(w.score || 0)};"></div></div>
+      <div class="bal-label">${grDate(w.week_start, {day: 'numeric', month: 'short'})}${w.uni_count ? ' 📚' : ''}</div></div>`).join('');
+  const cur = weeks[weeks.length - 1] || {parts: {}};
+  document.getElementById('balanceNow').innerHTML = `<div class="eyebrow">This week so far</div>`
+    + Object.entries(cur.parts).map(([k, v]) => `
+      <div class="rd-part"><div class="rd-part-top"><span>${BAL_LABELS[k]}</span><strong style="color:${v == null ? 'var(--text-muted)' : rdColor(v)}">${v ?? '—'}</strong></div>
+      <div class="rd-bar"><div style="width:${v || 0}%;background:${rdColor(v || 0)}"></div></div></div>`).join('')
+    + (data.sleep ? `<div class="rd-detail" style="margin-top:0.5rem;">Sleep: usually ${data.sleep.avg_bed}–${data.sleep.avg_wake}, ±${data.sleep.spread_min} min</div>` : '');
+}
+
+loadInjuries();
+loadWeight();
+loadBalance();
 loadPending();
 loadReadiness();
 loadTodayPlan();

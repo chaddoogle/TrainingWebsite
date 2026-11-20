@@ -172,6 +172,15 @@ def _day_context(day):
                 ctx["notes"].append(f"Readiness {r['score']} ({r['label'].lower()})")
         except Exception:
             pass
+    if day <= today + timedelta(days=13):
+        try:
+            import life
+            ctx["injury_level"] = life.injury_status()["running_level"]
+            if ctx["injury_level"] != "none":
+                ctx["notes"].append({"stop": "injury — no running", "reduce": "injury — easy only",
+                                     "caution": "niggle — nothing hard", "return": "returning from injury"}[ctx["injury_level"]])
+        except Exception:
+            ctx["injury_level"] = "none"
     prev_hard, same_hard = _hard_mt_days(day)
     label = lambda kinds: " & ".join(
         ("heavy gym" if k == "gym" else "hard " + db.SESSION_KINDS[k]["label"].replace("Kickboxing", "kickboxing"))
@@ -225,7 +234,14 @@ def _adjust(suggestions, ctx):
         "Interval Session": f"{z[4]['high']}+ bpm by the end of each rep" if z else None,
     }
     score = ctx["readiness"]
-    low = ctx["mt_block"] or (score is not None and score < 50)
+    injury = ctx.get("injury_level", "none")
+    if injury == "stop":
+        return [{"type": "Rest from running", "icon": "🩹", "distance_km": 0, "target_pace": "—", "pace_sec_km": None,
+                 "effort": "Recovery", "priority": 0, "tips": ["Bike, swim or mobility if it doesn't hurt",
+                                                               "Log how it feels so the plan knows when to build back"],
+                 "description": "Your injury needs rest from running. Low-impact cardio is fine if it's pain-free.",
+                 "context": "; ".join(ctx["notes"])}]
+    low = ctx["mt_block"] or (score is not None and score < 50) or injury in ("caution", "reduce", "return")
     moderate = not low and score is not None and score < 75
     # "This week" rules only make sense for days in the current week
     quality_done = _quality_runs_this_week() if ctx.get("same_week") else 0
@@ -241,6 +257,10 @@ def _adjust(suggestions, ctx):
             continue
         if s["type"] == "Mileage Builder" and (low or not ctx.get("same_week")):
             continue
+        if injury == "reduce" and s["type"] == "Long Run":
+            continue
+        if injury == "reduce" and s.get("distance_km"):
+            s["distance_km"] = min(s["distance_km"], 6.0)
         if hard and quality_done and not s.get("from_plan"):
             s["priority"] += 3
             s["tips"] = [f"You've already done {quality_done} hard run{'s' if quality_done > 1 else ''} this week — "

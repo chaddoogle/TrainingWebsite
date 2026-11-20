@@ -20,6 +20,7 @@ import re
 from datetime import date, timedelta
 
 import database as db
+import life
 import readiness as rd
 import schedule
 import suggestions as sug
@@ -162,7 +163,7 @@ def _workout(kind, km, z, p, phase, dist):
 
 # ── Week layout ───────────────────────────────────────────────────────────────
 
-def _layout(days, sessions, long_needed, quality_needed, n_easy, club_days=()):
+def _layout(days, sessions, long_needed, quality_needed, n_easy, club_days=(), avoid_hard=()):
     """Pick long / quality / easy days around fixed club runs.
     Returns {date: 'club'|'long'|'quality'|'easy'}."""
     hard = {s["date"] for s in sessions if s["hard"]}
@@ -177,7 +178,8 @@ def _layout(days, sessions, long_needed, quality_needed, n_easy, club_days=()):
         pref = {6: 0, 5: 0.5}            # Sunday, then Saturday
         def lscore(d):
             wd = date.fromisoformat(d).weekday()
-            return pref.get(wd, 2) + (3 if d in hard else 0) + (2 if prev(d) in hard else 0) + (1 if d in any_s else 0)
+            return (pref.get(wd, 2) + (3 if d in hard else 0) + (2 if prev(d) in hard else 0)
+                    + (1 if d in any_s else 0) + (6 if d in avoid_hard else 0))
         best = min(days, key=lscore)
         out[best] = "long"
 
@@ -188,7 +190,7 @@ def _layout(days, sessions, long_needed, quality_needed, n_easy, club_days=()):
                 return 99
             gap = abs((date.fromisoformat(d) - date.fromisoformat(long_day)).days) if long_day else 9
             return ((5 if gap < 2 else 0) + (3 if prev(d) in hard else 0) + (3 if d in hard else 0)
-                    + (1 if d in any_s else 0) + (1 if nxt(d) in hard else 0))
+                    + (1 if d in any_s else 0) + (1 if nxt(d) in hard else 0) + (6 if d in avoid_hard else 0))
         best = min(days, key=qscore)
         if qscore(best) < 99:
             out[best] = "quality"
@@ -270,15 +272,48 @@ def week_plan(any_day=None):
             fight_days.setdefault((date.fromisoformat(race_day) - timedelta(days=i)).isoformat(),
                                   "rest" if i == 1 else "taper")
 
+    # Uni: exams / deadlines → nothing hard on (or the day before) an exam, lighter exam weeks
+    uni = life.uni_events(monday, monday + timedelta(days=7))
+    exam_days = {u["date"] for u in uni if u["kind"] == "exam"}
+    deadline_days = {u["date"] for u in uni if u["kind"] == "deadline"}
+    avoid_hard = exam_days | deadline_days | {(date.fromisoformat(d) - timedelta(days=1)).isoformat() for d in exam_days}
+    summary["uni"] = uni
+    if exam_days:
+        vol = round(vol * 0.85)
+        n = len(exam_days)
+        summary["notes"].append(f"📚 {n} exam{'s' if n > 1 else ''} this week — lighter week, nothing hard the day before")
+    elif deadline_days:
+        summary["notes"].append(f"📝 {len(deadline_days)} deadline{'s' if len(deadline_days) > 1 else ''} — hard runs kept off those days")
+
+    # Injuries (this week and next — further out we assume it's settled)
+    injury_level = "none"
+    if monday <= this_monday + timedelta(days=7):
+        inj = life.injury_status()
+        injury_level = inj["running_level"]
+        if injury_level != "none":
+            labels = ", ".join(f"{i['label']} ({i['pain']}/10)" for i in inj["injuries"] if i["affects_running"])
+            summary["injury"] = {"level": injury_level, "advice": inj["advice"], "labels": labels}
+            summary["notes"].append(f"🩹 {labels} — {inj['advice']}")
+            if injury_level == "reduce":
+                vol = round(vol * 0.6)
+            elif injury_level == "return":
+                vol = round(vol * 0.8)
+            elif injury_level == "caution":
+                long_km = sug._round_km(long_km * 0.8)
+
     free_days = [d for d in days if fight_days.get(d) not in ("rest", "race")]
-    quality_needed = phase not in ("race",) and not any(v == "taper" for v in fight_days.values())
-    long_needed = phase != "race" and long_km >= 6 and not summary.get("fight_week")
+    if injury_level == "stop":
+        free_days = []
+    quality_needed = (phase not in ("race",) and not any(v == "taper" for v in fight_days.values())
+                      and injury_level in ("none",))
+    long_needed = (phase != "race" and long_km >= 6 and not summary.get("fight_week")
+                   and injury_level not in ("reduce", "stop"))
     n_easy = max(runs_per_week - int(long_needed) - int(quality_needed), 0)
-    if phase == "race" or any(v == "taper" for v in fight_days.values()):
-        n_easy = min(n_easy, 3)          # keep the legs fresh before a race / fight
-    summary["target_km"], summary["long_km"] = vol, long_km
+    if phase == "race" or any(v == "taper" for v in fight_days.values()) or injury_level == "reduce":
+        n_easy = min(n_easy, 3)          # keep the legs fresh / let a niggle settle
+    summary["target_km"], summary["long_km"] = vol, long_km   # long_km cleared below if no long run
     layout = _layout(free_days, sessions, long_needed, quality_needed, n_easy,
-                     club_days=[d for d in club_runs if d in free_days])
+                     club_days=[d for d in club_runs if d in free_days], avoid_hard=avoid_hard)
     club_km = sum((club_runs[d]["km"] or p["typical_km"]) for d, r in layout.items() if r == "club")
 
     quality_km = sug._round_km(min(max(p["typical_km"] * 1.1, 6), 16 if dist == 42.2 else 12))
@@ -288,6 +323,8 @@ def week_plan(any_day=None):
     easy_km = min(easy_km, max(p["typical_km"] * 1.3, 6))
     if phase == "race" or summary.get("fight_week"):
         easy_km = min(easy_km, 5)
+    if injury_level == "reduce":
+        easy_km = min(easy_km, 6)
 
     out_days = []
     for d in days:
@@ -312,13 +349,17 @@ def week_plan(any_day=None):
         elif role == "quality":
             w = _workout("fight" if summary.get("fight_conditioning") else "quality", quality_km, z, p, phase, dist)
         elif role == "easy":
-            w = _workout("easy", easy_km, z, p, phase, dist)
+            w = _workout("easy", min(easy_km, 5) if d in exam_days else easy_km, z, p, phase, dist)
+            if d in exam_days:
+                w["description"] += " Exam day — keep it short and relaxed, or skip it."
         if w:
             w["from_plan"] = True
             w["priority"] = -1
         out_days.append({"date": d, "workout": w, "rest": fd in ("rest",) or (not w and not role),
                          "sessions": [s for s in sessions if s["date"] == d]})
     summary["days"] = out_days
+    if not long_needed:
+        summary["long_km"] = None
     summary["planned_km"] = round(sum(x["workout"]["distance_km"] for x in out_days if x["workout"]), 1)
     return summary
 

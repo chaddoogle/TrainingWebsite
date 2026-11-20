@@ -115,12 +115,36 @@ def init_db():
         "ALTER TABLE events ADD COLUMN outlook_account_id INTEGER",
         "ALTER TABLE events ADD COLUMN source TEXT DEFAULT 'app'",
         "ALTER TABLE outlook_calendar_prefs ADD COLUMN session_kind TEXT",
+        "ALTER TABLE garmin_daily ADD COLUMN sleep_start TEXT",
+        "ALTER TABLE garmin_daily ADD COLUMN sleep_end TEXT",
+        "ALTER TABLE events ADD COLUMN target_weight_kg REAL",
     ):
         try:
             conn.execute(col_sql)
             conn.commit()
         except Exception:
             pass
+    conn.executescript("""
+        CREATE TABLE IF NOT EXISTS injuries (
+            id          INTEGER PRIMARY KEY AUTOINCREMENT,
+            body_part   TEXT NOT NULL,
+            side        TEXT,
+            started     TEXT NOT NULL,
+            notes       TEXT,
+            resolved    TEXT
+        );
+        CREATE TABLE IF NOT EXISTS injury_checks (
+            id          INTEGER PRIMARY KEY AUTOINCREMENT,
+            injury_id   INTEGER NOT NULL,
+            date        TEXT NOT NULL,
+            pain        INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS weights (
+            date        TEXT PRIMARY KEY,
+            weight_kg   REAL NOT NULL,
+            body_fat    REAL
+        );
+    """)
     # Add garmin_id column and index to existing DBs that pre-date this migration
     try:
         conn.execute("ALTER TABLE activities ADD COLUMN garmin_id INTEGER")
@@ -648,7 +672,7 @@ def upsert_wellness(row):
     ).fetchone()
     cols = ["date", "steps", "avg_stress", "resting_hr", "sleep_sec",
             "deep_sleep_sec", "rem_sleep_sec", "light_sleep_sec",
-            "body_battery_high", "hrv_weekly_avg"]
+            "body_battery_high", "hrv_weekly_avg", "sleep_start", "sleep_end"]
     vals = {c: row.get(c) for c in cols}
     if existing:
         sets = ", ".join(f"{c} = :{c}" for c in cols if c != "date")
@@ -977,3 +1001,84 @@ def session_kind_for(calendar_name):
     if re.search(r"muay\s*thai|\beumt\b", calendar_name or "", re.I):
         return "muaythai"
     return None
+
+
+# ── Injuries ────────────────────────────────────────────────────────────────────
+
+def add_injury(body_part, side, pain, notes="", started=None):
+    from datetime import date
+    started = started or date.today().isoformat()
+    conn = get_db()
+    cur = conn.execute("INSERT INTO injuries (body_part, side, started, notes) VALUES (?,?,?,?)",
+                       (body_part, side, started, notes))
+    iid = cur.lastrowid
+    conn.execute("INSERT INTO injury_checks (injury_id, date, pain) VALUES (?,?,?)", (iid, started, int(pain)))
+    conn.commit()
+    conn.close()
+    return iid
+
+
+def check_injury(injury_id, pain, on_date=None):
+    from datetime import date
+    d = on_date or date.today().isoformat()
+    conn = get_db()
+    conn.execute("DELETE FROM injury_checks WHERE injury_id = ? AND date = ?", (injury_id, d))
+    conn.execute("INSERT INTO injury_checks (injury_id, date, pain) VALUES (?,?,?)", (injury_id, d, int(pain)))
+    conn.commit()
+    conn.close()
+
+
+def resolve_injury(injury_id, on_date=None):
+    from datetime import date
+    conn = get_db()
+    conn.execute("UPDATE injuries SET resolved = ? WHERE id = ?", (on_date or date.today().isoformat(), injury_id))
+    conn.commit()
+    conn.close()
+
+
+def delete_injury(injury_id):
+    conn = get_db()
+    conn.execute("DELETE FROM injury_checks WHERE injury_id = ?", (injury_id,))
+    conn.execute("DELETE FROM injuries WHERE id = ?", (injury_id,))
+    conn.commit()
+    conn.close()
+
+
+def get_injuries(include_resolved_days=0):
+    """Active injuries (plus ones resolved in the last N days) with their check history."""
+    from datetime import date, timedelta
+    cutoff = (date.today() - timedelta(days=include_resolved_days)).isoformat()
+    conn = get_db()
+    rows = [dict(r) for r in conn.execute(
+        "SELECT * FROM injuries WHERE resolved IS NULL OR resolved >= ? ORDER BY started DESC", (cutoff,)).fetchall()]
+    for r in rows:
+        r["checks"] = [dict(c) for c in conn.execute(
+            "SELECT date, pain FROM injury_checks WHERE injury_id = ? ORDER BY date ASC", (r["id"],)).fetchall()]
+    conn.close()
+    return rows
+
+
+# ── Weight ──────────────────────────────────────────────────────────────────────
+
+def upsert_weight(d, weight_kg, body_fat=None):
+    conn = get_db()
+    conn.execute("INSERT INTO weights (date, weight_kg, body_fat) VALUES (?,?,?) "
+                 "ON CONFLICT(date) DO UPDATE SET weight_kg=excluded.weight_kg, body_fat=COALESCE(excluded.body_fat, body_fat)",
+                 (d, weight_kg, body_fat))
+    conn.commit()
+    conn.close()
+
+
+def get_weights(days=120):
+    conn = get_db()
+    rows = conn.execute("SELECT * FROM weights WHERE date >= date('now', ?) ORDER BY date ASC",
+                        (f"-{days} days",)).fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
+
+
+def set_event_target_weight(event_id, kg):
+    conn = get_db()
+    conn.execute("UPDATE events SET target_weight_kg = ? WHERE id = ?", (kg, event_id))
+    conn.commit()
+    conn.close()
