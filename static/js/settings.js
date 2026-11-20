@@ -83,3 +83,12 @@ async function syncStrava() {
   }
   setTimeout(() => { btn.disabled = false; btn.textContent = '⟳ Sync Activities Now'; btn.style.background = ''; }, 5000);
 }
+
+function setStyle(key, btn) {
+  fetch('/api/settings/style', {method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({style: key})}).then(r => r.json()).then(data => {
+    if (!data.ok) { alert(data.error || 'Could not save'); return; }
+    document.querySelectorAll('.style-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+  });
+}

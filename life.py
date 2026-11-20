@@ -91,7 +91,12 @@ def weight_status():
               if e["event_type"] == "fight" and e.get("target_weight_kg")]
     fights.sort(key=lambda e: e["event_date"])
     if fights:
-        out["fight"] = _fight_weight(fights[0], now, weekly, weekly_pct)
+        out["fight"] = _fight_weight(fights[0], now, weekly, weekly_pct, latest=rows[-1])
+        if out["fight"].get("basis") == "latest":
+            # In fight week the scale today is what counts, not a lagging average
+            out["current"] = out["fight"]["current"]
+            out["current_basis"] = "latest"
+    out.setdefault("current_basis", "avg7")
     return out
 
 
@@ -101,7 +106,10 @@ def weight_status():
 ACUTE_LIMIT_PCT = {"day_before": 3.0, "day_of": 1.5}
 
 
-def _fight_weight(f, now, weekly, weekly_pct):
+LATEST_MAX_AGE_DAYS = 2    # in fight week, trust the latest weigh-in if it's this recent
+
+
+def _fight_weight(f, now, weekly, weekly_pct, latest=None):
     today = date.today()
     fight_day = date.fromisoformat(f["event_date"])
     weigh_in = f.get("weigh_in")
@@ -110,6 +118,14 @@ def _fight_weight(f, now, weekly, weekly_pct):
     acute_pct = ACUTE_LIMIT_PCT.get(weigh_in, ACUTE_LIMIT_PCT["day_of"])
     walk_around = round(target * (1 + acute_pct / 100), 1)   # where to be at the start of fight week
     fight_week_start = weigh_day - timedelta(days=6)
+    # Weeks out, the 7-day average smooths out day-to-day water swings. In fight
+    # week weight moves fast on purpose (water loading, low residue, taper), and
+    # an average lags 3-4 days behind, so use the latest weigh-in instead.
+    basis = "avg7"
+    if latest and today >= fight_week_start:
+        age = (today - date.fromisoformat(latest["date"])).days
+        if age <= LATEST_MAX_AGE_DAYS:
+            now, basis = latest["weight_kg"], "latest"
     weeks_left = max((fight_week_start - today).days / 7, 0.1)
     to_lose = round(now - walk_around, 1)
     needed = to_lose / weeks_left if to_lose > 0 and today < fight_week_start else 0
@@ -136,11 +152,15 @@ def _fight_weight(f, now, weekly, weekly_pct):
     else:
         message = f"On track — about {needed:.1f} kg a week to reach {walk_around} kg by fight week."
 
+    if today >= fight_week_start and basis != "latest":
+        message += " No weigh-in in the last 2 days — weigh yourself each morning this week so the plan uses today's weight."
+
     res = {"id": f["id"], "name": f["name"], "date": f["event_date"], "target": target,
            "weigh_in": weigh_in, "weigh_in_time": f.get("weigh_in_time"), "weigh_in_date": weigh_day.isoformat(),
            "acute_limit_pct": acute_pct, "walk_around": walk_around, "to_lose": to_lose,
            "weeks_left": round(weeks_left, 1), "needed_per_week": round(needed, 2), "safe_per_week": round(safe, 2),
-           "status": status, "message": message, "needs_weigh_in_info": not weigh_in}
+           "status": status, "message": message, "needs_weigh_in_info": not weigh_in,
+           "current": round(now, 1), "basis": basis}
     if weigh_in and (weigh_day - today).days <= 13:
         res["fight_week"] = fight_week_plan(res, now)
     return res

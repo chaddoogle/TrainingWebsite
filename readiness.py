@@ -23,16 +23,21 @@ from statistics import median, mean
 
 import database as db
 import sessions as sess
+import training_style
 
 WEIGHTS = {"sleep": 0.25, "energy": 0.20, "heart": 0.25, "load": 0.30}
-HARD_SESSION_RE = 55   # Sessions tracker labels 55+ as "Hard"
 HARD_GYM_RATING = 8    # gym only counts as hard (blocks hard runs next day) at 8/10+
 
 
-def is_hard_session(kind, re_score, rating):
+def is_hard_session(kind, re_score, rating, style=None):
+    """Whether a session is hard enough to change the running plan. The bar
+    depends on the training style (see training_style.py)."""
     if kind == "gym":
         return (rating or 0) >= HARD_GYM_RATING
-    return (re_score or 0) >= HARD_SESSION_RE
+    st = style or training_style.current()
+    if st["hard_rating"] is not None and (rating or 0) >= st["hard_rating"]:
+        return True
+    return (re_score or 0) >= st["hard_re"]
 
 
 def _clamp(v, lo=0, hi=100):
@@ -181,12 +186,27 @@ def daily_loads(days=42):
         d = loads.setdefault(s["session_date"], {"run": 0, "mt": 0, "mt_hard": False, "hard_kinds": []})
         d["mt"] += s["re_score"]
         kind = db.session_kind_for(s.get("calendar_name")) or "muaythai"
+        if kind == "gym":
+            d["gym"] = True
         rating = s["rating"] if s.get("rating") is not None else s.get("assumed_rating")
         if is_hard_session(kind, s["re_score"], rating):
             d["mt_hard"] = True
             if kind not in d["hard_kinds"]:
                 d["hard_kinds"].append(kind)
+    # Lifting days logged in the Strength tab, unless a gym session already covers that day
+    try:
+        import strength
+        for d_str in strength.strength_sessions(date.fromisoformat(since), date.today() + timedelta(days=1)):
+            d = loads.setdefault(d_str, {"run": 0, "mt": 0, "mt_hard": False, "hard_kinds": []})
+            if "gym" not in d["hard_kinds"] and not d.get("gym"):
+                d["mt"] += STRENGTH_SESSION_LOAD
+                d["gym"] = True
+    except Exception:
+        pass
     return loads
+
+
+STRENGTH_SESSION_LOAD = 50   # ~45 min lifting at ~7/10 on the same scale as session RE
 
 
 def _load_total(loads, start, end):
@@ -227,7 +247,7 @@ def get_readiness():
     if sleep:
         hrs = sleep / 3600
         base = _baseline(wellness, "sleep_sec")
-        score = _clamp(hrs / 8 * 100)
+        score = _clamp(hrs / 7.5 * 100)           # 7.5 h+ counts as a full night
         g_score = _latest(wellness, "sleep_score")
         if g_score:
             score = (score + g_score) / 2          # hours vs 8 h, and Garmin's sleep quality score
@@ -262,13 +282,15 @@ def get_readiness():
     rhr, rhr_base = _latest(wellness, "resting_hr"), _baseline(wellness, "resting_hr")
     hrv, hrv_base = _latest(wellness, "hrv_weekly_avg"), _baseline(wellness, "hrv_weekly_avg")
     heart_scores, bits = [], []
+    # Normal day-to-day wobble (RHR within ~2 bpm, HRV within ~5 %) scores 90;
+    # only a real rise in RHR or drop in HRV pulls it down.
     if rhr and rhr_base:
         diff = rhr - rhr_base
-        heart_scores.append(_clamp(80 - diff * 8))
+        heart_scores.append(_clamp(90 - max(diff - 2, 0) * 10 + max(-diff - 2, 0) * 2))
         bits.append(f"RHR {rhr} ({'+' if diff >= 0 else ''}{diff:.0f})")
     if hrv and hrv_base:
         ratio = hrv / hrv_base
-        heart_scores.append(_clamp(75 + (ratio - 1) * 250))
+        heart_scores.append(_clamp(90 - max(0.95 - ratio, 0) * 400 + max(ratio - 1.05, 0) * 50))
         bits.append(f"HRV {hrv:.0f} ({(ratio - 1) * 100:+.0f}%)")
     if heart_scores:
         parts.append({"key": "heart", "name": "Resting HR & HRV", "score": round(mean(heart_scores)),
@@ -284,15 +306,19 @@ def get_readiness():
     today_l = loads.get(today.isoformat(), empty)
     if chronic_week > 0 or acute > 0:
         ratio = acute / chronic_week if chronic_week else 1.5
-        if ratio <= 1.0:
+        # Acute:chronic 0.8–1.3 is the normal training range; above ~1.5 is a spike.
+        if ratio <= 1.3:
             score = 90
-        elif ratio <= 1.3:
-            score = 90 - (ratio - 1.0) / 0.3 * 25
+        elif ratio <= 1.5:
+            score = 90 - (ratio - 1.3) / 0.2 * 25
         else:
-            score = _clamp(65 - (ratio - 1.3) / 0.5 * 35, 20, 65)
+            score = _clamp(65 - (ratio - 1.5) / 0.5 * 40, 20, 65)
+        # Yesterday only counts against you if it was big for *you*
         y_total = yesterday["run"] + yesterday["mt"]
-        if y_total > 60:
-            score -= min(25, (y_total - 60) * 0.3)
+        day_loads = sorted(x["run"] + x["mt"] for d, x in loads.items() if x["run"] + x["mt"] > 0)
+        big_day = max(day_loads[int(len(day_loads) * 0.75)] if len(day_loads) >= 8 else 120, 80)
+        if y_total > big_day:
+            score -= min(15, (y_total - big_day) * 0.2)
         parts.append({"key": "load", "name": "Training load", "score": round(_clamp(score)),
                       "detail": f"7-day load {acute:.0f} vs usual {chronic_week:.0f}/wk"})
 
@@ -304,17 +330,21 @@ def get_readiness():
 
     weight = sum(WEIGHTS[p["key"]] for p in parts)
     score = round(sum(p["score"] * WEIGHTS[p["key"]] for p in parts) / weight)
-    if score >= 75:
+    st = training_style.current()
+    if score >= st["ready"]:
         label, advice = "Ready", "Good day for a quality session."
-    elif score >= 50:
-        label, advice = "Moderate", "Keep today steady — easy or moderate."
+    elif score >= st["low"]:
+        label, advice = "Moderate", "Fine for steady running; a planned hard session is OK if you feel good."
     else:
         label, advice = "Low", "Recover today — easy run or rest."
+    why = _why(parts, score, label, st)
 
     return {
         "score": score,
         "label": label,
         "advice": advice,
+        "why": why,
+        "ready_at": st["ready"], "low_at": st["low"], "style": st["label"],
         "parts": parts,
         "hard_mt_yesterday": yesterday["mt_hard"],
         "hard_mt_today": today_l["mt_hard"],
@@ -324,6 +354,18 @@ def get_readiness():
         "acute_load": round(acute),
         "chronic_week_load": round(chronic_week),
     }
+
+
+def _why(parts, score, label, st):
+    """One plain line on what's driving the score."""
+    weak = sorted((p for p in parts if p["score"] < 70), key=lambda p: p["score"])
+    short = {"sleep": "sleep", "energy": "Body Battery", "heart": "heart rate & HRV", "load": "training load"}
+    strong = [short.get(p["key"], p["name"]) for p in parts if p["score"] >= 80]
+    bar = f"{st['label']}: Ready at {st['ready']}+, Low under {st['low']}"
+    if not weak:
+        return f"Nothing holding you back — {', '.join(strong) or 'all parts'} look normal. ({bar})"
+    held = "; ".join(f"{p['name']} {p['score']} ({p['detail']})" for p in weak[:2])
+    return f"Held back by {held}. ({bar})"
 
 
 def _injury_flags():

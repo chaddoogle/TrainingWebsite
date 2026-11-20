@@ -1,0 +1,126 @@
+"""
+Weekly review: one summary per Monday–Sunday week — running volume and load,
+hard vs easy, martial arts, strength, sleep, weight — plus what to change next
+week. Built from data already in the app; nothing extra to log.
+"""
+
+from datetime import date, timedelta
+from statistics import mean, median
+
+import database as db
+import readiness as rd
+import training_style
+
+
+def _monday(d):
+    return d - timedelta(days=d.weekday())
+
+
+def weeks(n=12):
+    today = date.today()
+    this_monday = _monday(today)
+    first = this_monday - timedelta(weeks=n - 1)
+    span = (today - first).days + 8
+    runs = [r for r in db.get_recent_runs(days=span) if r.get("distance_km")]
+    hr = rd.hr_profile()
+    paces = [r["avg_pace_sec_km"] for r in runs if r.get("avg_pace_sec_km")]
+    typical = median(paces) if paces else None
+    loads = rd.daily_loads(days=span)
+    wellness = db.get_wellness(span)
+    weights = db.get_weights(days=span + 7)
+    try:
+        import sessions as sess
+        sessions = sess.get_sessions_with_assumptions(days=span)
+    except Exception:
+        sessions = []
+    try:
+        import strength
+        lift_days = set(strength.strength_sessions(first, today + timedelta(days=1)))
+    except Exception:
+        lift_days = set()
+    st = training_style.current()
+
+    out = []
+    for k in range(n):
+        mon = first + timedelta(weeks=k)
+        sun = mon + timedelta(days=6)
+        rng = lambda d: mon.isoformat() <= d <= sun.isoformat()
+        wr = [r for r in runs if rng(r["date"])]
+        efforts = [(r, rd.run_effort(r, hr, typical)) for r in wr]
+        hard = [r for r, e in efforts if e >= 0.8]
+        easy = [r for r, e in efforts if e < 0.8]
+        easy_hr = [r["avg_hr"] for r in easy if r.get("avg_hr")]
+        z2_top = None
+        if hr:
+            z2 = next((z for z in hr["zones"] if z["zone"] == 2), None)
+            z2_top = z2 and z2["high"]
+        ws = [s for s in sessions if rng(s["session_date"])]
+        attended = [s for s in ws if (s["attended"] if s.get("attended") is not None else s.get("assumed_attended"))]
+        ratings = [s["rating"] if s.get("rating") is not None else s.get("assumed_rating") for s in attended]
+        ratings = [r for r in ratings if r is not None]
+        hard_mt = sum(1 for d, x in loads.items() if rng(d) and x.get("mt_hard"))
+        run_load = sum(x["run"] for d, x in loads.items() if rng(d))
+        other_load = sum(x["mt"] for d, x in loads.items() if rng(d))
+        well = [w for w in wellness if rng(w["date"])]
+        sleep = [w["sleep_sec"] / 3600 for w in well if w.get("sleep_sec")]
+        sscore = [w["sleep_score"] for w in well if w.get("sleep_score")]
+        wk_w = [w["weight_kg"] for w in weights if rng(w["date"])]
+        out.append({
+            "week_start": mon.isoformat(), "week_end": sun.isoformat(), "current": mon == this_monday,
+            "km": round(sum(r["distance_km"] for r in wr), 1), "runs": len(wr),
+            "longest_km": max((r["distance_km"] for r in wr), default=0),
+            "hard_runs": len(hard), "easy_runs": len(easy),
+            "hard_km": round(sum(r["distance_km"] for r in hard), 1),
+            "easy_avg_hr": round(mean(easy_hr)) if easy_hr else None, "z2_top": z2_top,
+            "load": {"running": round(run_load), "martial_arts_and_gym": round(other_load), "total": round(run_load + other_load)},
+            "sessions": len(attended), "sessions_hard": hard_mt,
+            "session_rating": round(mean(ratings), 1) if ratings else None,
+            "strength_days": len([d for d in lift_days if rng(d)]),
+            "sleep_h": round(mean(sleep), 1) if sleep else None, "sleep_score": round(mean(sscore)) if sscore else None,
+            "weight_kg": round(mean(wk_w), 1) if wk_w else None,
+        })
+
+    for i, w in enumerate(out):
+        prev = out[i - 1] if i else None
+        # A week in progress isn't comparable with a full one
+        w["km_change_pct"] = round((w["km"] - prev["km"]) / prev["km"] * 100) if prev and prev["km"] and not w["current"] else None
+        w["weight_change"] = round(w["weight_kg"] - prev["weight_kg"], 1) if prev and w["weight_kg"] and prev["weight_kg"] else None
+        w["chronic_load"] = round(mean(x["load"]["total"] for x in out[max(0, i - 4):i])) if i else None
+        w["changes"] = _changes(w, prev, st)
+    out.reverse()
+    try:
+        import plan
+        nxt = plan.week_plan(this_monday + timedelta(weeks=1))
+        if nxt:
+            out[0]["next_week"] = {"km": nxt.get("planned_km"), "hard_runs": nxt.get("hard_runs"),
+                                   "long_km": nxt.get("long_km"), "phase": nxt.get("phase_label"),
+                                   "strength": nxt.get("strength_sessions"), "why": nxt.get("why", [])}
+    except Exception as e:
+        print(f"[review] next week plan: {e}")
+    return out
+
+
+def _changes(w, prev, st):
+    """A few plain suggestions for the following week."""
+    tips = []
+    if w["km_change_pct"] is not None and w["km_change_pct"] > 20 and w["km"] > 15:
+        tips.append(f"Running jumped {w['km_change_pct']}% on the week before — hold the volume next week rather than adding more.")
+    if w["chronic_load"] and w["load"]["total"] > w["chronic_load"] * 1.5:
+        tips.append("Total load was 50%+ above your recent norm — keep next week a bit lighter to absorb it.")
+    if w["hard_runs"] > st["hard_runs"]:
+        tips.append(f"{w['hard_runs']} hard runs is more than the {st['hard_runs']} you're aiming for — make the extras easy.")
+    if w["runs"] >= 3 and w["hard_runs"] == 0 and w["sessions_hard"] == 0:
+        tips.append("No hard sessions at all — fine for a recovery week, otherwise add your quality run back.")
+    if w["easy_avg_hr"] and w["z2_top"] and w["easy_avg_hr"] > w["z2_top"] + 3:
+        tips.append(f"Easy runs averaged {w['easy_avg_hr']} bpm, above zone 2 (under {w['z2_top']}). Slow them down so the hard days stay hard.")
+    if w["sleep_h"] is not None and w["sleep_h"] < 7:
+        tips.append(f"Sleep averaged {w['sleep_h']} h. Getting to 7.5 h will do more for next week than any extra session.")
+    if w["strength_days"] == 0 and w["runs"] >= 2:
+        tips.append("No strength logged — fit in at least one session (the plan puts it on a hard day).")
+    if w["sessions"] and w["session_rating"] and w["session_rating"] >= 8 and w["hard_runs"] >= 2:
+        tips.append("Hard classes plus two hard runs — make sure the days in between are genuinely easy.")
+    if w["current"]:
+        tips = [t for t in tips if not t.startswith(("No strength", "No hard sessions", "Total load"))]
+    if not tips and w["runs"] and not w["current"]:
+        tips.append("Solid, balanced week — carry on with the plan.")
+    return tips

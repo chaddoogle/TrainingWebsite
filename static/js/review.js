@@ -1,0 +1,51 @@
+// /review: one card per Monday–Sunday week, newest first.
+let rvChart = null;
+
+function rvStat(label, value, sub) {
+  return `<div class="rv-stat"><span class="metric-label">${label}</span><span class="rv-value">${value}</span>${sub ? `<span class="muted rv-sub">${sub}</span>` : ''}</div>`;
+}
+
+function rvCard(w) {
+  const title = w.current ? 'This week (so far)'
+    : `${grDate(w.week_start, {day: 'numeric', month: 'short'})} – ${grDate(w.week_end, {day: 'numeric', month: 'short', year: 'numeric'})}`;
+  const chg = w.km_change_pct == null ? '' : `${w.km_change_pct > 0 ? '+' : ''}${w.km_change_pct}% vs week before`;
+  const next = w.next_week ? `<div class="rv-next"><div class="eyebrow">Next week's plan</div>
+      <div>${w.next_week.phase ? grEsc(w.next_week.phase) + ' · ' : ''}<strong>${w.next_week.km}</strong> km · ${w.next_week.hard_runs} hard run${w.next_week.hard_runs === 1 ? '' : 's'}${w.next_week.long_km ? ` · long run ${w.next_week.long_km} km` : ''}${w.next_week.strength ? ` · ${w.next_week.strength} strength` : ''}</div>
+      ${(w.next_week.why || []).length ? `<p class="why-line"><strong>Why:</strong> ${w.next_week.why.map(grEsc).join(' · ')}</p>` : ''}</div>` : '';
+  return `<section class="card rv-week${w.current ? ' is-current' : ''}">
+    <div class="card-header-row"><h2 class="card-title" style="margin:0;">${title}</h2>
+      <span class="muted" style="font-size:0.82rem;">Load ${w.load.total}${w.chronic_load ? ` (usual ${w.chronic_load})` : ''}</span></div>
+    <div class="rv-stats">
+      ${rvStat('Running', `${w.km} km`, `${w.runs} run${w.runs === 1 ? '' : 's'}${chg ? ' · ' + chg : ''}`)}
+      ${rvStat('Hard / easy', `${w.hard_runs} / ${w.easy_runs}`, `${w.hard_km} km hard${w.easy_avg_hr ? ` · easy avg ${w.easy_avg_hr} bpm` : ''}`)}
+      ${rvStat('Longest run', w.longest_km ? `${w.longest_km} km` : '—')}
+      ${rvStat('Martial arts', `${w.sessions}`, `${w.sessions_hard} hard${w.session_rating ? ` · avg ${w.session_rating}/10` : ''}`)}
+      ${rvStat('Strength', `${w.strength_days}`, 'sessions logged')}
+      ${rvStat('Sleep', w.sleep_h ? `${w.sleep_h} h` : '—', w.sleep_score ? `score ${w.sleep_score}` : '')}
+      ${rvStat('Weight', w.weight_kg ? `${w.weight_kg} kg` : '—', w.weight_change != null ? `${w.weight_change > 0 ? '+' : ''}${w.weight_change} kg` : '')}
+    </div>
+    ${w.changes.length ? `<div class="rv-changes"><div class="eyebrow">${w.current ? 'So far' : 'For next time'}</div><ul>${w.changes.map(c => `<li>${grEsc(c)}</li>`).join('')}</ul></div>` : ''}
+    ${next}
+  </section>`;
+}
+
+async function loadReview() {
+  const n = document.getElementById('rvWeeks').value;
+  const d = await (await fetch(`/api/review?weeks=${n}`)).json();
+  document.getElementById('rvWeeksList').innerHTML = d.weeks.map(rvCard).join('');
+  const css = getComputedStyle(document.documentElement);
+  const accent = css.getPropertyValue('--accent').trim(), muted = css.getPropertyValue('--text-muted').trim();
+  const asc = [...d.weeks].reverse();
+  if (rvChart) rvChart.destroy();
+  if (typeof Chart === 'undefined') return;
+  rvChart = new Chart(document.getElementById('rvChart'), {
+    data: {labels: asc.map(w => grDate(w.week_start, {day: 'numeric', month: 'short'})), datasets: [
+      {type: 'bar', label: 'Running km', data: asc.map(w => w.km), backgroundColor: accent, borderRadius: 4, yAxisID: 'km'},
+      {type: 'line', label: 'Total load', data: asc.map(w => w.load.total), borderColor: muted, backgroundColor: muted, tension: 0.3, yAxisID: 'load'},
+    ]},
+    options: {responsive: true, maintainAspectRatio: false, plugins: {legend: {labels: {boxWidth: 12, color: muted}}},
+      scales: {x: {grid: {display: false}}, km: {position: 'left', beginAtZero: true, title: {display: true, text: 'km', color: muted}},
+               load: {position: 'right', beginAtZero: true, grid: {display: false}, title: {display: true, text: 'load', color: muted}}}},
+  });
+}
+loadReview();

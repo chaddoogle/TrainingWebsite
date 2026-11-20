@@ -16,6 +16,10 @@ import suggestions as sug
 import readiness as rd
 import events_sync
 import life
+import training_style
+import strength
+import marathon
+import review
 
 import traceback
 from datetime import date as _date_cls
@@ -62,6 +66,7 @@ def _json_body():
     return data
 
 db.init_db()
+strength.init_table()
 db.seed_defaults()
 db.seed_goal_time()
 app.jinja_env.globals['guess_kind'] = db.guess_session_kind
@@ -120,6 +125,17 @@ def calendar():
     return redirect(url_for("training") + "?tab=calendar")
 
 
+@app.route("/review")
+def review_page():
+    return render_template("review.html")
+
+
+@app.route("/api/review")
+def api_review():
+    n = max(1, min(52, int(request.args.get("weeks", 12))))
+    return jsonify({"ok": True, "weeks": review.weeks(n)})
+
+
 @app.route("/settings")
 def settings():
     connected = strava.is_connected()
@@ -142,6 +158,8 @@ def settings():
         connected=connected,
         athlete_name=athlete_name,
         goal=goal,
+        styles=training_style.STYLES,
+        style=training_style.current_key(),
         credentials_set=credentials_set,
         garmin_connected=garmin_connected,
         outlook_accounts=outlook_accounts,
@@ -612,6 +630,7 @@ def api_week():
                 x = by_plan.get(d["date"], {})
                 d["plan"] = x.get("workout")
                 d["plan_rest"] = x.get("rest", False)
+                d["plan_strength"] = x.get("strength")
             plan_summary = wp
     except Exception as e:
         print(f"[plan] {e}")
@@ -789,6 +808,92 @@ def api_set_goal():
         return jsonify({"ok": False, "error": "Invalid goal"}), 400
     db.set_setting("goal_type", goal)
     return jsonify({"ok": True})
+
+
+@app.route("/api/marathon")
+def api_marathon():
+    return jsonify({"ok": True, **marathon.status()})
+
+
+# ── Strength ──────────────────────────────────────────────────────────────────
+
+@app.route("/api/strength")
+def api_strength():
+    days = max(30, min(730, int(request.args.get("days", 120))))
+    sets = strength.get_sets(days=365)
+    names = {k: v[0] for k, v in strength.LIFTS.items()}
+    by_day = {}
+    for st in sets:
+        by_day.setdefault(st["date"], []).append({**st, "name": names.get(st["lift_key"], st["lift_key"])})
+    return jsonify({"ok": True, **strength.ratings(days), "muscles": strength.MUSCLES,
+                    "levels": strength.LEVELS, "log": [{"date": d, "sets": v} for d, v in list(by_day.items())[:40]],
+                    "catalog": strength.lift_catalog(), "lifter_name": db.get_setting("lifter_name", "George")})
+
+
+@app.route("/api/strength/import", methods=["POST"])
+def api_strength_import():
+    """Paste text from Notes. preview=true parses without saving."""
+    data = _json_body()
+    text = str(data.get("text") or "")
+    if not text.strip():
+        return jsonify({"ok": False, "error": "Paste some workout notes first"}), 400
+    day = _date_cls.fromisoformat(str(data["date"])[:10]) if data.get("date") else None
+    person = str(data.get("person") or "").strip() or None
+    if person:
+        db.set_setting("lifter_name", person)
+    rows, skipped = strength.parse_text(text, default_date=day, person=person)
+    names = {k: v[0] for k, v in strength.LIFTS.items()}
+    preview = [{**r, "name": names[r["lift"]]} for r in rows]
+    if data.get("preview"):
+        return jsonify({"ok": True, "rows": preview, "skipped": skipped})
+    added = strength.add_sets(rows, source="notes")
+    return jsonify({"ok": True, "added": added, "duplicates": len(rows) - added, "skipped": skipped})
+
+
+@app.route("/api/strength/import-csv", methods=["POST"])
+def api_strength_import_csv():
+    """Upload a Hevy or Strong CSV export."""
+    f = request.files.get("file")
+    if not f:
+        return jsonify({"ok": False, "error": "Choose a CSV file"}), 400
+    text = f.read().decode("utf-8-sig", errors="replace")
+    try:
+        rows, unknown, fmt = strength.parse_csv(text)
+    except ValueError as e:
+        return jsonify({"ok": False, "error": str(e)}), 400
+    added = strength.add_sets(rows, source=fmt)
+    return jsonify({"ok": True, "format": fmt, "added": added, "duplicates": len(rows) - added, "unknown": unknown})
+
+
+@app.route("/api/strength/sets", methods=["POST"])
+def api_strength_add_set():
+    data = _json_body()
+    key = str(data["lift"])
+    if key not in strength.LIFTS:
+        return jsonify({"ok": False, "error": "Unknown lift"}), 400
+    row = {"date": _date_cls.fromisoformat(str(data.get("date") or _date_cls.today().isoformat())[:10]).isoformat(),
+           "lift": key, "weight_kg": max(0.0, float(data.get("weight_kg") or 0)), "reps": int(data["reps"]),
+           "sets": max(1, int(data.get("sets") or 1))}
+    if not 0 < row["reps"] <= 50:
+        return jsonify({"ok": False, "error": "Reps must be 1–50"}), 400
+    row["raw"] = f"manual:{row['date']}:{key}:{row['weight_kg']}:{row['reps']}:{row['sets']}"
+    added = strength.add_sets([row])
+    return jsonify({"ok": True, "added": added})
+
+
+@app.route("/api/strength/sets/<int:set_id>", methods=["DELETE"])
+def api_strength_delete_set(set_id):
+    strength.delete_set(set_id)
+    return jsonify({"ok": True})
+
+
+@app.route("/api/settings/style", methods=["POST"])
+def api_set_style():
+    key = str(_json_body().get("style", ""))
+    if key not in training_style.STYLES:
+        return jsonify({"ok": False, "error": "Invalid training style"}), 400
+    training_style.set_style(key)
+    return jsonify({"ok": True, "style": training_style.current()})
 
 
 # ── Events (fight/race goals) API ─────────────────────────────────────────────
@@ -978,8 +1083,11 @@ def api_calendar_update_event(event_id):
         cal_name = outlook.get_event_calendar_name(event_id, int(account_id))
         if outlook.is_locked_calendar(cal_name):
             return jsonify({"ok": False, "error": f"Events in '{cal_name}' can't be changed"}), 403
-        outlook.update_event(event_id, int(account_id), title, data.get("description", ""))
-        return jsonify({"ok": True})
+        duration = data.get("duration_min")
+        duration = max(5, min(int(float(duration)), 6 * 60)) if duration else None
+        outlook.update_event(event_id, int(account_id), title, data.get("description", ""),
+                             start_str=data.get("start") if duration else None, duration_min=duration)
+        return jsonify({"ok": True, "duration_min": duration})
     except Exception as e:
         return jsonify({"ok": False, "error": str(e)}), 400
 

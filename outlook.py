@@ -343,22 +343,29 @@ def get_event_calendar_name(event_id, account_id):
     return resp.json().get("name", "")
 
 
-def update_event(event_id, account_id, title, description=""):
-    """Replace an event's title and description, keeping its time slot."""
+def update_event(event_id, account_id, title, description="", start_str=None, duration_min=None):
+    """Replace an event's title and description. With start_str (local
+    'YYYY-MM-DDTHH:MM') and duration_min, the slot is resized to fit the run."""
     token = _get_token(account_id)
     if not token:
         raise RuntimeError("Could not get token for account")
+    body = {
+        "subject": title,
+        "body": {"contentType": "text", "content": description},
+        "categories": ["George Runs"],
+    }
+    if start_str and duration_min:
+        start_dt = datetime.strptime(start_str[:16], "%Y-%m-%dT%H:%M")
+        end_dt = start_dt + timedelta(minutes=max(int(duration_min), 5))
+        body["start"] = {"dateTime": start_dt.strftime("%Y-%m-%dT%H:%M:%S"), "timeZone": LOCAL_TZ}
+        body["end"] = {"dateTime": end_dt.strftime("%Y-%m-%dT%H:%M:%S"), "timeZone": LOCAL_TZ}
     resp = requests.patch(
         f"{GRAPH_BASE}/me/events/{event_id}",
         headers={
             "Authorization": f"Bearer {token}",
             "Content-Type": "application/json",
         },
-        json={
-            "subject": title,
-            "body": {"contentType": "text", "content": description},
-            "categories": ["George Runs"],
-        },
+        json=body,
         timeout=10,
     )
     resp.raise_for_status()

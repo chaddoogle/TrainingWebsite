@@ -3,7 +3,7 @@
 // TAB SWITCHING
 // ════════════════════════════════════════════════════════════════
 
-const TAB_PANELS = ['calendar','activities','workouts'];
+const TAB_PANELS = ['calendar','activities','workouts','strength'];
 let activeTab = 'calendar';
 
 function switchMainTab(tab) {
@@ -15,6 +15,7 @@ function switchMainTab(tab) {
   history.replaceState(null,'',`?tab=${tab}`);
   if (tab === 'calendar' && typeof loadWeekView === 'function') loadWeekView();  // only defined when Outlook is connected
   if (tab === 'workouts') loadSessions();
+  if (tab === 'strength' && typeof loadStrength === 'function') loadStrength();
 }
 
 document.querySelectorAll('.tab-btn').forEach(btn => {

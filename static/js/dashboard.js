@@ -1,10 +1,15 @@
 // Extracted from templates/dashboard.html — page script for /dashboard.
 // ── Readiness / today / week ──────────────────────────────────────────────────
+let rdBands = {ready: 65, low: 45};   // replaced by the thresholds for your training style
 function rdColor(score) {
   const css = getComputedStyle(document.documentElement);
-  if (score >= 75) return css.getPropertyValue('--success').trim();
-  if (score >= 50) return css.getPropertyValue('--warning').trim();
+  if (score >= rdBands.ready) return css.getPropertyValue('--success').trim();
+  if (score >= rdBands.low) return css.getPropertyValue('--warning').trim();
   return css.getPropertyValue('--danger').trim();
+}
+
+function whyLine(text) {
+  return text ? `<p class="why-line"><strong>Why:</strong> ${grEsc(text)}</p>` : '';
 }
 
 async function loadReadiness() {
@@ -15,6 +20,7 @@ async function loadReadiness() {
     document.getElementById('rdLabel').textContent = 'No data';
     return;
   }
+  if (r.ready_at != null) rdBands = {ready: r.ready_at, low: r.low_at};
   const C = 2 * Math.PI * 52, col = rdColor(r.score);
   ring.setAttribute('stroke-dasharray', `${C * r.score / 100} ${C}`);
   ring.style.stroke = col;
@@ -22,6 +28,7 @@ async function loadReadiness() {
   document.getElementById('rdScore').style.color = col;
   document.getElementById('rdLabel').textContent = r.label;
   document.getElementById('rdAdvice').textContent = r.advice;
+  document.getElementById('rdWhy').innerHTML = r.why ? `<strong>Why:</strong> ${grEsc(r.why)}` : '';
   const flags = [];
   (r.injuries || []).forEach(t => flags.push(t));
   (r.hard_yesterday || []).forEach(k => flags.push(`${k === 'Gym' ? '🏋️ Heavy gym' : '🥊 Hard ' + k} yesterday`));
@@ -46,6 +53,7 @@ async function loadTodayPlan() {
     <div class="plan-line">${grEsc(s.target_pace)}</div>
     ${s.target_hr ? `<div class="plan-line">♥ ${grEsc(s.target_hr)}</div>` : ''}
     <p class="plan-desc">${grEsc(s.description)}</p>
+    ${whyLine(s.why)}
     <a href="/training?tab=calendar" class="btn btn-ghost btn-sm">Plan it on the calendar →</a>`;
 }
 
@@ -96,7 +104,8 @@ async function loadWeek() {
         ${pl.event ? `<span class="chip goal-chip" onclick="editGoal(${pl.event_id}, '${pl.goal_time || ''}')" title="Click to change">🎯 ${pl.goal_time
             ? `Goal ${pl.goal_time.replace(/:00$/, '')} (${grEsc(pl.goal_pace)}) · predicted ${pl.predicted_time} ${pl.goal_gap_min > 0 ? `<span style="color:var(--warning)">+${pl.goal_gap_min} min</span>` : '<span style="color:var(--success)">on track</span>'}`
             : `Set a goal time · predicted ${pl.predicted_time}`}</span>` : ''}</div>
-      ${(pl.notes || []).map(n => `<span class="chip">${grEsc(n)}</span>`).join('')}`;
+      ${(pl.notes || []).map(n => `<span class="chip">${grEsc(n)}</span>`).join('')}
+      ${(pl.why || []).length ? `<p class="why-line"><strong>Why:</strong> ${pl.why.map(grEsc).join(' · ')}</p>` : ''}`;
   } else pb.style.display = 'none';
 
   document.getElementById('weekStrip').innerHTML = w.days.map(d => {
@@ -105,7 +114,8 @@ async function loadWeek() {
       + d.mt.map(m => { const st = mtStatus(m); return `<span class="pill pill-${m.kind || 'muaythai'} ${st.cls}">${st.icon} ${st.txt}</span>`; }).join('')
       + d.planned.map(p => `<span class="pill pill-plan${past ? ' pill-missed' : ''}">○ ${grEsc(p.time)} run</span>`).join('')
       + (d.uni || []).map(u => `<span class="pill pill-uni">${u.kind === 'exam' ? '📚' : '📝'} ${grEsc(u.kind === 'exam' ? 'Exam' : 'Due')}</span>`).join('')
-      + (!past && d.plan && !d.plan.club && !d.runs.length ? `<span class="pill pill-program">◇ ${grEsc(shortType(d.plan.type))} ${d.plan.distance_km} km</span>` : '');
+      + (!past && d.plan && !d.plan.club && !d.runs.length ? `<span class="pill pill-program">◇ ${grEsc(shortType(d.plan.type))} ${d.plan.distance_km} km</span>` : '')
+      + (!past && d.plan_strength ? `<span class="pill pill-program pill-strength">🏋️ Strength ${d.plan_strength.kind}</span>` : '');
     const empty = !pills ? `<span class="day-empty">${past ? 'Rest' : ''}</span>` : '';
     return `<button class="day-cell${isToday ? ' is-today' : ''}${d.date === selectedDay ? ' is-selected' : ''}" onclick="selectDay('${d.date}')">
       <div class="day-name">${grDate(d.date, {weekday: 'short'})}<span>${Number(d.date.slice(8))}</span></div>
@@ -126,7 +136,8 @@ async function editGoal(eventId, current) {
 
 function shortType(t) {
   return ({'Long Run': 'Long', 'Easy Run': 'Easy', 'Tempo Run': 'Tempo', 'Marathon-pace Run': 'MP',
-           'Hills & Strides': 'Hills', 'Fight Conditioning': 'Rounds', 'Shakeout': 'Shakeout'})[t] || t;
+           'Hills & Strides': 'Hills', 'Fight Conditioning': 'Rounds', 'Shakeout': 'Shakeout',
+           'Marathon-pace Long Run': 'Long + MP', 'Threshold Intervals': 'Threshold'})[t] || t;
 }
 
 function openDayFromRun(dateStr) {
@@ -220,8 +231,17 @@ async function renderDayDetail(dateStr) {
         <div class="plan-big" style="font-size:1.6rem;">${pw.distance_km}<small> km</small></div>
         ${pw.target_pace ? `<div class="plan-line">${grEsc(pw.target_pace)}</div>` : ''}
         ${pw.target_hr ? `<div class="plan-line">♥ ${grEsc(pw.target_hr)}</div>` : ''}
-        <p class="plan-desc" style="margin-bottom:0;">${grEsc(pw.description)}</p></div></div>`;
-  } else if (!isPast && d.plan_rest) {
+        <p class="plan-desc" style="margin-bottom:0;">${grEsc(pw.description)}</p>${whyLine(pw.why)}</div></div>`;
+  }
+  if (!isPast && d.plan_strength) {
+    const st = d.plan_strength;
+    html += `<div class="day-section"><div class="eyebrow">Strength</div>
+      <div class="sug-mini"><div style="font-weight:700;">${st.icon} ${grEsc(st.type)} <span class="muted" style="font-weight:400;">· ~${st.duration_min} min</span></div>
+        <ul class="st-plan-list">${st.exercises.map(e => `<li><strong>${grEsc(e.name)}</strong> — ${grEsc(e.dose)}</li>`).join('')}</ul>
+        <p class="plan-desc" style="margin:0.3rem 0 0;">${grEsc(st.description)}</p>${whyLine(st.why)}
+        <a href="/training?tab=strength" class="btn btn-ghost btn-sm">Log it in Strength →</a></div></div>`;
+  }
+  if (!isPast && d.plan_rest && !d.plan && !d.plan_strength) {
     html += `<div class="day-section"><div class="eyebrow">Plan for this day</div><p class="muted day-none">Rest day.</p></div>`;
   }
   if (!isPast) html += `<div class="day-section"><div class="eyebrow">Suggested ${isToday ? 'today' : 'for this day'}</div><div id="daySug" class="muted">Loading…</div></div>`;
@@ -237,8 +257,10 @@ async function renderDayDetail(dateStr) {
       if (card) card.insertAdjacentHTML('beforeend',
         `<div class="chip" style="margin-top:0.6rem;">Not ${isToday ? 'today' : 'this day'}: ${grEsc(notes.join('; ') || 'swapped for an easier session')} — see below</div>`);
     }
+    const top = (data.suggestions || [])[0];
     document.getElementById('daySug').innerHTML =
       (notes.length ? `<div style="margin-bottom:0.5rem;"><span class="chip">Adjusted: ${grEsc(notes.join('; '))}</span></div>` : '')
+      + (top && top.why ? whyLine(top.why) : '')
       + `<div class="sug-mini-grid">` + (data.suggestions || []).slice(0, 6).map(s => `
         <div class="sug-mini"><div style="font-weight:600;">${s.icon || '🏃'} ${grEsc(s.type)}</div>
           <div class="plan-big" style="font-size:1.5rem;">${s.distance_km}<small> km</small></div>
@@ -406,7 +428,7 @@ async function loadWeight() {
   document.getElementById('weightHeadline').innerHTML = `<strong>${w.current}</strong> kg`
     + (chg != null ? ` <span class="muted">${chg > 0 ? '+' : ''}${chg} kg this week</span>` : '');
   let html = `<div style="display:flex;align-items:flex-end;gap:1.5rem;flex-wrap:wrap;">
-      <div class="metric"><span class="metric-label">7-day avg</span><span class="metric-value" style="font-size:1.6rem;">${w.current}<small> kg</small></span></div>
+      <div class="metric"><span class="metric-label">${w.current_basis === 'latest' ? 'Latest (fight week)' : '7-day avg'}</span><span class="metric-value" style="font-size:1.6rem;">${w.current}<small> kg</small></span></div>
       ${ch != null ? `<div class="metric"><span class="metric-label">Last week</span><span class="metric-value">${ch > 0 ? '+' : ''}${ch}<small> kg</small></span></div>` : ''}
       ${sparkline(w.series.slice(-60))}</div>`;
   if (w.fight) {
@@ -660,9 +682,54 @@ async function deleteEvent(id) {
 
 // ── Wellness ──────────────────────────────────────────────────────────────────
 
+// ── Marathon pace tracker ─────────────────────────────────────────────────────
+let marathonChart = null;
+function mtFmt(sec) {
+  if (sec == null) return null;
+  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60);
+  return `${h}:${String(m).padStart(2, '0')}`;
+}
+async function loadMarathon() {
+  const d = await (await fetch('/api/marathon')).json();
+  const card = document.getElementById('marathonCard');
+  if (!d.ok || (!d.hard_efforts && !d.training)) { card.style.display = 'none'; return; }
+  card.style.display = '';
+  const css = getComputedStyle(document.documentElement);
+  const accent = css.getPropertyValue('--accent').trim(), muted = css.getPropertyValue('--text-muted').trim();
+  const ok = css.getPropertyValue('--success').trim(), warn = css.getPropertyValue('--warning').trim();
+  document.getElementById('mtSub').textContent = d.event
+    ? `${d.event.name} · ${d.event.weeks_to_go} weeks to go${d.goal ? ` · goal ${d.goal.time.replace(/:00$/, '')} (${d.goal.pace})` : ''}` : '';
+  const tile = (label, p, col) => !p ? `<div class="mt-tile"><div class="eyebrow">${label}</div><div class="muted">Not enough data yet</div></div>` : `
+    <div class="mt-tile"><div class="eyebrow">${label}</div>
+      <div class="mt-time" style="color:${col}">${p.time}</div>
+      <div class="plan-line">${grEsc(p.pace)}${p.gap_min != null ? ` · <strong style="color:${p.gap_min > 0 ? warn : ok}">${p.gap_min > 0 ? '+' + p.gap_min + ' min vs goal' : Math.abs(p.gap_min) + ' min under goal'}</strong>` : ''}</div>
+      <div class="why-line" style="margin:0.3rem 0 0;">From ${grEsc(p.from)}</div></div>`;
+  document.getElementById('mtGrid').innerHTML = tile('From hard efforts', d.hard_efforts, accent) + tile('From training paces & HR', d.training, muted)
+    + `<div class="mt-tile"><div class="eyebrow">Last 4 weeks</div><div class="plan-line"><strong>${d.weekly_km}</strong> km/week</div>
+       <div class="plan-line">Longest run <strong>${d.longest_km}</strong> km</div></div>`;
+  document.getElementById('mtNotes').innerHTML = (d.notes || []).map(n => `<p class="why-line">${grEsc(n)}</p>`).join('');
+  const labels = d.trend.map(t => grDate(t.week_end, {day: 'numeric', month: 'short'}));
+  const ds = [
+    {label: 'From hard efforts', data: d.trend.map(t => t.hard_efforts), borderColor: accent, backgroundColor: accent, spanGaps: true, tension: 0.3},
+    {label: 'From training', data: d.trend.map(t => t.training), borderColor: muted, backgroundColor: muted, borderDash: [5, 4], spanGaps: true, tension: 0.3},
+  ];
+  if (d.goal) ds.push({label: `Goal ${d.goal.time.replace(/:00$/, '')}`, data: d.trend.map(() => d.goal.seconds), borderColor: ok,
+                       borderWidth: 1.5, pointRadius: 0, borderDash: [2, 3]});
+  if (marathonChart) marathonChart.destroy();
+  if (typeof Chart === 'undefined') return;
+  marathonChart = new Chart(document.getElementById('marathonChart'), {
+    type: 'line', data: {labels, datasets: ds},
+    options: {responsive: true, maintainAspectRatio: false,
+      plugins: {legend: {labels: {boxWidth: 12, color: muted}},
+                tooltip: {callbacks: {label: c => `${c.dataset.label}: ${mtFmt(c.parsed.y)}`}}},
+      scales: {x: {grid: {display: false}}, y: {reverse: true, ticks: {callback: v => mtFmt(v)}, title: {display: true, text: 'Predicted time (faster ↑)', color: muted}}}},
+  });
+}
+
 // ── Init ──────────────────────────────────────────────────────────────────────
 loadPeriodStats();
 loadSummary();
+loadMarathon();
 
 // Scroll to #health if hash present
 if (window.location.hash === '#health') {

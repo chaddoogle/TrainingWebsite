@@ -180,6 +180,7 @@ function renderWeek(events, activities) {
     const endStr = ev.end?.dateTime || dtStr;
     const eh = parseInt(endStr.slice(11,13)), em = parseInt(endStr.slice(14,16));
     let dur = Math.max((eh*60+em) - (sh*60+sm), 20);
+    if (isLockedCalendar(ev._calendar) && isRunEvent(ev) && clubRunMinutes(ev)) dur = Math.max(clubRunMinutes(ev), 20);
     // Completed runs are drawn for the time you actually ran, not the planned slot
     const ranAct = actByEventId[ev.id] || ev._activity;
     if (ranAct && ranAct.start_time && ranAct.duration_sec) {
@@ -345,7 +346,23 @@ function isRunEvent(ev) {
 function isLockedCalendar(name) { return LOCKED_PATTERN.test(name || '') || !!(sessionKinds && sessionKinds[name]); }
 
 function sugDurationMin(s) {
-  return (s.pace_sec_km && s.distance_km) ? Math.round(s.distance_km * s.pace_sec_km / 60) : null;
+  if (s.time_based && s.duration_min) return s.duration_min;
+  return (s.pace_sec_km && s.distance_km) ? Math.round(s.distance_km * s.pace_sec_km / 60) : (s.duration_min || null);
+}
+
+// Club runs in a locked session calendar (e.g. "Muay Thai Run 5k") can't be
+// changed in Outlook, so they're drawn for the time the run takes: 6 min/km,
+// i.e. a 5k is 30 minutes.
+const CLUB_RUN_SEC_PER_KM = 360;
+function clubRunMinutes(ev) {
+  const m = (ev.subject || '').match(/(\d+(?:\.\d+)?)\s*k(?:m)?\b/i);
+  return m ? Math.round(parseFloat(m[1]) * CLUB_RUN_SEC_PER_KM / 60) : null;
+}
+
+// The session type a run event was set to, from its title ("🏃 Tempo Run – 8 km")
+function currentRunType(ev) {
+  const m = (ev.subject || '').match(/^🏃\s*(.+?)(?:\s+–\s+[\d.]+\s*km)?$/);
+  return m ? m[1].trim() : null;
 }
 function sugLabel(s) {
   return [s.type, s.distance_km ? `${s.distance_km} km` : null, s.duration_min ? `~${s.duration_min} min` : null]
@@ -388,7 +405,9 @@ async function openRunOverlay(ev, anchorEl) {
     html += `<div style="font-size:0.82rem;color:var(--text-muted);">No suggested sessions yet — log a few runs first.</div>`;
   } else {
     if (overlayNotes.length) html += `<div class="chip" style="margin-bottom:0.5rem;">Adjusted: ${escHtml(overlayNotes.join('; '))}</div>`;
-    html += `<label style="font-size:0.75rem;color:var(--text-muted);display:block;margin-bottom:0.25rem;">Suggested session</label>
+    const cur = currentRunType(ev);
+    if (cur) html += `<div style="font-size:0.78rem;margin-bottom:0.4rem;">Currently: <strong>${escHtml(cur)}</strong> — pick another to change it.</div>`;
+    html += `<label style="font-size:0.75rem;color:var(--text-muted);display:block;margin-bottom:0.25rem;">${cur ? 'Change to' : 'Suggested session'}</label>
       <select id="overlaySugSelect" style="width:100%;background:var(--surface-2);border:1px solid var(--border);border-radius:6px;padding:0.4rem 0.5rem;color:var(--text);font-size:0.85rem;margin-bottom:0.5rem;">`
       + (() => {
           // Group options by intensity so it's easy to pick easy vs hard
@@ -400,13 +419,18 @@ async function openRunOverlay(ev, anchorEl) {
             + '</optgroup>').join('');
         })()
       + `</select><div id="overlaySugDesc" style="font-size:0.78rem;color:var(--text-muted);margin-bottom:0.6rem;"></div>
-      <button id="overlayApplyBtn" class="btn btn-primary" style="width:100%;padding:0.4rem;font-size:0.85rem;" onclick="applyRunSuggestion()">Use this session</button>`;
+      <button id="overlayApplyBtn" class="btn btn-primary" style="width:100%;padding:0.4rem;font-size:0.85rem;" onclick="applyRunSuggestion()">${currentRunType(ev) ? 'Change session' : 'Use this session'}</button>`;
   }
   box.innerHTML = html;
   box.style.display = 'block';
 
   const sel = document.getElementById('overlaySugSelect');
-  if (sel) { sel.addEventListener('change', () => showSugDesc(slotMin)); showSugDesc(slotMin); }
+  if (sel) {
+    const cur = currentRunType(ev);
+    const idx = cur ? overlaySuggestions.findIndex(s => s.type === cur) : -1;
+    if (idx >= 0) sel.value = String(idx);
+    sel.addEventListener('change', () => showSugDesc(slotMin)); showSugDesc(slotMin);
+  }
 
   positionOverlay(box, anchorEl);
 }
@@ -548,7 +572,7 @@ let overlayNotes = [];
 function showSugDesc(slotMin) {
   const s = overlaySuggestions[document.getElementById('overlaySugSelect').value];
   const dur = sugDurationMin(s);
-  const warn = (dur && slotMin && dur > slotMin) ? ` <span style="color:var(--danger);">(~${dur} min — longer than this slot)</span>` : (dur ? ` (~${dur} min)` : '');
+  const warn = dur ? ` <span style="color:var(--text-muted);">(~${dur} min — the calendar slot will be set to ${dur} min)</span>` : '';
   document.getElementById('overlaySugDesc').innerHTML = escHtml(s.description || '') + warn
     + (s.target_hr ? `<div style="margin-top:0.3rem;">♥ ${escHtml(s.target_hr)}</div>` : '');
 }
@@ -570,7 +594,8 @@ async function applyRunSuggestion() {
   try {
     const res = await fetch(`/api/calendar/events/${encodeURIComponent(ev.id)}`, {
       method: 'PATCH', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({account_id: ev._account_id, title, description}),
+      body: JSON.stringify({account_id: ev._account_id, title, description,
+                            start: ev.start.dateTime.slice(0, 16), duration_min: sugDurationMin(s)}),
     });
     const data = await res.json();
     if (data.ok) { closeRunOverlay(); loadWeekView(); }

@@ -50,6 +50,7 @@
   <div class="readiness-body">
     <div class="eyebrow">Today's readiness</div>
     <h2 class="readiness-advice" id="rdAdvice">Loading…</h2>
+    <p class="why-line" id="rdWhy"></p>
     <div class="rd-flags" id="rdFlags"></div>
     <div class="rd-parts" id="rdParts"></div>
   </div>
@@ -76,6 +77,17 @@
   <div class="plan-bar" id="planBar" style="display:none;"></div>
   <div class="week-strip" id="weekStrip"></div>
   <div class="day-detail" id="dayDetail" style="display:none;"></div>
+</section>
+
+<!-- Marathon pace tracker -->
+<section class="card" id="marathonCard" style="display:none;">
+  <div class="card-header-row">
+    <h2 class="card-title">&#127937; Marathon pace tracker</h2>
+    <span class="muted" id="mtSub" style="font-size:0.82rem;"></span>
+  </div>
+  <div class="mt-grid" id="mtGrid"></div>
+  <div class="mt-chart"><canvas id="marathonChart"></canvas></div>
+  <div id="mtNotes"></div>
 </section>
 
 <!-- Body: injuries + weight -->

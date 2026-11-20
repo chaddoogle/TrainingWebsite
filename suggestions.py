@@ -13,6 +13,7 @@ from datetime import date, datetime, timedelta
 from statistics import median
 import database as db
 import readiness as rd
+import training_style
 
 HISTORY_DAYS = 56          # look back 8 weeks
 MIN_RUN_KM = 1.0           # ignore tiny / mis-recorded activities
@@ -179,12 +180,15 @@ def _day_context(day):
     today = date.today()
     ctx = {"date": day.isoformat(), "readiness": None, "notes": [],
            "same_week": day - timedelta(days=day.weekday()) == today - timedelta(days=today.weekday())}
+    st = training_style.current()
+    ctx["style"] = st
     if day == date.today():
         try:
             r = rd.get_readiness()
             ctx["readiness"] = r["score"]
             if r["score"] is not None:
                 ctx["notes"].append(f"Readiness {r['score']} ({r['label'].lower()})")
+                ctx["readiness_why"] = r.get("why")
         except Exception:
             pass
     if day <= today + timedelta(days=13):
@@ -200,11 +204,19 @@ def _day_context(day):
     label = lambda kinds: " & ".join(
         ("heavy gym" if k == "gym" else "hard " + db.SESSION_KINDS[k]["label"].replace("Kickboxing", "kickboxing"))
         for k in kinds)
+    ready = ctx["readiness"] is None or ctx["readiness"] >= st["ready"]
+    # Hard days hard, easy days easy: in Balanced/Aggressive a hard class the
+    # same day doesn't stop a hard run — it makes that day the hard day.
+    block_same = bool(same_hard) and not st["same_day_hard_ok"]
+    after = st["day_after_hard_ok"]
+    block_prev = bool(prev_hard) and not (after is True or (after == "if_ready" and ready and not same_hard))
     if prev_hard:
         ctx["notes"].append(f"{label(prev_hard)} the day before")
     if same_hard:
         ctx["notes"].append(f"{label(same_hard)} that day")
-    ctx["mt_block"] = prev_hard or same_hard
+    ctx["mt_block"] = block_same or block_prev
+    ctx["prev_hard"], ctx["same_hard"] = label(prev_hard), label(same_hard)
+    ctx["hard_day"] = bool(same_hard) and not block_same      # pair a hard run with the class
     return ctx
 
 
@@ -230,6 +242,14 @@ def get_suggestions_with_context(for_date=None):
         workout, label = None, None
     if label:
         ctx["plan"] = label
+        # The week's plan decides how many hard runs there are (1 in base, 2 later)
+        try:
+            wp = plan.week_plan(day)
+            ctx["plan_hard_runs"] = wp.get("hard_runs") if wp else None
+            ctx["plan_rest"] = bool(wp) and not workout and any(
+                x["date"] == day.isoformat() and x["rest"] for x in wp["days"])
+        except Exception:
+            pass
     if workout and workout.get("pace_sec_km"):
         workout = {**workout, "type": workout["type"], "tips": list(workout.get("tips", [])),
                    "description": f"Plan: {workout['description']}"}
@@ -256,10 +276,15 @@ def _adjust(suggestions, ctx):
                                                                "Log how it feels so the plan knows when to build back"],
                  "description": "Your injury needs rest from running. Low-impact cardio is fine if it's pain-free.",
                  "context": "; ".join(ctx["notes"])}]
-    low = ctx["mt_block"] or (score is not None and score < 50) or injury in ("caution", "reduce", "return")
-    moderate = not low and score is not None and score < 75
+    st = ctx.get("style") or training_style.current()
+    low = ctx["mt_block"] or (score is not None and score < st["low"]) or injury in ("caution", "reduce", "return")
+    moderate = not low and score is not None and score < st["ready"]
     # "This week" rules only make sense for days in the current week
     quality_done = _quality_runs_this_week() if ctx.get("same_week") else 0
+    hard_cap = ctx["plan_hard_runs"] if ctx.get("plan_hard_runs") is not None else st["hard_runs"]
+    if ctx.get("plan_rest"):
+        low = True               # the plan has a rest day here: offer easy options only
+    why = _why_line(ctx, low, moderate, quality_done, hard_cap, injury)
 
     out = []
     for s in suggestions:
@@ -276,10 +301,13 @@ def _adjust(suggestions, ctx):
             continue
         if injury == "reduce" and s.get("distance_km"):
             s["distance_km"] = min(s["distance_km"], 6.0)
-        if hard and quality_done and not s.get("from_plan"):
+        if hard and quality_done >= hard_cap and not s.get("from_plan"):
             s["priority"] += 3
             s["tips"] = [f"You've already done {quality_done} hard run{'s' if quality_done > 1 else ''} this week — "
-                         "one is plenty when running 5+ days"] + s["tips"]
+                         f"{hard_cap} is the target ({st['label']})"] + s["tips"]
+        if hard and ctx.get("hard_day") and not quality_done >= hard_cap:
+            s["priority"] -= 0.5           # pair it with the class: run in the morning, class in the evening
+            s["tips"] = ["Run it in the morning and keep tomorrow easy"] + s["tips"]
         if s["type"] == "Long Run" and low:
             s["distance_km"] = _round_km(max(s["distance_km"] * 0.75, 3))
             s["description"] = f"Shortened to {s['distance_km']} km today — keep it fully easy."
@@ -312,6 +340,7 @@ def _adjust(suggestions, ctx):
     for s in out:
         if ctx["notes"]:
             s["context"] = "; ".join(ctx["notes"])
+        s["why"] = " · ".join(x for x in (s.get("why"), why) if x) if s.get("from_plan") else (s.get("why") or why)
     seen, uniq = set(), []
     for sg in sorted(out, key=lambda x: x["priority"]):
         if sg["type"] in seen:
@@ -320,6 +349,37 @@ def _adjust(suggestions, ctx):
         _finish(sg)
         uniq.append(sg)
     return uniq[:16]
+
+
+def _why_line(ctx, low, moderate, quality_done, hard_cap, injury):
+    """Plain-English reason for today's suggestions."""
+    st = ctx.get("style") or training_style.current()
+    bits = []
+    score = ctx.get("readiness")
+    if injury != "none":
+        bits.append({"stop": "Injury: no running", "reduce": "Injury: easy only", "caution": "Niggle: nothing hard",
+                     "return": "Building back from injury"}[injury])
+    if ctx.get("mt_block"):
+        what = ctx.get("same_hard") if ctx.get("same_hard") and not st["same_day_hard_ok"] else ctx.get("prev_hard")
+        when = "today" if what == ctx.get("same_hard") and ctx.get("same_hard") else "yesterday"
+        bits.append(f"Easy: {what} {when}" + (" and readiness isn't at Ready" if when == "yesterday" and st["day_after_hard_ok"] == "if_ready" else ""))
+    elif ctx.get("hard_day"):
+        bits.append(f"{ctx['same_hard'].capitalize()} today, so this is a hard day: hard run in the morning, easy tomorrow")
+    elif ctx.get("prev_hard"):
+        bits.append(f"{ctx['prev_hard'].capitalize()} yesterday, but readiness is good, so a hard run is fine")
+    if ctx.get("plan_rest"):
+        bits.append("Rest day in your plan: rest, or something very easy if you want to move")
+    if score is not None:
+        if low and not ctx.get("mt_block") and injury == "none" and not ctx.get("plan_rest"):
+            bits.append(f"Readiness {score} is under {st['low']}")
+        elif moderate:
+            bits.append(f"Readiness {score}: steady sessions OK, intervals held back")
+        elif not low:
+            bits.append(f"Readiness {score} is Ready")
+    if ctx.get("same_week"):
+        bits.append(f"{quality_done}/{hard_cap} hard runs done this week" if hard_cap else
+                    f"{quality_done} hard run{'s' if quality_done != 1 else ''} done; no more planned this week")
+    return " · ".join(bits) + (f" ({st['label']})" if bits else "")
 
 
 def _quality_runs_this_week():
@@ -529,7 +589,8 @@ def _default_suggestions(goal):
 
 INTENSITY = {1: "Very easy", 2: "Easy", 3: "Moderate", 4: "Hard", 5: "Very hard"}
 TYPE_INTENSITY = {"Recovery Run": 1, "Easy Run": 2, "Long Run": 2, "Mileage Builder": 2, "Shakeout": 1,
-                  "Club Run": 2, "Hills & Strides": 3, "Marathon-pace Run": 3, "Tempo Run": 4,
+                  "Club Run": 2, "Hills & Strides": 3, "Marathon-pace Run": 3, "Marathon-pace Long Run": 3,
+                  "Threshold Intervals": 4, "Tempo Run": 4,
                   "Interval Session": 5, "Fight Conditioning": 5}
 
 

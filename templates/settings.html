@@ -191,6 +191,20 @@
   </div>
 </div>
 
+<!-- Training style -->
+<div class="card">
+  <h2 class="card-title">&#128293; Training Style</h2>
+  <p style="color:var(--text-muted); margin-bottom:1rem;">How hard the plan, daily suggestions and readiness score push you.</p>
+  <div class="goal-options" id="styleOptions">
+    {% for key, st in styles.items() %}
+    <button class="goal-btn style-btn {% if style == key %}active{% endif %}" onclick="setStyle('{{ key }}', this)">
+      <strong>{{ st.label }}{% if key == 'balanced' %} <small style="font-weight:400;">(default)</small>{% endif %}</strong>
+      <span>{{ st.desc }}</span>
+    </button>
+    {% endfor %}
+  </div>
+</div>
+
 <!-- About -->
 <div class="card">
   <h2 class="card-title">About</h2>

@@ -1,0 +1,683 @@
+"""
+Strength: lift log, estimated 1-rep maxes, muscle-group ratings, Apple Notes import.
+
+Only lifts with established strength standards are rated (the barbell and
+bodyweight lifts Symmetric Strength covers, see STANDARD_LIFTS); machine, cable
+and dumbbell lifts are logged but left out of the ratings, because their
+numbers vary too much between gyms and machines. Ratings compare your best
+estimated 1RM for each standard lift (last 120 days) with approximate
+bodyweight-ratio standards for men: Beginner → Novice → Intermediate → Advanced → Elite,
+scored 20 / 40 / 60 / 80 / 100. A muscle group's score is the average of the
+lifts that train it, weighted by how much each lift works it.
+
+Estimated 1RM: Epley, weight × (1 + reps / 30), using up to 12 reps. For
+bodyweight lifts (pull-ups, dips) the load is bodyweight + any added weight.
+"""
+
+import re
+import sqlite3
+import subprocess
+import sys
+from datetime import date, datetime, timedelta
+
+import database as db
+
+LEVELS = ["Beginner", "Novice", "Intermediate", "Advanced", "Elite"]
+
+# key: (display name, aliases, bodyweight lift?, 1RM/bodyweight standards B,N,I,A,E, {muscle: involvement})
+LIFTS = {
+    "squat": ("Back Squat", ["back squat", "squat", "squats", "bs"], False, (0.75, 1.25, 1.5, 2.0, 2.5),
+              {"quads": 1, "glutes": .7, "hamstrings": .3, "lower_back": .3, "abs": .3}),
+    "front_squat": ("Front Squat", ["front squat", "front squats", "fs"], False, (0.6, 1.0, 1.25, 1.6, 2.0),
+                    {"quads": 1, "glutes": .5, "abs": .5, "upper_back": .3}),
+    "deadlift": ("Deadlift", ["deadlift", "deadlifts", "conventional deadlift", "dl", "deads", "sumo deadlift"], False,
+                 (1.0, 1.5, 2.0, 2.5, 3.0),
+                 {"hamstrings": .8, "glutes": .8, "lower_back": 1, "traps": .5, "forearms": .4, "quads": .3}),
+    "trap_bar": ("Trap Bar Deadlift", ["trap bar deadlift", "trap bar", "hex bar deadlift", "hex bar", "tbdl"], False,
+                 (1.1, 1.6, 2.1, 2.6, 3.1),
+                 {"quads": .6, "glutes": .8, "hamstrings": .6, "lower_back": .7, "traps": .5, "forearms": .3}),
+    "rdl": ("Romanian Deadlift", ["romanian deadlift", "rdl", "rdls", "stiff leg deadlift", "sldl"], False,
+            (0.75, 1.1, 1.5, 1.9, 2.3), {"hamstrings": 1, "glutes": .7, "lower_back": .6}),
+    "bench": ("Bench Press", ["bench press", "bench", "bp", "flat bench"], False, (0.5, 0.8, 1.1, 1.5, 1.9),
+              {"chest": 1, "triceps": .6, "shoulders": .5}),
+    "smith_incline": ("Smith Incline Bench", ["smith incline bench press", "smith incline bench", "smith incline",
+                                              "smith machine incline"], False, None, {"chest": .9, "shoulders": .7, "triceps": .5}),
+    "incline_bench": ("Incline Bench", ["incline bench press", "incline bench", "incline press"], False,
+                      (0.4, 0.65, 0.9, 1.25, 1.6), {"chest": .9, "shoulders": .7, "triceps": .5}),
+    "db_bench": ("Dumbbell Bench (per hand)", ["dumbbell bench press", "db bench press", "dumbbell bench", "db bench"], False,
+                 (0.2, 0.33, 0.45, 0.6, 0.75), {"chest": 1, "triceps": .5, "shoulders": .5}),
+    "ohp": ("Overhead Press", ["overhead press", "ohp", "military press", "shoulder press", "press"], False,
+            (0.35, 0.55, 0.75, 1.0, 1.25), {"shoulders": 1, "triceps": .6, "traps": .3, "abs": .3}),
+    "push_press": ("Push Press", ["push press"], False, (0.45, 0.7, 0.95, 1.25, 1.5),
+                   {"shoulders": 1, "triceps": .5, "quads": .3, "abs": .3}),
+    "row": ("Barbell Row", ["barbell row", "bent over row", "bent-over row", "pendlay row", "bb row"], False,
+            (0.4, 0.65, 0.9, 1.2, 1.5), {"upper_back": 1, "lats": .8, "biceps": .4, "lower_back": .3}),
+    "row_db": ("Row (dumbbell/cable)", ["seated cable row", "cable row", "dumbbell row", "db row", "seated row", "row", "rows"],
+               False, (0.5, 0.75, 1.05, 1.4, 1.8), {"upper_back": 1, "lats": .8, "biceps": .4}),
+    "pulldown": ("Lat Pulldown", ["lat pulldown", "lat pull down", "pulldown", "pull down", "pulldowns"], False,
+                 (0.5, 0.75, 1.0, 1.35, 1.7), {"lats": 1, "biceps": .5, "upper_back": .4}),
+    "face_pull": ("Face Pull", ["face pulls", "face pull"], False, (0.2, 0.4, 0.6, 0.85, 1.15),
+                  {"upper_back": .8, "shoulders": .6}),
+    "rear_delt": ("Rear Delt Fly (machine)", ["rear delt fly", "reverse pec deck", "rear delt", "rear delts"], False,
+                  (0.25, 0.5, 0.85, 1.3, 1.8), {"shoulders": .8, "upper_back": .6}),
+    "db_shoulder": ("Dumbbell Shoulder Press (per hand)", ["dumbbell shoulder press", "db shoulder press", "dumbbell shoulder",
+                                                           "db shoulder", "seated dumbbell press"], False,
+                    (0.15, 0.25, 0.35, 0.5, 0.6), {"shoulders": 1, "triceps": .5}),
+    "lat_raise": ("Lateral Raise (per hand)", ["lateral raises", "lateral raise", "lat raises", "lat raise", "side raises"], False,
+                  (0.05, 0.1, 0.15, 0.2, 0.25), {"shoulders": 1}),
+    "pec_fly": ("Pec Fly (machine)", ["pec fly", "pec deck", "chest fly", "machine fly", "cable fly"], False,
+                (0.3, 0.6, 1.0, 1.5, 2.1), {"chest": 1, "shoulders": .3}),
+    "tricep_ext": ("Overhead Tricep Extension", ["overhead tricep extensions", "overhead tricep extension", "overhead triceps extension",
+                                                 "tricep extensions", "tricep extension", "triceps extension", "tricep pushdown",
+                                                 "triceps pushdown", "tricep push downs", "tricep push down", "tricep pushdowns",
+                                                 "cable tricep", "skull crushers", "skullcrushers", "skullcrusher"], False,
+                   (0.25, 0.45, 0.7, 1.0, 1.35), {"triceps": 1}),
+    "preacher_curl": ("Preacher Curl", ["preacher curls", "preacher curl"], False, (0.15, 0.3, 0.45, 0.6, 0.8),
+                      {"biceps": 1, "forearms": .3}),
+    "leg_curl": ("Leg Curl (machine)", ["seated leg curl", "lying leg curl", "leg curls", "leg curl", "hamstring curl"], False,
+                 (0.35, 0.6, 0.9, 1.3, 1.7), {"hamstrings": 1}),
+    "leg_ext": ("Leg Extension (machine)", ["leg extensions", "leg extension"], False, (0.5, 0.85, 1.25, 1.75, 2.3), {"quads": 1}),
+    "calf_press": ("Calf Press (leg press)", ["calf press", "leg press calf raise"], False, (1.0, 1.75, 2.5, 3.25, 4.0),
+                   {"calves": 1}),
+    "cable_crunch": ("Cable Crunch", ["kneeling cable crunch", "cable crunches", "cable crunch"], False,
+                     (0.3, 0.55, 0.85, 1.2, 1.6), {"abs": 1}),
+    "delt_machine": ("Lateral Raise (machine)", ["lateral raise machine", "delts machine", "delt machine", "shoulder raise machine"],
+                     False, (0.2, 0.4, 0.65, 1.0, 1.4), {"shoulders": 1}),
+    "landmine": ("Landmine Press (plates)", ["landmine press", "landmine"], False, (0.15, 0.3, 0.45, 0.6, 0.8),
+                 {"shoulders": .8, "chest": .5, "triceps": .4, "abs": .3}),
+    "machine_chest": ("Chest Press (machine)", ["machine chest press", "chest press machine", "chest press"], False,
+                      (0.5, 0.85, 1.25, 1.75, 2.3), {"chest": 1, "triceps": .5, "shoulders": .4}),
+    "machine_shoulder": ("Shoulder Press (machine)", ["machine shoulder press", "shoulder press machine"], False,
+                         (0.3, 0.55, 0.85, 1.2, 1.6), {"shoulders": 1, "triceps": .5}),
+    "db_incline": ("Incline Dumbbell Press (per hand)", ["incline dumbbell press", "incline db press", "incline dumbbell bench"],
+                   False, (0.18, 0.3, 0.42, 0.55, 0.7), {"chest": .9, "shoulders": .6, "triceps": .4}),
+    "cable_curl": ("Cable Curl", ["cable curls", "cable curl"], False, (0.15, 0.3, 0.45, 0.6, 0.8), {"biceps": 1, "forearms": .3}),
+    "hip_abductor": ("Hip Abductor (machine)", ["hip abductors", "hip abductor", "abductor"], False,
+                     (0.5, 0.9, 1.4, 2.0, 2.6), {"glutes": .8}),
+    "leg_raise": ("Leg Raise", ["hanging leg raises", "hanging leg raise", "leg raises", "leg raise"], True, None, {"abs": 1}),
+    "pullup": ("Pull-up", ["pull ups", "pull-ups", "pullups", "pull up", "pull-up", "pullup", "chin ups", "chin-ups",
+                           "chinups", "chin up", "chin-up", "chinup", "weighted pull ups", "weighted pull-ups"], True,
+               (1.0, 1.15, 1.35, 1.6, 1.85), {"lats": 1, "biceps": .6, "upper_back": .5, "forearms": .3}),
+    "dip": ("Dip", ["triceps dips", "tricep dips", "triceps dip", "tricep dip", "dips", "dip", "weighted dips"], True, (1.0, 1.25, 1.5, 1.8, 2.1),
+            {"triceps": 1, "chest": .7, "shoulders": .4}),
+    "hip_thrust": ("Hip Thrust", ["hip thrust", "hip thrusts", "barbell hip thrust", "glute bridge"], False,
+                   (0.75, 1.25, 1.75, 2.5, 3.0), {"glutes": 1, "hamstrings": .4}),
+    "split_squat": ("Bulgarian Split Squat (total load)", ["bulgarian split squat", "bulgarian split squats", "bss",
+                                                           "split squat", "split squats", "rfess"], False,
+                    (0.3, 0.5, 0.75, 1.0, 1.25), {"quads": .8, "glutes": .8, "hamstrings": .2}),
+    "lunge": ("Lunge (total load)", ["walking lunges", "walking lunge", "lunges", "lunge", "reverse lunge"], False,
+              (0.3, 0.5, 0.75, 1.0, 1.25), {"quads": .8, "glutes": .8}),
+    "leg_press": ("Leg Press", ["leg press"], False, (1.0, 1.75, 2.5, 3.5, 4.5), {"quads": 1, "glutes": .4}),
+    "calf_raise": ("Calf Raise", ["standing calf raise", "calf raises", "calf raise", "calves", "seated calf raise"], False,
+                   (0.5, 1.0, 1.5, 2.0, 2.5), {"calves": 1}),
+    "power_clean": ("Power Clean", ["power clean", "power cleans", "clean", "hang clean", "hang power clean"], False,
+                    (0.5, 0.8, 1.1, 1.4, 1.7),
+                    {"hamstrings": .5, "glutes": .6, "traps": .8, "quads": .5, "shoulders": .3}),
+    "curl": ("Barbell Curl", ["barbell curl", "bicep curl", "biceps curl", "curls", "curl", "ez bar curl"], False,
+             (0.2, 0.4, 0.6, 0.85, 1.1), {"biceps": 1, "forearms": .4}),
+    "shrug": ("Shrug", ["shrugs", "shrug", "barbell shrug"], False, (0.75, 1.25, 1.75, 2.25, 2.75),
+              {"traps": 1, "forearms": .3}),
+}
+
+# Lifts with established bodyweight standards; only these feed the ratings.
+STANDARD_LIFTS = {"squat", "front_squat", "deadlift", "bench", "incline_bench", "ohp", "push_press",
+                  "row", "pullup", "dip", "power_clean"}
+
+MUSCLES = {
+    "chest": "Chest", "shoulders": "Shoulders", "triceps": "Triceps", "biceps": "Biceps", "forearms": "Forearms",
+    "traps": "Traps", "upper_back": "Upper back", "lats": "Lats", "lower_back": "Lower back", "abs": "Core",
+    "glutes": "Glutes", "quads": "Quads", "hamstrings": "Hamstrings", "calves": "Calves",
+}
+
+# Longest aliases first so "front squat" wins over "squat"
+_ALIASES = sorted(((a, k) for k, v in LIFTS.items() for a in v[1]), key=lambda x: -len(x[0]))
+
+
+# ── Storage ───────────────────────────────────────────────────────────────────
+
+def init_table():
+    conn = db.get_db()
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS lifts (
+            id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            date       TEXT NOT NULL,
+            lift_key   TEXT NOT NULL,
+            weight_kg  REAL NOT NULL,      -- added weight for bodyweight lifts
+            reps       INTEGER NOT NULL,
+            sets       INTEGER NOT NULL DEFAULT 1,
+            source     TEXT DEFAULT 'manual',
+            raw        TEXT,
+            UNIQUE (date, lift_key, weight_kg, reps, sets, raw)
+        )""")
+    conn.commit()
+    conn.close()
+
+
+def add_sets(rows, source="manual"):
+    """Insert parsed sets; duplicates (same day/lift/weight/reps/sets/line) are skipped. Returns count added."""
+    conn = db.get_db()
+    added = 0
+    for r in rows:
+        try:
+            conn.execute("INSERT INTO lifts (date, lift_key, weight_kg, reps, sets, source, raw) VALUES (?,?,?,?,?,?,?)",
+                         (r["date"], r["lift"], r["weight_kg"], r["reps"], r.get("sets", 1), source, r.get("raw")))
+            added += 1
+        except sqlite3.IntegrityError:
+            pass
+    conn.commit()
+    conn.close()
+    return added
+
+
+def get_sets(days=365):
+    conn = db.get_db()
+    rows = conn.execute("SELECT * FROM lifts WHERE date >= date('now', ?) ORDER BY date DESC, id",
+                        (f"-{days} days",)).fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
+
+
+def delete_set(set_id):
+    conn = db.get_db()
+    conn.execute("DELETE FROM lifts WHERE id = ?", (set_id,))
+    conn.commit()
+    conn.close()
+
+
+def strength_sessions(start, end):
+    """Dates in [start, end) with at least one lift logged."""
+    conn = db.get_db()
+    rows = conn.execute("SELECT DISTINCT date FROM lifts WHERE date >= ? AND date < ?",
+                        (start.isoformat(), end.isoformat())).fetchall()
+    conn.close()
+    return sorted(r["date"] for r in rows)
+
+
+# ── Parsing ───────────────────────────────────────────────────────────────────
+
+_MONTHS = {m: i for i, m in enumerate(["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"], 1)}
+_NUM = r"(\d+(?:\.\d+)?)"
+_UNIT = r"\s*(kg|kgs|lb|lbs)?"
+
+
+def _parse_date(line, today):
+    s = line.strip().lower()
+    m = re.search(r"\b(\d{4})-(\d{1,2})-(\d{1,2})\b", s)
+    if m:
+        return date(int(m[1]), int(m[2]), int(m[3]))
+    m = re.search(r"\b(\d{1,2})[/.](\d{1,2})(?:[/.](\d{2,4}))?\b", s)
+    if m and int(m[2]) <= 12:
+        y = int(m[3]) if m[3] else today.year
+        y = y + 2000 if y < 100 else y
+        d = date(y, int(m[2]), int(m[1]))
+        return d.replace(year=d.year - 1) if not m[3] and d > today + timedelta(days=1) else d
+    m = re.search(r"\b(\d{1,2})(?:st|nd|rd|th)?\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?(?:\s+(\d{4}))?", s) \
+        or re.search(r"\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s+(\d{4}))?", s)
+    if m:
+        a, b, y = m.groups()
+        day, mon = (int(a), _MONTHS[b]) if a.isdigit() else (int(b), _MONTHS[a])
+        d = date(int(y) if y else today.year, mon, day)
+        return d.replace(year=d.year - 1) if not y and d > today + timedelta(days=1) else d
+    return None
+
+
+def _match_lift(line):
+    low = re.sub(r"[^a-z0-9.,@×x+\-/ ]", " ", line.lower())
+    low = re.sub(r"\s+", " ", low).strip()
+    for alias, key in _ALIASES:
+        m = re.match(rf"^(?:[-•*\d.)\s]*\s)?{re.escape(alias)}\b[:\-\s]*", low)
+        if m:
+            return key, low[m.end():]
+    return None, None
+
+
+def _kg(v, unit):
+    v = float(v)
+    return round(v * 0.4536, 1) if unit and unit.startswith("lb") else v
+
+
+def _parse_sets(rest, bodyweight, default_unit):
+    """List of (weight_kg, reps, sets) from the text after the lift name."""
+    rest = rest.replace("×", "x")
+    bw_added = 0.0
+    m = re.search(r"(?:bw|bodyweight)\s*\+\s*" + _NUM + _UNIT, rest) or re.search(r"\+\s*" + _NUM + _UNIT, rest)
+    if bodyweight and m:
+        bw_added = _kg(m[1], m[2] or default_unit)
+        rest = rest[:m.start()] + " " + rest[m.end():]
+    if bodyweight and re.search(r"\b(bw|bodyweight)\b", rest):
+        rest = re.sub(r"\b(bw|bodyweight)\b", " ", rest)
+    out = []
+    # 3x5 @ 100kg | 3x5 100kg
+    for m in re.finditer(r"(\d+)\s*x\s*(\d+)\s*(?:@|at)?\s*" + _NUM + r"\s*(kg|kgs|lb|lbs)\b", rest):
+        out.append((_kg(m[3], m[4]), int(m[2]), int(m[1])))
+    if out:
+        return out
+    for m in re.finditer(r"(\d+)\s*x\s*(\d+)\s*(?:@|at)\s*" + _NUM + _UNIT, rest):
+        out.append((_kg(m[3], m[4] or default_unit), int(m[2]), int(m[1])))
+    if out:
+        return out
+    # 100kg 3x5 | 100kg x 5 | 100 x 5 x 3 | 80 x 5, 5, 4 | 60x10, 80x5
+    for m in re.finditer(_NUM + _UNIT + r"\s*(?:for\s*)?(?:(\d+)\s*x\s*(\d+)|x\s*(\d+)(?:\s*x\s*(\d+))?((?:\s*[,/]\s*\d+(?!\s*(?:x|kg|lb)))*))", rest):
+        w, unit = m[1], m[2] or default_unit
+        if m[3]:                                    # 100kg 3x5 → sets x reps
+            out.append((_kg(w, unit), int(m[4]), int(m[3])))
+            continue
+        reps, sets = int(m[5]), int(m[6]) if m[6] else 1
+        if not m[2] and bodyweight and float(w) <= 10 and reps <= 30:
+            out.append((bw_added, reps, int(float(w))))   # "pull ups 3x8" → sets x reps at bodyweight
+            continue
+        out.append((_kg(w, unit), reps, sets))
+        for extra in re.findall(r"\d+", m[7] or ""):
+            out.append((_kg(w, unit), int(extra), 1))
+    if not out and bodyweight:
+        m = re.search(r"(\d+)\s*x\s*(\d+)", rest) or re.search(r"^(\d+)\s*(?:reps)?$", rest.strip())
+        if m:
+            out.append((bw_added, int(m[2]) if m.lastindex == 2 else int(m[1]), int(m[1]) if m.lastindex == 2 else 1))
+    return [(w, r, s) for w, r, s in out if 0 < r <= 50 and 0 < s <= 20 and 0 <= w <= 500]
+
+
+def _num_list(cell):
+    """'80,110,110' → [80, 110, 110]; '6 wait 1 ,5, 5' → [6, 5, 5]; '4+1' → [4]; 'bw' → ['bw']."""
+    out = []
+    for part in re.split(r"[,;/]", cell or ""):
+        part = part.strip().lower()
+        if not part:
+            continue
+        if re.match(r"^(bw|bodyweight)\b", part):
+            out.append("bw")
+            continue
+        m = re.match(r"^(\d+(?:\.\d+)?)", part)      # first number; "4+1" and "6 wait 1" count the first set
+        if m:
+            out.append(float(m[1]))
+    return out
+
+
+_BAND = re.compile(r"\b(blue|red|green|black|purple|yellow|orange|band|assisted)\b", re.I)
+
+
+def _groups(seg):
+    """Number groups in a cell segment: '10/7.5/7.5 10/9/8' → [{vals:[10,7.5,7.5]}, {vals:[10,9,8]}],
+    with a 'kg'/'lb' tag, 'bw', and an 'x3' sets multiplier picked out."""
+    seg = re.sub(r"\d+(?:\.\d+)?\s*(?:degrees|deg|°)", " ", seg, flags=re.I)     # incline angle
+    sets_mult = None
+    m = re.search(r"(?:^|\s)x\s*(\d+)\b|\b(\d+)\s*x\s*(\d+)\b", seg, re.I)
+    out = []
+    if m and m[1]:
+        sets_mult = int(m[1]); seg = seg[:m.start()] + " " + seg[m.end():]
+    elif m and float(m[2]) > 30:              # "45 x3" → 45 kg, 3 sets
+        sets_mult = int(m[3])
+        seg = seg[:m.start()] + f" {m[2]} " + seg[m.end():]
+    elif m:                                   # "12x3" → 12 reps × 3 sets
+        out.append({"vals": [float(m[2])], "tag": "reps"}); sets_mult = int(m[3])
+        seg = seg[:m.start()] + " " + seg[m.end():]
+    for g in re.finditer(r"(bw|bodyweight)|((?:\d+(?:\.\d+)?)?(?:\s*/\s*\d+(?:\.\d+)?)*)\s*(kg|kgs|lbs?)?", seg, re.I):
+        if g[1]:
+            out.append({"vals": ["bw"], "tag": "weight"})
+            continue
+        if not g[2] or not re.search(r"\d", g[2]):
+            continue
+        vals = [float(v) for v in re.split(r"\s*/\s*", g[2].strip().strip("/")) if v]
+        out.append({"vals": vals, "tag": "weight" if g[3] else None, "unit": "lb" if g[3] and g[3].lower().startswith("lb") else None})
+    return out, sets_mult
+
+
+def _repsy(vals):
+    """How much a list of numbers looks like reps (higher = more)."""
+    if any(v == "bw" for v in vals):
+        return -9
+    if any(v != int(v) or v > 30 or v < 1 for v in vals):
+        return -5
+    common = sum(1 for v in vals if v in (5, 6, 8, 10, 12, 15)) / len(vals)
+    same = 0.5 if len(set(vals)) == 1 and len(vals) > 1 else 0
+    low = 0.5 if sum(vals) / len(vals) <= 15 else 0
+    return common + same + low
+
+
+def _parse_cell(cell, bodyweight, default_unit, hint_kg=None):
+    """One person's cell from a shared table, e.g. '28 12/10/5', '8/12/12 60/50/50', '12/10/10 bw',
+    '12.5 12x3', '15.5kg 12/11/8'. Segments split by '|' or wide gaps are separate entries.
+    Band-assisted entries are skipped."""
+    out = []
+    for seg in re.split(r"\||\s{3,}", cell or ""):
+        if not seg.strip() or _BAND.search(seg):
+            continue
+        groups, mult = _groups(seg)
+        if not groups:
+            continue
+        weights = next((g for g in groups if g["tag"] == "weight"), None)
+        reps = next((g for g in groups if g["tag"] == "reps"), None)
+        rest = [g for g in groups if g is not weights and g is not reps]
+        if reps is None and rest:
+            if weights is not None:
+                reps = max(rest, key=lambda g: _repsy(g["vals"]))
+            elif len(rest) >= 2:
+                a, b = rest[0], rest[1]
+                ra, rb = _repsy(a["vals"]), _repsy(b["vals"])
+                if ra == rb and hint_kg:      # tie: the one nearer the other lifter's weight is the weight
+                    ma, mb = (sum(g["vals"]) / len(g["vals"]) for g in (a, b))
+                    reps = b if abs(ma - hint_kg) < abs(mb - hint_kg) else a
+                else:
+                    reps = a if ra > rb else b
+            elif bodyweight:
+                reps = rest[0]
+            elif _repsy(rest[0]["vals"]) > 0 and len(rest[0]["vals"]) > 1:
+                continue                      # reps only, no weight
+        if reps is None:
+            continue
+        if weights is None:
+            others = [g for g in groups if g is not reps]
+            weights = others[0] if others else ({"vals": ["bw"]} if bodyweight else None)
+        if weights is None or _repsy(reps["vals"]) < 0:
+            continue
+        unit = weights.get("unit") or default_unit
+        for i, r in enumerate(reps["vals"]):
+            w = weights["vals"][min(i, len(weights["vals"]) - 1)]
+            out.append((0.0 if w == "bw" else _kg(w, unit), int(r), mult or 1))
+    return [(w, r, n) for w, r, n in out if 0 < r <= 50 and w <= 500]
+
+
+def _hint_kg(cell):
+    m = re.search(r"(\d+(?:\.\d+)?)\s*kg", cell or "", re.I)
+    return float(m[1]) if m else None
+
+
+def _lift_in(name):
+    """Lift key for a table's movement name, matching an alias anywhere in it."""
+    key, _ = _match_lift(name + " ")
+    if key:
+        return key
+    low = " " + re.sub(r"[^a-z ]", " ", name.lower()) + " "
+    low = re.sub(r"\s+", " ", low)
+    for alias, k in _ALIASES:
+        if f" {alias} " in low or (len(alias) > 4 and f" {alias}" in low):
+            return k
+    return None
+
+
+def lift_for_name(name):
+    """Lift key for any exercise name (app exports, Garmin), or None."""
+    return match_exercise(name) or _lift_in(name or "")
+
+
+def _parse_table_row(cols, default_unit, bodyweight):
+    """Columns [movement, weight(s), reps] → list of (weight_kg, reps, sets)."""
+    weights_cell, reps_cell = (cols + ["", ""])[1:3]
+    unit = "lb" if re.search(r"\blbs?\b", weights_cell) and not re.search(r"\d\s*kg|\(\s*\d+(?:\.\d+)?\s*lbs?\)", weights_cell) else default_unit
+    weights = _num_list(re.sub(r"\(.*?\)", "", weights_cell))      # "138.35 (305lbs)" → 138.35
+    reps = [int(r) for r in _num_list(reps_cell) if r != "bw"]
+    if not reps:
+        return []
+    if not weights:
+        if not bodyweight:
+            return []
+        weights = ["bw"]
+    out = []
+    for i, r in enumerate(reps):
+        w = weights[min(i, len(weights) - 1)]
+        out.append((0.0 if w == "bw" else _kg(w, unit), r, 1))
+    return out
+
+
+def parse_text(text, default_date=None, default_unit="kg", person=None):
+    """Parse free-form workout notes. Date lines set the date for the lines below
+    them; lines starting with a known lift name become sets. Tables pasted from
+    Notes work too: 'Movement / Weight / Reps' columns, or a shared table with a
+    column per person ('@Max  @George') — then only `person`'s column is read.
+    Returns (rows, skipped_lines)."""
+    today = date.today()
+    current = default_date or today
+    rows, skipped = [], []
+    person_col = None
+    person = (person or db.get_setting("lifter_name", "George") or "").strip().lower()
+    for raw in (text or "").splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        if re.search(r"weight\s*/\s*lbs?\b|\(lbs?\)", line, re.I) and re.search(r"movement|exercise", line, re.I):
+            default_unit = "lb"
+        elif re.search(r"weight\s*/\s*kg\b", line, re.I):
+            default_unit = "kg"
+        # Shared table header: "\t@Max \t@George" → read George's column
+        hdr = [c.strip().lstrip("@").lower() for c in raw.split("\t")]
+        if "\t" in raw and sum(1 for c in raw.split("\t") if c.strip().startswith("@")) >= 1:
+            person_col = next((i for i, c in enumerate(hdr) if person and c.startswith(person)), None)
+            continue
+        if person_col is not None and "\t" in raw:
+            cols = [c.strip() for c in raw.split("\t")]
+            key = _lift_in(cols[0]) if cols and cols[0] else None
+            if not key:
+                if cols[0] and len(cols) > 1 and any(re.search(r"\d", c) for c in cols[1:]):
+                    skipped.append(line)
+                continue
+            cell = cols[person_col] if person_col < len(cols) else ""
+            hint = next((_hint_kg(c) for i, c in enumerate(cols[1:], 1) if i != person_col and _hint_kg(c)), None)
+            sets = _parse_cell(cell, LIFTS[key][2], default_unit, hint)
+            if sets:
+                for w, r, n in sets:
+                    rows.append({"date": current.isoformat(), "lift": key, "weight_kg": w, "reps": r, "sets": n,
+                                 "raw": f"{cols[0][:60]}|{cell[:120]}#{len(rows)}"})
+            elif cell.strip():
+                skipped.append(f"{cols[0]}: {cell}")
+            continue
+        if not line.strip("\t ") or (person_col is not None and "\t" not in raw and not _match_lift(line)[0]):
+            # Section titles ("Push Day") between tables
+            if person_col is not None and not re.search(r"\d", line):
+                continue
+        # Table layout (pasted from Notes/a spreadsheet): Movement <tab> Weight <tab> Reps
+        cols = [c.strip() for c in re.split(r"\t|\s{3,}", raw.strip())]
+        if len(cols) >= 2 and any(re.search(r"\d|\bbw\b", c, re.I) for c in cols[1:]):
+            key = _lift_in(cols[0])
+            if key:
+                sets = _parse_table_row(cols, default_unit, LIFTS[key][2])
+                if sets:
+                    for w, r, n in sets:
+                        rows.append({"date": current.isoformat(), "lift": key, "weight_kg": w, "reps": r, "sets": n,
+                                     "raw": f"{line[:180]}#{len(rows)}"})
+                else:
+                    skipped.append(line)
+                continue
+        key, rest = _match_lift(line)
+        if not key:
+            d = _parse_date(line, today)
+            if d:
+                current = d
+            elif re.search(r"\d", line):
+                skipped.append(line)
+            continue
+        d = _parse_date(rest, today) if re.search(r"\d{1,2}[/.]\d{1,2}[/.]\d{2,4}|\d{4}-\d\d-\d\d", rest) else None
+        sets = _parse_sets(rest, LIFTS[key][2], default_unit)
+        if not sets:
+            skipped.append(line)
+            continue
+        for w, r, s in sets:
+            rows.append({"date": (d or current).isoformat(), "lift": key, "weight_kg": w, "reps": r, "sets": s, "raw": line[:200]})
+    return rows, skipped
+
+
+# ── CSV import (Hevy / Strong) ────────────────────────────────────────────────
+# Hevy:   title,start_time,end_time,description,exercise_title,superset_id,exercise_notes,
+#         set_index,set_type,weight_kg,reps,distance_km,duration_seconds,rpe
+# Strong: Date,Workout Name,Duration,Exercise Name,Set Order,Weight,Reps,Distance,Seconds,Notes,Workout Notes,RPE
+
+_EQUIP = {"trap bar": "trap_bar", "hex bar": "trap_bar"}
+
+
+def match_exercise(name):
+    """Lift key for an app exercise name like 'Squat (Barbell)' or 'Deadlift (Trap bar)', or None."""
+    low = (name or "").lower().strip()
+    for word, key in _EQUIP.items():
+        if word in low and "deadlift" in low or low.startswith(word):
+            return key
+    if "dumbbell" in low and "bench" in low:
+        return "db_bench"
+    base = re.sub(r"\(.*?\)", "", low).strip()
+    base = re.sub(r"\s+", " ", base.replace("-", " "))
+    for alias, key in _ALIASES:
+        a = alias.replace("-", " ")
+        if base == a or base == a + "s" or base.startswith(a + " "):
+            return key
+    return None
+
+
+def _date_from(value):
+    v = (value or "").strip()
+    for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M", "%d %b %Y, %H:%M", "%d %b %Y %H:%M", "%Y-%m-%d"):
+        try:
+            return datetime.strptime(v, fmt).date()
+        except ValueError:
+            pass
+    d = _parse_date(v, date.today())
+    if not d:
+        raise ValueError(f"Unrecognised date: {v}")
+    return d
+
+
+def parse_csv(text):
+    """Rows from a Hevy or Strong CSV export. Returns (rows, unknown exercise names, format)."""
+    import csv
+    import io
+    reader = csv.DictReader(io.StringIO(text.lstrip("\ufeff")))
+    cols = {c.strip().lower(): c for c in (reader.fieldnames or [])}
+    if "exercise_title" in cols:
+        fmt, ex, dt, w, reps, kind = "hevy", cols["exercise_title"], cols["start_time"], cols.get("weight_kg"), cols.get("reps"), cols.get("set_type")
+        unit = "kg"
+        if not w and cols.get("weight_lbs"):
+            w, unit = cols["weight_lbs"], "lb"
+    elif "exercise name" in cols:
+        fmt, ex, dt, w, reps, kind = "strong", cols["exercise name"], cols["date"], cols.get("weight"), cols.get("reps"), None
+        unit = "kg"
+    else:
+        raise ValueError("This doesn't look like a Hevy or Strong export (no exercise column found).")
+    rows, unknown = [], set()
+    for r in reader:
+        key = match_exercise(r.get(ex))
+        if not key:
+            if r.get(ex):
+                unknown.add(r[ex])
+            continue
+        if kind and (r.get(kind) or "").lower() == "warmup":
+            continue
+        try:
+            n = int(float(r.get(reps) or 0))
+            weight = _kg(r.get(w) or 0, unit)
+        except ValueError:
+            continue
+        if n <= 0:
+            continue
+        rows.append({"date": _date_from(r.get(dt)).isoformat(), "lift": key, "weight_kg": weight, "reps": n, "sets": 1,
+                     "raw": f"{fmt}:{r.get(ex)}:{r.get(cols.get('set_index') or cols.get('set order') or '', '')}:{r.get(dt)}"})
+    return rows, sorted(unknown), fmt
+
+
+# ── Apple Notes (macOS only) ──────────────────────────────────────────────────
+
+def apple_notes_available():
+    return sys.platform == "darwin"
+
+
+def read_apple_note(name):
+    """(text, modified date) of the note with this name, via AppleScript."""
+    if not apple_notes_available():
+        raise RuntimeError("Apple Notes import only works when the app runs on a Mac. Paste the note text instead.")
+    esc = name.replace("\\", "\\\\").replace('"', '\\"')
+    script = (f'tell application "Notes"\n set n to first note whose name is "{esc}"\n'
+              f' return (body of n) & "\\n@@MOD@@" & ((modification date of n) as «class isot» as string)\nend tell')
+    res = subprocess.run(["osascript", "-e", script], capture_output=True, text=True, timeout=30)
+    if res.returncode != 0:
+        raise RuntimeError(f"Couldn't read the note \"{name}\": {res.stderr.strip() or 'not found'}. "
+                           "Check the name, and allow the app to control Notes if macOS asks.")
+    body, _, mod = res.stdout.rpartition("\n@@MOD@@")
+    # Notes bodies are HTML: turn block tags into line breaks, drop the rest
+    text = re.sub(r"(?i)<br\s*/?>|</(div|p|li|h\d)>", "\n", body)
+    text = re.sub(r"<[^>]+>", "", text)
+    text = text.replace("&nbsp;", " ").replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")
+    try:
+        modified = datetime.fromisoformat(mod.strip()[:19]).date()
+    except ValueError:
+        modified = None
+    return text, modified
+
+
+# ── Ratings ───────────────────────────────────────────────────────────────────
+
+def bodyweight():
+    w = db.get_weights(days=60)
+    return w[-1]["weight_kg"] if w else None
+
+
+def e1rm(weight, reps):
+    return weight * (1 + min(reps, 12) / 30) if reps > 1 else weight
+
+
+def _score(ratio, stds):
+    """0–100 from a 1RM/bodyweight ratio: 20 per level, linear in between."""
+    if ratio <= 0:
+        return 0
+    if ratio < stds[0]:
+        return round(20 * ratio / stds[0])
+    for i in range(len(stds) - 1):
+        if ratio < stds[i + 1]:
+            return round(20 * (i + 1) + 20 * (ratio - stds[i]) / (stds[i + 1] - stds[i]))
+    return 100
+
+
+def level_for(score):
+    if score < 20:
+        return "Untrained"
+    return LEVELS[min(int(score // 20) - 1, 4)]
+
+
+def ratings(days=120):
+    bw = bodyweight()
+    sets = [s for s in get_sets(days=days)]
+    lifts = {}
+    for s in sets:
+        key = s["lift_key"]
+        if key not in LIFTS:
+            continue
+        name, _, is_bw, stds, _ = LIFTS[key]
+        if is_bw and not bw:
+            continue
+        load = (bw + s["weight_kg"]) if is_bw else s["weight_kg"]
+        est = e1rm(load, s["reps"])
+        cur = lifts.get(key)
+        if not cur or est > cur["e1rm"]:
+            best = (f"BW × {s['reps']}" if not s["weight_kg"] else f"BW + {s['weight_kg']:g} kg × {s['reps']}") if is_bw \
+                else f"{s['weight_kg']:g} kg × {s['reps']}"
+            lifts[key] = {"key": key, "name": name, "e1rm": round(est, 1), "best_set": best,
+                          "date": s["date"], "bodyweight_lift": is_bw}
+    for key, x in lifts.items():
+        stds = LIFTS[key][3] if key in STANDARD_LIFTS else None
+        x["standard"] = key in STANDARD_LIFTS
+        if bw and stds:
+            x["ratio"] = round(x["e1rm"] / bw, 2)
+            x["score"] = _score(x["ratio"], stds)
+            x["level"] = level_for(x["score"])
+            nxt = next((i for i, v in enumerate(stds) if x["ratio"] < v), None)
+            if nxt is not None:
+                target = stds[nxt] * bw
+                x["next"] = {"level": LEVELS[nxt], "e1rm": round(target, 1), "gap": round(target - x["e1rm"], 1)}
+        x["standards_kg"] = [round(v * bw, 1) for v in stds] if bw and stds else None
+
+    groups = {}
+    for m, label in MUSCLES.items():
+        contrib = [(x["score"], LIFTS[k][4][m]) for k, x in lifts.items() if m in LIFTS[k][4] and "score" in x]
+        # Only rate a group when rated lifts work it meaningfully (e.g. squats alone don't rate your core)
+        if contrib and sum(w for _, w in contrib) >= 0.5:
+            total = sum(w for _, w in contrib)
+            score = round(sum(s * w for s, w in contrib) / total)
+            groups[m] = {"key": m, "name": label, "score": score, "level": level_for(score),
+                         "lifts": [LIFTS[k][0] for k in lifts if m in LIFTS[k][4] and "score" in lifts[k]]}
+        else:
+            groups[m] = {"key": m, "name": label, "score": None, "level": "No data", "lifts": []}
+    rated = [g for g in groups.values() if g["score"] is not None]
+    overall = round(sum(g["score"] for g in rated) / len(rated)) if rated else None
+    weakest = sorted(rated, key=lambda g: g["score"])[:3]
+    return {"bodyweight": bw, "lifts": sorted(lifts.values(), key=lambda x: -(x.get("score") or 0)),
+            "groups": groups, "overall": overall, "overall_level": level_for(overall) if overall is not None else None,
+            "weakest": [g["key"] for g in weakest], "untested": [g["name"] for g in groups.values() if g["score"] is None],
+            "days": days}
+
+
+def lift_catalog():
+    return [{"key": k, "name": v[0], "bodyweight": v[2], "standard": k in STANDARD_LIFTS} for k, v in LIFTS.items()]
