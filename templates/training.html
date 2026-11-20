@@ -354,6 +354,14 @@ function renderWeek(events, activities) {
     });
   }
   events = events.concat(runBlocks);
+  // Planned runs (incl. Muay Thai club runs) from past days that didn't happen aren't shown
+  const todayStr = isoDate(new Date());
+  events = events.filter(ev => {
+    const d = (ev.start && (ev.start.dateTime || ev.start.date) || '').slice(0, 10);
+    const missedRun = d < todayStr && !ev._activity && !actByEventId[ev.id] && !isSessionEvent(ev)
+      && isRunEvent(ev) && !(ev.subject || '').startsWith('✅');
+    return !missedRun;
+  });
   const today = isoDate(new Date());
   const days = [];
   for (let i = 0; i < 7; i++) {
@@ -590,7 +598,7 @@ async function loadCalSuggestions(){
 }
 
 // ── Run-session overlay ─────────────────────────────────────────
-const RUN_PATTERN = /\b(run|runs|running|jog|jogging|parkrun|tempo|intervals?|fartlek|strides|hill repeats?|long run|easy run|recovery run)\b/i;
+const RUN_PATTERN = /\b(run|runs|running|jog|jogging|parkrun|tempo|intervals?|fartlek|strides|hill repeats?|long run|easy run|recovery run|sprints?|sprinting)\b/i;
 const LOCKED_PATTERN = /muay\s*thai|\beumt\b/i;
 
 function isRunEvent(ev) {

@@ -392,7 +392,7 @@ def delete_event(event_id, account_id=None):
 
 RUN_PATTERN = re.compile(
     r"\b(run|runs|running|jog|jogging|parkrun|tempo|intervals?|fartlek|strides|"
-    r"hill repeats?|long run|easy run|recovery run)\b",
+    r"hill repeats?|long run|easy run|recovery run|sprints?|sprinting)\b",
     re.IGNORECASE,
 )
 
@@ -564,7 +564,10 @@ def reconcile_activity(act, linked=None, create_missing=True):
     return "added"
 
 
-def remove_missed_runs(days_back=14):
+MISSED_RUN_LOOKBACK_DAYS = 90
+
+
+def remove_missed_runs(days_back=MISSED_RUN_LOOKBACK_DAYS):
     """Delete planned run events from past days that never happened (no run was
     matched to them). Skips today, Muay Thai calendars and completed (✅) runs.
     Deleted events go to Outlook's Deleted Items, so they can be restored."""
@@ -602,7 +605,7 @@ def reconcile_runs(days_back=14, remove_missed=False):
         except Exception as e:
             print(f"[outlook] could not sync run {act.get('id')}: {e}")
     if remove_missed:
-        result["removed"] = len(remove_missed_runs(days_back))
+        result["removed"] = len(remove_missed_runs(MISSED_RUN_LOOKBACK_DAYS))
     return result
 
 

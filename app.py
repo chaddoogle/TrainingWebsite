@@ -484,8 +484,9 @@ def api_week():
                 except Exception:
                     pass
                 cal = ev.get("_calendar") or ""
+                past_day = start[:10] < today.isoformat()
                 if outlook.is_club_run(ev):
-                    if ev["id"] not in linked:
+                    if ev["id"] not in linked and not past_day:   # missed past runs aren't shown
                         by_date[start[:10]]["planned"].append({
                             "event_id": ev["id"], "title": ev.get("subject"), "time": start[11:16],
                             "duration_min": mins, "calendar": cal, "club": True})
@@ -499,7 +500,8 @@ def api_week():
                             "duration_min": mins, "attended": None, "rating": None,
                             "assumed_attended": None, "assumed_rating": None, "re_score": None, "recovery_label": None,
                         }
-                elif outlook.is_run_event(ev) and ev["id"] not in linked and not (ev.get("subject") or "").startswith("✅"):
+                elif (outlook.is_run_event(ev) and ev["id"] not in linked and not past_day
+                      and not (ev.get("subject") or "").startswith("✅")):
                     by_date[start[:10]]["planned"].append({
                         "event_id": ev["id"], "title": ev.get("subject"), "time": start[11:16],
                         "duration_min": mins, "calendar": cal})
