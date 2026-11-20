@@ -410,8 +410,9 @@ def _base_suggestions():
 
     # 3 — Long run: ~10 % past your longest recent run
     usual = p["usual_long_km"]
-    long_km = _round_km(_clamp(max(usual * 1.10, p["typical_km"] * 1.3),
-                               usual, min(usual + 2, _long_run_cap(goal), max(p["weekly_km"] * 0.45, 10))))
+    long_km = _round_km(_clamp(max(usual * 1.25, p["typical_km"] * 1.6),
+                               usual, min(max(usual + 4, p["typical_km"] * 1.6), _long_run_cap(goal),
+                                          max(p["weekly_km"] * 0.45, 10))))
     suggestions.append({
         "type": "Long Run",
         "icon": "🔵",

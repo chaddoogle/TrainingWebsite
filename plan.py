@@ -78,7 +78,12 @@ def _phase(weeks_left, total_weeks):
 def _progression(profile, dist, weeks_total):
     """Lists (index = weeks from this week) of weekly km and long-run km."""
     base_vol = max(profile["weekly_km"], 15)
-    base_long = max(profile["usual_long_km"], 6)
+    # A long run should be clearly longer than a normal run: ≥1.6× your usual run and
+    # ≥1.25× your typical long run; for a marathon build, at least 12 km once you're
+    # running 30+ km a week.
+    base_long = max(profile["usual_long_km"] * 1.25, profile["typical_km"] * 1.6, 6)
+    if dist >= 42 and profile["weekly_km"] >= 30:
+        base_long = max(base_long, 12)
     peak_vol = {42.2: max(base_vol * 1.5, 50), 21.1: max(base_vol * 1.3, 35)}.get(dist, max(base_vol * 1.15, 25))
     peak_vol = min(peak_vol, max(base_vol * 2.2, 40), 75)
     peak_long = PEAK_LONG.get(dist, 14)
