@@ -17,8 +17,49 @@ import readiness as rd
 import events_sync
 import life
 
+import traceback
+from datetime import date as _date_cls
+from werkzeug.exceptions import HTTPException
+
 app = Flask(__name__)
 app.secret_key = config.SECRET_KEY
+
+
+# ── API error handling ────────────────────────────────────────────────────────
+# The frontend always reads API responses as JSON ({ok, error}). Without this,
+# a bad value (e.g. int("abc")) or a missing key produced Flask's HTML 500 page,
+# which made `await r.json()` throw and left the UI stuck.
+
+@app.errorhandler(Exception)
+def _handle_error(e):
+    if not request.path.startswith("/api/"):
+        if isinstance(e, HTTPException):
+            return e
+        raise e
+    if isinstance(e, HTTPException):
+        return jsonify({"ok": False, "error": e.description}), e.code
+    if isinstance(e, (ValueError, TypeError, KeyError)):
+        print(f"[api] bad request on {request.method} {request.path}: {e!r}")
+        detail = f"Missing field: {e.args[0]}" if isinstance(e, KeyError) and e.args else "Invalid or missing value"
+        return jsonify({"ok": False, "error": detail}), 400
+    traceback.print_exc()
+    return jsonify({"ok": False, "error": str(e) or e.__class__.__name__}), 500
+
+
+def _valid_hhmm(value):
+    try:
+        h, m = value.split(":")
+        return len(h) == 2 and len(m) == 2 and 0 <= int(h) < 24 and 0 <= int(m) < 60
+    except ValueError:
+        return False
+
+
+def _json_body():
+    """Request body as a dict; rejects missing/non-object JSON with a 400."""
+    data = request.get_json(force=True, silent=True)
+    if not isinstance(data, dict):
+        raise ValueError("Request body must be a JSON object")
+    return data
 
 db.init_db()
 db.seed_defaults()
@@ -233,8 +274,8 @@ def api_sync():
 
 @app.route("/api/activities")
 def api_activities():
-    limit = int(request.args.get("limit", 20))
-    offset = int(request.args.get("offset", 0))
+    limit = max(1, min(200, int(request.args.get("limit", 20))))
+    offset = max(0, int(request.args.get("offset", 0)))
     activity_type = request.args.get("type")
     rows = db.get_activities(limit=limit, offset=offset, activity_type=activity_type)
     for r in rows:
@@ -248,27 +289,36 @@ def api_activities():
 
 @app.route("/api/activities/add", methods=["POST"])
 def api_add_activity():
-    data = request.get_json(force=True)
+    data = _json_body()
     required = ("name", "date", "distance_km", "duration_sec")
     for field in required:
         if not data.get(field):
             return jsonify({"ok": False, "error": f"Missing field: {field}"}), 400
 
-    distance_km = float(data["distance_km"])
-    duration_sec = int(data["duration_sec"])
-    avg_pace = int(duration_sec / distance_km) if distance_km > 0 else 0
+    try:
+        distance_km = float(data["distance_km"])
+        duration_sec = int(float(data["duration_sec"]))
+        elevation_m = float(data.get("elevation_m") or 0)
+        run_date = _date_cls.fromisoformat(str(data["date"])[:10]).isoformat()
+    except (TypeError, ValueError):
+        return jsonify({"ok": False, "error": "Distance, duration and elevation must be numbers, and date YYYY-MM-DD"}), 400
+    if distance_km <= 0 or duration_sec <= 0:
+        return jsonify({"ok": False, "error": "Distance and duration must be greater than zero"}), 400
+    start_time = data.get("start_time") or None
+    if start_time and not _valid_hhmm(str(start_time)[:5]):
+        return jsonify({"ok": False, "error": "Start time must be HH:MM"}), 400
 
     db.upsert_activity({
         "strava_id": None,
-        "name": data["name"],
-        "date": data["date"],
-        "distance_km": distance_km,
+        "name": str(data["name"]).strip() or "Run",
+        "date": run_date,
+        "distance_km": round(distance_km, 2),
         "duration_sec": duration_sec,
-        "avg_pace_sec_km": avg_pace,
-        "elevation_m": float(data.get("elevation_m", 0)),
+        "avg_pace_sec_km": int(duration_sec / distance_km),
+        "elevation_m": elevation_m,
         "type": data.get("type", "Run"),
         "source": "manual",
-        "start_time": data.get("start_time") or None,
+        "start_time": str(start_time)[:5] if start_time else None,
     })
     return jsonify({"ok": True, "calendar": _reconcile_calendar()})
 
@@ -278,17 +328,22 @@ def api_edit_activity(activity_id):
     """Edit a run; the linked Outlook event (if any) is updated to match."""
     if not db.get_activity(activity_id):
         return jsonify({"ok": False, "error": "Run not found"}), 404
-    data = request.get_json(force=True)
+    data = _json_body()
     fields = {}
     try:
         if "name" in data: fields["name"] = str(data["name"]).strip() or "Run"
-        if "date" in data: fields["date"] = str(data["date"])[:10]
-        if "start_time" in data: fields["start_time"] = (data["start_time"] or None) and str(data["start_time"])[:5]
+        if "date" in data: fields["date"] = _date_cls.fromisoformat(str(data["date"])[:10]).isoformat()
+        if "start_time" in data:
+            fields["start_time"] = (data["start_time"] or None) and str(data["start_time"])[:5]
+            if fields["start_time"] and not _valid_hhmm(fields["start_time"]):
+                raise ValueError("start_time")
         if "distance_km" in data: fields["distance_km"] = round(float(data["distance_km"]), 2)
-        if "duration_sec" in data: fields["duration_sec"] = int(data["duration_sec"])
+        if "duration_sec" in data: fields["duration_sec"] = int(float(data["duration_sec"]))
         if "elevation_m" in data: fields["elevation_m"] = float(data["elevation_m"] or 0)
     except (TypeError, ValueError):
         return jsonify({"ok": False, "error": "Invalid value"}), 400
+    if fields.get("distance_km", 1) <= 0 or fields.get("duration_sec", 1) <= 0:
+        return jsonify({"ok": False, "error": "Distance and duration must be greater than zero"}), 400
     db.update_activity(activity_id, fields)
 
     act = db.get_activity(activity_id)
@@ -652,7 +707,7 @@ def api_injuries():
 
 @app.route("/api/injuries", methods=["POST"])
 def api_injuries_add():
-    data = request.get_json(force=True)
+    data = _json_body()
     part = (data.get("body_part") or "").strip()
     if not part:
         return jsonify({"ok": False, "error": "Pick a body part"}), 400
@@ -663,7 +718,7 @@ def api_injuries_add():
 
 @app.route("/api/injuries/<int:injury_id>/check", methods=["POST"])
 def api_injuries_check(injury_id):
-    pain = max(0, min(10, int(request.get_json(force=True).get("pain", 0))))
+    pain = max(0, min(10, int(_json_body().get("pain", 0))))
     db.check_injury(injury_id, pain)
     return jsonify({"ok": True})
 
@@ -687,7 +742,7 @@ def api_weight():
 
 @app.route("/api/events/<int:event_id>/target-weight", methods=["POST"])
 def api_event_target_weight(event_id):
-    data = request.get_json(force=True)
+    data = _json_body()
     kg = data.get("target_weight_kg")
     weigh_in = data.get("weigh_in") if data.get("weigh_in") in ("day_before", "day_of") else None
     t = (data.get("weigh_in_time") or "").strip()[:5] or None
@@ -702,7 +757,7 @@ def api_sleep():
 
 @app.route("/api/events/<int:event_id>/goal", methods=["POST"])
 def api_event_goal(event_id):
-    raw = (request.get_json(force=True).get("goal_time") or "").strip()
+    raw = (_json_body().get("goal_time") or "").strip()
     if raw:
         parts = raw.split(":")
         if not (2 <= len(parts) <= 3 and all(x.isdigit() for x in parts)):
@@ -728,7 +783,7 @@ def api_readiness():
 
 @app.route("/api/settings/goal", methods=["POST"])
 def api_set_goal():
-    data = request.get_json(force=True)
+    data = _json_body()
     goal = data.get("goal_type", "general")
     if goal not in ("general", "5k", "10k", "half", "full"):
         return jsonify({"ok": False, "error": "Invalid goal"}), 400
@@ -754,7 +809,7 @@ def api_events_list():
 
 @app.route("/api/events", methods=["POST"])
 def api_events_create():
-    data = request.get_json(force=True)
+    data = _json_body()
     for field in ("name", "event_date", "event_type", "priority"):
         if not data.get(field) and data.get(field) != 0:
             return jsonify({"ok": False, "error": f"Missing field: {field}"}), 400
@@ -775,7 +830,7 @@ def api_events_create():
 
 @app.route("/api/events/<int:event_id>", methods=["PATCH"])
 def api_events_update(event_id):
-    data = request.get_json(force=True)
+    data = _json_body()
     # Fetch existing to merge
     existing = next((e for e in db.get_events(include_past=True) if e["id"] == event_id), None)
     if not existing:
@@ -818,7 +873,7 @@ def api_outlook_sync_calendars(account_id):
 
 @app.route("/api/calendar/accounts/<int:account_id>/calendars/<path:calendar_id>", methods=["PATCH"])
 def api_outlook_toggle_calendar(account_id, calendar_id):
-    data = request.get_json(force=True)
+    data = _json_body()
     if "enabled" in data:
         db.set_outlook_calendar_enabled(account_id, calendar_id, bool(data["enabled"]))
     if "track_sessions" in data:
@@ -857,7 +912,7 @@ def api_sessions():
 
 @app.route("/api/sessions/<path:event_id>/attendance", methods=["POST"])
 def api_session_attendance(event_id):
-    data = request.get_json(force=True)
+    data = _json_body()
     attended = data.get("attended")  # True, False, or None to clear
     if attended is not None:
         attended = 1 if attended else 0
@@ -867,7 +922,7 @@ def api_session_attendance(event_id):
 
 @app.route("/api/sessions/<path:event_id>/rating", methods=["POST"])
 def api_session_rating(event_id):
-    data = request.get_json(force=True)
+    data = _json_body()
     rating = data.get("rating")
     if rating is not None:
         rating = max(1.0, min(10.0, float(rating)))
@@ -889,7 +944,7 @@ def api_calendar_events():
 
 @app.route("/api/calendar/push", methods=["POST"])
 def api_calendar_push():
-    data = request.get_json(force=True)
+    data = _json_body()
     required = ("title", "date", "time", "duration_min")
     for field in required:
         if not data.get(field) and data.get(field) != 0:
@@ -914,7 +969,7 @@ def api_calendar_push():
 
 @app.route("/api/calendar/events/<event_id>", methods=["PATCH"])
 def api_calendar_update_event(event_id):
-    data = request.get_json(force=True)
+    data = _json_body()
     account_id = data.get("account_id")
     title = (data.get("title") or "").strip()
     if not account_id or not title:
@@ -1091,7 +1146,7 @@ def api_calendar_week():
 def api_calendar_session(event_id):
     """Mark attendance and/or rate a Muay Thai/kickboxing session from the calendar.
     Creates the session record if it hasn't been synced yet (e.g. today's session)."""
-    data = request.get_json(force=True)
+    data = _json_body()
     required = ("account_id", "calendar_name", "date")
     if any(not data.get(k) for k in required):
         return jsonify({"ok": False, "error": "Missing session details"}), 400
@@ -1118,4 +1173,5 @@ def api_calendar_session(event_id):
 
 
 if __name__ == "__main__":
-    app.run(debug=True, port=5000)
+    # Debugger/auto-reload only when asked for: FLASK_DEBUG=1 python app.py
+    app.run(debug=os.environ.get("FLASK_DEBUG", "").lower() in ("1", "true", "yes"), port=5000)

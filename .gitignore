@@ -11,14 +11,14 @@ running.db
 
 # Secrets
 .env
-config.py
+.secret_key
 
 # IDE
 .idea/
 
 # Misc
 nohup.out
-=0.2.19
+
 *.log
 
 # Claude local settings

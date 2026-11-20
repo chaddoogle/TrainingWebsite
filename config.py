@@ -13,7 +13,27 @@ STRAVA_CLIENT_SECRET = os.environ.get("STRAVA_CLIENT_SECRET", "")
 STRAVA_REDIRECT_URI = "http://localhost:5000/auth/strava/callback"
 
 # Flask secret key — change this to a random string in production
-SECRET_KEY = os.environ.get("SECRET_KEY", "change-me-to-something-random")
+# Signs the session cookie (OAuth state, flash messages). If SECRET_KEY isn't set,
+# a random key is generated once and kept in .secret_key (git-ignored).
+def _load_secret_key():
+    key = os.environ.get("SECRET_KEY", "")
+    if key and key != "change-me-to-something-random":
+        return key
+    path = os.path.join(os.path.dirname(__file__), ".secret_key")
+    try:
+        with open(path) as f:
+            key = f.read().strip()
+    except FileNotFoundError:
+        key = ""
+    if not key:
+        import secrets
+        key = secrets.token_hex(32)
+        with open(path, "w") as f:
+            f.write(key)
+    return key
+
+
+SECRET_KEY = _load_secret_key()
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Microsoft Outlook / Graph API Credentials
