@@ -199,13 +199,6 @@
       <h2 class="card-title">&#127947; Strength ratings</h2>
       <span class="muted" id="stSummary" style="font-size:0.85rem;"></span>
     </div>
-    <label class="st-avatar-pick">Avatar
-      <select id="stStyleSelect" onchange="setFigureStyle(this.value)">
-        <option value="fighter-marble">Fighter · Marble</option>
-        <option value="fighter-mech">Fighter · Mech</option>
-        <option value="marble">Standing · Marble</option>
-        <option value="mech">Standing · Mech</option>
-      </select></label>
     <div id="stEmpty" class="muted" style="display:none;font-size:0.9rem;">No lifts yet. Paste a workout note or upload a Hevy/Strong CSV below.</div>
     <div class="st-layout" id="stMain">
       <div class="st-bodies" id="stBodies"></div>
@@ -264,8 +257,6 @@
 {% block scripts %}
 <script src="{{ url_for('static', filename='js/activities.js') }}"></script>
 <script src="{{ url_for('static', filename='js/training.js') }}"></script>
-<script src="{{ url_for('static', filename='js/strength-figure.js') }}"></script>
-<script src="{{ url_for('static', filename='js/fighter-figure.js') }}"></script>
 <script src="{{ url_for('static', filename='js/strength.js') }}"></script>
 {% if outlook_connected %}
 <script src="{{ url_for('static', filename='js/training-calendar.js') }}"></script>
