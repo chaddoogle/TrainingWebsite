@@ -20,6 +20,7 @@ import training_style
 import strength
 import marathon
 import review
+import weather
 
 import traceback
 from datetime import date as _date_cls
@@ -160,6 +161,7 @@ def settings():
         athlete_name=athlete_name,
         goal=goal,
         styles=training_style.STYLES,
+        weather_location=weather.location()["name"],
         style=training_style.current_key(),
         credentials_set=credentials_set,
         garmin_connected=garmin_connected,
@@ -502,7 +504,27 @@ def api_garmin_wellness():
 def api_suggestions():
     for_date = request.args.get("date")
     result = sug.get_suggestions_with_context(for_date)
+    day = _date_cls.fromisoformat(for_date) if for_date else _date_cls.today()
+    if day >= _date_cls.today() and result.get("suggestions"):
+        try:
+            result["clothing"] = weather.clothing(day, result["suggestions"][0])
+        except Exception as e:
+            print(f"[weather] {e}")
     return jsonify(result)
+
+
+@app.route("/api/settings/location", methods=["POST"])
+def api_set_location():
+    name = str(_json_body().get("name") or "").strip()
+    if not name:
+        return jsonify({"ok": False, "error": "Enter a town or city"}), 400
+    try:
+        loc = weather.set_location(name)
+    except ValueError as e:
+        return jsonify({"ok": False, "error": str(e)}), 400
+    except Exception:
+        return jsonify({"ok": False, "error": "Couldn't reach the weather service — check your connection"}), 502
+    return jsonify({"ok": True, "location": loc})
 
 
 @app.route("/api/week")
@@ -632,6 +654,11 @@ def api_week():
                 d["plan"] = x.get("workout")
                 d["plan_rest"] = x.get("rest", False)
                 d["plan_strength"] = x.get("strength")
+                if d["plan"] and d["date"] >= _date_cls.today().isoformat():
+                    try:
+                        d["plan_clothing"] = weather.clothing(_date_cls.fromisoformat(d["date"]), d["plan"])
+                    except Exception as e:
+                        print(f"[weather] {e}")
             plan_summary = wp
     except Exception as e:
         print(f"[plan] {e}")

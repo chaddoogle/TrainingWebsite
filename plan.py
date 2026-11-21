@@ -458,7 +458,7 @@ def week_plan(any_day=None):
             c = club_runs[d]
             km = c["km"] or sug._round_km(p["typical_km"])
             w = _workout("easy", km, z, p, phase, dist)
-            w.update(type="Club Run", icon="🥊", club=True, time_based=True,
+            w.update(type="Club Run", icon="🥊", club=True, time_based=True, start_time=c["time"],
                      duration_min=round(km * CLUB_RUN_SEC_PER_KM / 60),   # a 5k club run = 30 min
                      description=f"{c['title']} at {c['time']} ({c['calendar']}) — fixed in your calendar, counts as one of this week's runs.")
         elif fd == "taper" and role:

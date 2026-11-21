@@ -8,6 +8,17 @@ function rdColor(score) {
   return css.getPropertyValue('--danger').trim();
 }
 
+// What to wear for a run (weather.py): conditions line, kit, extras
+function wearBlock(c, compact) {
+  if (!c) return '';
+  const wx = `${Math.round(c.feels)}°C feels-like${c.rain_chance >= 30 ? ` · ${c.rain_chance}% rain` : ''}${c.wind >= 20 ? ` · ${c.wind} km/h wind` : ''}${c.dark ? ' · dark' : ''}`;
+  return `<div class="wear${compact ? ' wear-compact' : ''}">
+    <div class="wear-head"><span class="eyebrow">What to wear</span><span class="muted">${grEsc(wx)} · ${grEsc(c.start)}</span></div>
+    <div class="wear-kit"><strong>${grEsc(c.top)}</strong> · ${grEsc(c.bottoms)}</div>
+    ${c.extras && c.extras.length ? `<ul class="wear-extras">${c.extras.map(x => `<li>${grEsc(x)}</li>`).join('')}</ul>` : ''}
+  </div>`;
+}
+
 function whyLine(text) {
   return text ? `<p class="why-line"><strong>Why:</strong> ${grEsc(text)}</p>` : '';
 }
@@ -54,6 +65,7 @@ async function loadTodayPlan() {
     ${s.target_hr ? `<div class="plan-line">♥ ${grEsc(s.target_hr)}</div>` : ''}
     <p class="plan-desc">${grEsc(s.description)}</p>
     ${whyLine(s.why)}
+    ${wearBlock(data.clothing, true)}
     <a href="/training?tab=calendar" class="btn btn-ghost btn-sm">Plan it on the calendar →</a>`;
 }
 
@@ -114,7 +126,7 @@ async function loadWeek() {
       + d.mt.map(m => { const st = mtStatus(m); return `<span class="pill pill-${m.kind || 'muaythai'} ${st.cls}">${st.icon} ${st.txt}</span>`; }).join('')
       + d.planned.map(p => `<span class="pill pill-plan${past ? ' pill-missed' : ''}">○ ${grEsc(p.time)} run</span>`).join('')
       + (d.uni || []).map(u => `<span class="pill pill-uni">${u.kind === 'exam' ? '📚' : '📝'} ${grEsc(u.kind === 'exam' ? 'Exam' : 'Due')}</span>`).join('')
-      + (!past && d.plan && !d.plan.club && !d.runs.length ? `<span class="pill pill-program">◇ ${grEsc(shortType(d.plan.type))} ${d.plan.distance_km} km</span>` : '')
+      + (!past && d.plan && !d.plan.club && !d.runs.length ? `<span class="pill pill-program"${d.plan_clothing ? ` title="${grEsc('Wear: ' + d.plan_clothing.summary)}"` : ''}>◇ ${grEsc(shortType(d.plan.type))} ${d.plan.distance_km} km${d.plan_clothing ? ` · ${Math.round(d.plan_clothing.feels)}°` : ''}</span>` : '')
       + (!past && d.plan_strength ? `<span class="pill pill-program pill-strength">🏋️ Strength ${d.plan_strength.kind}</span>` : '');
     const empty = !pills ? `<span class="day-empty">${past ? 'Rest' : ''}</span>` : '';
     return `<button class="day-cell${isToday ? ' is-today' : ''}${d.date === selectedDay ? ' is-selected' : ''}" onclick="selectDay('${d.date}')">
@@ -231,7 +243,7 @@ async function renderDayDetail(dateStr) {
         <div class="plan-big" style="font-size:1.6rem;">${pw.distance_km}<small> km</small></div>
         ${pw.target_pace ? `<div class="plan-line">${grEsc(pw.target_pace)}</div>` : ''}
         ${pw.target_hr ? `<div class="plan-line">♥ ${grEsc(pw.target_hr)}</div>` : ''}
-        <p class="plan-desc" style="margin-bottom:0;">${grEsc(pw.description)}</p>${whyLine(pw.why)}</div></div>`;
+        <p class="plan-desc" style="margin-bottom:0;">${grEsc(pw.description)}</p>${whyLine(pw.why)}${wearBlock(d.plan_clothing)}</div></div>`;
   }
   if (!isPast && d.plan_strength) {
     const st = d.plan_strength;

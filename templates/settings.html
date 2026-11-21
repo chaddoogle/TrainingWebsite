@@ -205,6 +205,17 @@
   </div>
 </div>
 
+<!-- Weather -->
+<div class="card">
+  <h2 class="card-title">&#127782; Weather for clothing suggestions</h2>
+  <p style="color:var(--text-muted); margin-bottom:0.8rem;">Where you usually run. Forecasts from Open-Meteo.</p>
+  <div style="display:flex; gap:0.5rem; flex-wrap:wrap; align-items:center;">
+    <input id="wxLocation" value="{{ weather_location }}" placeholder="Town or city" class="form-input" style="max-width:16rem;">
+    <button class="btn btn-primary btn-sm" onclick="setWeatherLocation()">Save</button>
+    <span id="wxMsg" class="muted" style="font-size:0.85rem;"></span>
+  </div>
+</div>
+
 <!-- About -->
 <div class="card">
   <h2 class="card-title">About</h2>

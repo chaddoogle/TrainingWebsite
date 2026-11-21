@@ -92,3 +92,13 @@ function setStyle(key, btn) {
     btn.classList.add('active');
   });
 }
+
+async function setWeatherLocation() {
+  const msg = document.getElementById('wxMsg');
+  msg.textContent = 'Looking it up…';
+  const r = await (await fetch('/api/settings/location', {method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({name: document.getElementById('wxLocation').value})})).json();
+  if (!r.ok) { msg.textContent = r.error; return; }
+  document.getElementById('wxLocation').value = r.location.name;
+  msg.textContent = 'Saved';
+}

@@ -573,3 +573,10 @@ button.sleep-col, button.bal-col { background: none; border: none; padding: 0; f
 
 :root { --mt-strava: #fc5200; }
 :root { --mt-hard: #a78bfa; }
+
+/* What to wear (weather.py) */
+.wear { margin: 0.6rem 0; padding: 0.6rem 0.75rem; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2); font-size: 0.84rem; }
+.wear-head { display: flex; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap; align-items: baseline; font-size: 0.76rem; }
+.wear-kit { margin-top: 0.25rem; }
+.wear-extras { margin: 0.3rem 0 0; padding-left: 1.05rem; color: var(--text-muted); font-size: 0.8rem; line-height: 1.5; }
+.wear-compact { margin: 0.5rem 0 0.7rem; }
