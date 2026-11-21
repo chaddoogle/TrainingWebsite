@@ -606,27 +606,6 @@ button.sleep-col, button.bal-col { background: none; border: none; padding: 0; f
 .st-avatar-pick { display: inline-flex; gap: 0.5rem; align-items: center; font-size: 0.78rem; color: var(--text-muted); margin: 0.2rem 0 0.7rem; }
 .st-avatar-pick select { background: var(--surface-2); border: 1px solid var(--border); border-radius: 6px; color: var(--text); padding: 0.25rem 0.5rem; font: inherit; }
 
-/* Sumi-e ink */
-.af-paper { fill: #f1e8d4; }
-.af-ink-mtn { fill: #2a2424; opacity: 0.85; }
-.af-skin-sumi .af-body-outline path { fill: #f1e8d4; stroke: #141010; stroke-width: 6.5; filter: url(#afRough); }
-.af-skin-sumi .af-body-fill path { fill: #f1e8d4; }
-.af-skin-sumi .af-sumi-face { fill: #f1e8d4; }
-.af-sumi-line { stroke: #141010 !important; stroke-width: 1.1 !important; opacity: 0.7; }
-.af-skin-sumi .af-ink path { stroke: #141010; opacity: 0.55; filter: url(#afRough); }
-.af-skin-sumi .af-wrap { fill: none; stroke: #141010; stroke-width: 2; filter: url(#afRough); }
-.af-skin-sumi .af-wrap-lines { display: none; }
-.af-sumi-face { fill: none; stroke: #141010; stroke-width: 2.4; filter: url(#afRough); }
-.af-sumi-hair { fill: #141010; filter: url(#afRough); }
-.af-sumi-tie { stroke: #b8202e; stroke-width: 2; }
-.af-sumi-brush { stroke: #141010; stroke-width: 2.6; stroke-linecap: round; filter: url(#afRough); }
-.af-sumi-thin { stroke: #141010; stroke-width: 1.1; stroke-linecap: round; }
-.af-ink-wash { opacity: 0.22; }
-.af-hanko { fill: #c8102e; }
-.af-hanko-text { fill: #f1e8d4; font-size: 19px; font-weight: 700; }
-.af-skin-sumi .af-panel-border { stroke: #6b5a3e; stroke-width: 1.5; }
-.af-skin-sumi .af-tag { border-color: #c8102e !important; color: #c8102e; transform: none; border-radius: 2px; font-family: Georgia, serif; }
-
 /* Mech */
 .af-skin-mech .af-body-outline path { fill: #2b313d; stroke: #0b0d12; stroke-width: 4; }
 .af-skin-mech .af-body-fill path { fill: #2b313d; }
@@ -646,3 +625,11 @@ button.sleep-col, button.bal-col { background: none; border: none; padding: 0; f
 .af-skin-mech .af-panel-border { stroke: #f2c200; }
 .af-skin-mech .af-tag { font-family: ui-monospace, monospace; border-radius: 0; }
 :root { --mt-strava: #fc5200; }
+
+/* Guard-stance fighter (fighter-figure.js) */
+.ff-figure { max-width: 250px; }
+.ff-m { transition: opacity .15s, filter .15s; }
+.ff-m-line { cursor: default; }
+.ff-m:hover { filter: brightness(1.12) saturate(1.15); }
+.ff-muscles:hover .ff-m:not(:hover) { opacity: 0.5; }
+.ff-glow-edge { filter: drop-shadow(0 0 1.2px currentColor); }

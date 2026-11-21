@@ -1,6 +1,6 @@
-// Muscle-map avatars for the Strength tab, front and back, each muscle coloured
-// by its rating. Three skins share one body and muscle map: 'sumi' (sumi-e ink,
-// the default), 'mech' and 'marble' (statue). Loaded before strength.js.
+// Standing muscle-map avatars for the Strength tab, front and back, each muscle
+// coloured by its rating: 'marble' (statue) and 'mech'. The guard-stance fighter
+// lives in fighter-figure.js. Loaded before strength.js.
 //
 // Drawing notes
 // - Everything is drawn for the figure's right side (viewer's left, x < 100)
@@ -93,14 +93,6 @@ function afMuscle(key, d, idx, groups, side, colors, skin = 'anime') {
   const g = groups[key];
   const tip = g ? `${g.name}: ${g.score == null ? 'no data' : `${g.level} (${g.score})`}` : key;
   const base = g && g.score != null ? colors[g.level] : null;
-  if (skin === 'sumi') {
-    // Watercolour wash with a rough brush edge
-    const c = base || '#b9b2a6';
-    return `<g class="af-m${base ? '' : ' is-nodata'}" data-group="${key}">
-      <path d="${d}" fill="${c}" fill-opacity="${base ? 0.62 : 0.25}" filter="url(#afRough)" class="af-sumi-wash"/>
-      <path d="${d}" class="af-m-line af-sumi-line"><title>${grEsc(tip)}</title></path>
-    </g>`;
-  }
   let fill = base || '#cfc6d6';
   if (skin === 'marble') fill = base ? afMix(base, '#f3efe8', 0.38) : '#e9e4dc';
   if (skin === 'mech') fill = base ? afMix(base, '#1b212c', 0.5) : '#2b313d';
@@ -165,20 +157,6 @@ function afHeadMech(label, aura) {
   </g>`;
 }
 
-function afHeadSumi(label) {
-  const bun = `<circle cx="100" cy="2" r="7.5" class="af-sumi-hair"/><path d="M93 6 L107 6" class="af-sumi-tie"/>`;
-  if (label === 'Back') {
-    return `<g class="af-head"><path d="${AF_FACE}" class="af-sumi-hair"/>${bun}</g>`;
-  }
-  return `<g class="af-head">
-    <path d="${AF_FACE}" class="af-sumi-face"/>
-    <path d="M80 28 C84 12 116 12 120 28 C112 20 88 20 80 28 Z" class="af-sumi-hair"/>${bun}
-    <path d="M86 35 L96 37.5 M114 35 L104 37.5" class="af-sumi-brush"/>
-    <path d="M88 41 L95 41.5 M112 41 L105 41.5" class="af-sumi-brush"/>
-    <path d="M100.5 44 L101.5 49" class="af-sumi-thin"/><path d="M96 55 L104 55" class="af-sumi-thin"/>
-  </g>`;
-}
-
 function afBackdrop(skin, pid, aura, body) {
   if (skin === 'marble') {
     return `<rect x="16" y="-26" width="168" height="430" rx="12" fill="url(#${pid}museum)"/>
@@ -195,17 +173,10 @@ function afBackdrop(skin, pid, aura, body) {
       <rect x="28" y="-26" width="3" height="300" class="af-mech-light"/><rect x="169" y="-26" width="3" height="300" class="af-mech-light"/>
       <g filter="url(#${pid}a)" class="af-aura" style="stroke:${aura}">${body}</g>`;
   }
-  if (skin === 'sumi') {
-    return `<rect x="16" y="-26" width="168" height="430" class="af-paper"/>
-      <rect x="16" y="-26" width="168" height="430" filter="url(#afPaperGrain)" opacity="0.5"/>
-      <path d="M16 404 L16 330 C40 300 56 320 76 296 C96 280 120 310 140 290 C160 276 176 300 184 296 L184 404 Z" class="af-ink-mtn af-ink-wash" filter="url(#afRough)"/>
-      <g transform="translate(150 368)"><rect x="-13" y="-13" width="26" height="26" rx="2" class="af-hanko"/>
-        <text x="0" y="6.5" text-anchor="middle" class="af-hanko-text">力</text></g>`;
-  }
   return '';
 }
 
-function stAvatarFigure(groups, label, aura, colors, levelText, skin = 'sumi') {
+function stAvatarFigure(groups, label, aura, colors, levelText, skin = 'marble') {
   const muscles = label === 'Back' ? AF_BACK : AF_FRONT;
   const ink = label === 'Back' ? AF_BACK_INK : AF_FRONT_INK;
   const left = muscles.map(([k, d], i) => afMuscle(k, d, i, groups, label, colors, skin)).join('');
@@ -215,8 +186,8 @@ function stAvatarFigure(groups, label, aura, colors, levelText, skin = 'sumi') {
   const body = `<path d="${AF_BODY}"/><path d="${AF_BODY}" transform="${AF_MIRROR}"/>`;
   const fist = `<path d="${AF_FIST}" class="af-wrap"/><g class="af-wrap-lines">${wraps}</g>`;
   const pid = `afp${skin}${label}`;
-  const heads = {marble: () => afHeadMarble(label), mech: () => afHeadMech(label, aura), sumi: () => afHeadSumi(label)};
-  const head = (heads[skin] || heads.sumi)();
+  const heads = {marble: () => afHeadMarble(label), mech: () => afHeadMech(label, aura)};
+  const head = (heads[skin] || heads.marble)();
   const bodyStyle = skin === 'marble' ? ` style="fill:url(#afMarble)"` : '';
   const core = skin === 'mech' && label === 'Front'
     ? `<circle cx="100" cy="98" r="6" class="af-mech-core" style="fill:${aura};stroke:${aura}"/><circle cx="100" cy="98" r="2.4" fill="#fff"/>` : '';
@@ -227,6 +198,7 @@ function stAvatarFigure(groups, label, aura, colors, levelText, skin = 'sumi') {
       <linearGradient id="${pid}museum" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b2722"/><stop offset="1" stop-color="#14110e"/></linearGradient>
       <radialGradient id="${pid}spot" cx="50%" cy="20%" r="70%"><stop offset="0" stop-color="#fff6df" stop-opacity="0.35"/><stop offset="1" stop-color="#fff6df" stop-opacity="0"/></radialGradient>
       <linearGradient id="${pid}steel" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1e2531"/><stop offset="1" stop-color="#0c0f15"/></linearGradient>
+
 
     </defs>
     <g clip-path="url(#${pid}c)">${afBackdrop(skin, pid, aura, body)}</g>
@@ -243,20 +215,13 @@ function stAvatarFigure(groups, label, aura, colors, levelText, skin = 'sumi') {
   </svg><figcaption><span class="af-tag" style="--tag:${aura}">${label}${levelText ? ` · ${levelText}` : ''}</span></figcaption></figure>`;
 }
 
-// Textures and filters shared by both figures: marble veins, mech panel lines,
-// hazard stripes, a rough brush edge and paper grain.
+// Textures shared by all avatars: marble veins, mech panel lines, hazard stripes.
 const AF_MARBLE_DEFS = `<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
   <pattern id="afPanel" width="14" height="14" patternUnits="userSpaceOnUse">
     <path d="M0 0.4 L14 0.4 M0.4 0 L0.4 14" stroke="#000" stroke-width="0.7" opacity="0.45"/>
     <circle cx="3" cy="3" r="0.8" fill="#c9d2df" opacity="0.6"/></pattern>
   <pattern id="afHazard" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
     <rect width="12" height="12" fill="#f2c200"/><rect width="6" height="12" fill="#111"/></pattern>
-  <filter id="afRough" x="-10%" y="-10%" width="120%" height="120%">
-    <feTurbulence type="fractalNoise" baseFrequency="0.09" numOctaves="2" seed="3" result="n"/>
-    <feDisplacementMap in="SourceGraphic" in2="n" scale="3.2"/></filter>
-  <filter id="afPaperGrain" x="0" y="0" width="100%" height="100%">
-    <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="11"/>
-    <feColorMatrix type="matrix" values="0 0 0 0 0.5  0 0 0 0 0.42  0 0 0 0 0.3  0 0 0 0.25 0"/></filter>
 
   <filter id="afMarbleNoise" x="0" y="0" width="100%" height="100%">
     <feTurbulence type="fractalNoise" baseFrequency="0.012 0.035" numOctaves="4" seed="7"/>

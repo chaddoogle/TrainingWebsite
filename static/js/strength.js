@@ -11,14 +11,15 @@ function stColor(g) {
   return ST_LEVEL_COLORS[g.level] || '#8a94a6';
 }
 
-// ── Avatar: 'sumi' (default), 'mech' or 'marble' — drawn by strength-figure.js ─
-const ST_SKINS = ['sumi', 'mech', 'marble'];
-let stFigureStyle = 'sumi';
-try { stFigureStyle = localStorage.getItem('stFigureStyle') || 'sumi'; } catch (e) { /* storage unavailable */ }
-if (!ST_SKINS.includes(stFigureStyle)) stFigureStyle = 'sumi';
+// ── Avatar: guard-stance fighter in marble or mech (fighter-figure.js), or the
+// standing marble / mech figures (strength-figure.js). Default: marble fighter.
+const ST_SKINS = ['fighter-marble', 'fighter-mech', 'marble', 'mech'];
+let stFigureStyle = 'fighter-marble';
+try { stFigureStyle = localStorage.getItem('stFigureStyle') || 'fighter-marble'; } catch (e) { /* storage unavailable */ }
+if (!ST_SKINS.includes(stFigureStyle)) stFigureStyle = 'fighter-marble';
 
 function setFigureStyle(style) {
-  stFigureStyle = ST_SKINS.includes(style) ? style : 'sumi';
+  stFigureStyle = ST_SKINS.includes(style) ? style : 'fighter-marble';
   try { localStorage.setItem('stFigureStyle', stFigureStyle); } catch (e) { /* storage unavailable */ }
   if (stData) stRenderBodies(stData);
 }
@@ -26,9 +27,13 @@ function setFigureStyle(style) {
 function stRenderBodies(d) {
   const aura = (d.overall_level && ST_LEVEL_COLORS[d.overall_level]) || '#8a94a6';
   const level = d.overall_level ? `${d.overall_level} ${d.overall}` : '';
-  document.getElementById('stBodies').innerHTML = AF_MARBLE_DEFS
-    + stAvatarFigure(d.groups, 'Front', aura, ST_LEVEL_COLORS, level, stFigureStyle)
-    + stAvatarFigure(d.groups, 'Back', aura, ST_LEVEL_COLORS, '', stFigureStyle);
+  const fighter = stFigureStyle.startsWith('fighter-');
+  const style = fighter ? stFigureStyle.slice(8) : stFigureStyle;
+  document.getElementById('stBodies').innerHTML = AF_MARBLE_DEFS + (fighter
+    ? FF_DEFS + stFighterFigure(d.groups, 'Front', aura, ST_LEVEL_COLORS, level, style)
+              + stFighterFigure(d.groups, 'Back', aura, ST_LEVEL_COLORS, '', style)
+    : stAvatarFigure(d.groups, 'Front', aura, ST_LEVEL_COLORS, level, style)
+      + stAvatarFigure(d.groups, 'Back', aura, ST_LEVEL_COLORS, '', style));
   const sel = document.getElementById('stStyleSelect');
   if (sel) sel.value = stFigureStyle;
 }
