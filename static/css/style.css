@@ -506,8 +506,15 @@ button.sleep-col, button.bal-col { background: none; border: none; padding: 0; f
 .st-figure { margin: 0; flex: 1; max-width: 190px; text-align: center; }
 .st-figure svg { width: 100%; height: auto; }
 .st-figure figcaption { font-size: 0.75rem; color: var(--text-muted); }
-.st-region { transition: opacity .15s; cursor: default; }
-.st-region:hover { opacity: 0.75; }
+.st-body path, .st-body ellipse { fill: var(--surface-2); stroke: var(--border); stroke-width: 1.2; stroke-linejoin: round; }
+.st-region { stroke: var(--bg); stroke-width: 0.9; stroke-linejoin: round; transition: filter .15s, opacity .15s; cursor: default; }
+.st-region:hover { filter: brightness(1.18); }
+.st-muscles:hover .st-region:not(:hover) { opacity: 0.55; }
+.st-midline { stroke: var(--bg); stroke-width: 0.8; opacity: 0.6; pointer-events: none; }
+.st-shade { pointer-events: none; }
+.st-region.is-nodata { stroke: var(--border); stroke-dasharray: 2 2; }
+:root { --st-nodata: rgba(140, 150, 170, 0.18); }
+[data-theme="light"] { --st-nodata: rgba(90, 100, 120, 0.14); }
 .st-group { display: grid; grid-template-columns: 9.5rem 1fr 7.5rem; gap: 0.6rem; align-items: center; padding: 0.28rem 0; font-size: 0.85rem; }
 .st-group.is-weak .st-group-name { font-weight: 600; }
 .st-weak-chip { font-size: 0.65rem; padding: 0 0.4rem; color: var(--warning); }
