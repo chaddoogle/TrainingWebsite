@@ -147,8 +147,10 @@ function stFigure(muscles, groups, label, aura) {
 function stRenderBodies(d) {
   const aura = (d.overall_level && ST_LEVEL_COLORS[d.overall_level]) || '#8a94a6';
   const level = d.overall_level ? `${d.overall_level} ${d.overall}` : '';
-  document.getElementById('stBodies').innerHTML = stFigureStyle === 'anime' && typeof stAnimeFigure === 'function'
-    ? stAnimeFigure(d.groups, 'Front', aura, ST_LEVEL_COLORS, level) + stAnimeFigure(d.groups, 'Back', aura, ST_LEVEL_COLORS, '')
+  const skin = ['anime', 'marble', 'neon'].includes(stFigureStyle) ? stFigureStyle : null;
+  document.getElementById('stBodies').innerHTML = skin && typeof stAnimeFigure === 'function'
+    ? (skin === 'marble' ? AF_MARBLE_DEFS : '')
+      + stAnimeFigure(d.groups, 'Front', aura, ST_LEVEL_COLORS, level, skin) + stAnimeFigure(d.groups, 'Back', aura, ST_LEVEL_COLORS, '', skin)
     : stFigure(ST_FRONT_MUSCLES, d.groups, 'Front', aura) + stFigure(ST_BACK_MUSCLES, d.groups, 'Back', aura);
   document.querySelectorAll('.st-style-btn').forEach(b => b.classList.toggle('active', b.dataset.style === stFigureStyle));
 }

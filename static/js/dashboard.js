@@ -684,46 +684,79 @@ async function deleteEvent(id) {
 
 // ── Marathon pace tracker ─────────────────────────────────────────────────────
 let marathonChart = null;
+const MT_COLORS = {races: '--success', hard: '--mt-hard', garmin: '--warning', hr: '--text-muted'};
 function mtFmt(sec) {
   if (sec == null) return null;
   const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60);
   return `${h}:${String(m).padStart(2, '0')}`;
 }
+function mtGap(g) {
+  if (g == null) return '';
+  const css = getComputedStyle(document.documentElement);
+  const col = css.getPropertyValue(g > 0 ? '--warning' : '--success').trim();
+  return `<strong style="color:${col}">${g > 0 ? '+' + g + ' min' : Math.abs(g) + ' min under'}</strong>`;
+}
 async function loadMarathon() {
   const d = await (await fetch('/api/marathon')).json();
   const card = document.getElementById('marathonCard');
-  if (!d.ok || (!d.hard_efforts && !d.training)) { card.style.display = 'none'; return; }
+  if (!d.ok || (!d.event && !d.best)) { card.style.display = 'none'; return; }
   card.style.display = '';
-  const css = getComputedStyle(document.documentElement);
-  const accent = css.getPropertyValue('--accent').trim(), muted = css.getPropertyValue('--text-muted').trim();
-  const ok = css.getPropertyValue('--success').trim(), warn = css.getPropertyValue('--warning').trim();
+  const css = getComputedStyle(document.documentElement), v = n => css.getPropertyValue(n).trim();
   document.getElementById('mtSub').textContent = d.event
     ? `${d.event.name} · ${d.event.weeks_to_go} weeks to go${d.goal ? ` · goal ${d.goal.time.replace(/:00$/, '')} (${d.goal.pace})` : ''}` : '';
-  const tile = (label, p, col) => !p ? `<div class="mt-tile"><div class="eyebrow">${label}</div><div class="muted">Not enough data yet</div></div>` : `
-    <div class="mt-tile"><div class="eyebrow">${label}</div>
-      <div class="mt-time" style="color:${col}">${p.time}</div>
-      <div class="plan-line">${grEsc(p.pace)}${p.gap_min != null ? ` · <strong style="color:${p.gap_min > 0 ? warn : ok}">${p.gap_min > 0 ? '+' + p.gap_min + ' min vs goal' : Math.abs(p.gap_min) + ' min under goal'}</strong>` : ''}</div>
-      <div class="why-line" style="margin:0.3rem 0 0;">From ${grEsc(p.from)}</div></div>`;
-  document.getElementById('mtGrid').innerHTML = tile('From hard efforts', d.hard_efforts, accent) + tile('From training paces & HR', d.training, muted)
-    + `<div class="mt-tile"><div class="eyebrow">Last 4 weeks</div><div class="plan-line"><strong>${d.weekly_km}</strong> km/week</div>
-       <div class="plan-line">Longest run <strong>${d.longest_km}</strong> km</div></div>`;
-  document.getElementById('mtNotes').innerHTML = (d.notes || []).map(n => `<p class="why-line">${grEsc(n)}</p>`).join('');
+  const best = d.best ? `<div class="mt-best">
+      <div class="eyebrow">Best estimate</div>
+      <div class="mt-time" style="color:${v('--accent')}">${d.best.time}</div>
+      <div class="plan-line">${grEsc(d.best.pace)}${d.goal ? ' · ' + mtGap(d.best.gap_min) + ' vs goal' : ''}</div>
+      ${d.sources.length > 1 ? `<div class="why-line" style="margin:0.25rem 0 0;">Range ${d.best.low} – ${d.best.high}</div>` : ''}
+      <div class="why-line" style="margin:0.25rem 0 0;">${d.weekly_km} km/week · longest run ${d.longest_km} km (6 wks)</div>
+    </div>` : `<div class="mt-best"><div class="eyebrow">Best estimate</div><div class="muted">Not enough data yet — add a race below.</div></div>`;
+  const rows = d.sources.map(s => `<div class="mt-src">
+      <span class="mt-dot" style="background:${v(MT_COLORS[s.key])}"></span>
+      <div class="mt-src-main"><div><strong>${grEsc(s.label)}</strong> <span class="muted">· ${s.share}% of estimate</span></div>
+        <div class="why-line" style="margin:0;">${grEsc(s.from)}</div></div>
+      <div class="mt-src-time"><strong>${s.time}</strong><div class="why-line" style="margin:0;">${d.goal ? mtGap(s.gap_min) : grEsc(s.pace)}</div></div>
+    </div>`).join('');
+  document.getElementById('mtGrid').innerHTML = `${best}<div class="mt-sources">${rows || '<p class="muted">No sources yet.</p>'}</div>`;
+  document.getElementById('mtNotes').innerHTML = (d.notes || []).map(n => `<p class="why-line">${grEsc(n)}</p>`).join('')
+    + `<p class="why-line">Times up to the half use Riegel's formula; half → marathon uses ×${d.fade_ratio} for your weekly volume
+       (Vickers &amp; Vertosick found plain Riegel runs 10+ min fast at the marathon for recreational runners).</p>`;
+  document.getElementById('mtResults').innerHTML = (d.results || []).map(r => `<span class="chip">${grEsc(r.name || 'Race')} ·
+      ${r.distance_km} km in ${grDuration(r.time_sec)} · ${grDate(r.date, {day: 'numeric', month: 'short'})}
+      <button class="mt-x" title="Remove" onclick="mtDeleteResult(${r.id})">×</button></span>`).join('');
+
   const labels = d.trend.map(t => grDate(t.week_end, {day: 'numeric', month: 'short'}));
-  const ds = [
-    {label: 'From hard efforts', data: d.trend.map(t => t.hard_efforts), borderColor: accent, backgroundColor: accent, spanGaps: true, tension: 0.3},
-    {label: 'From training', data: d.trend.map(t => t.training), borderColor: muted, backgroundColor: muted, borderDash: [5, 4], spanGaps: true, tension: 0.3},
-  ];
-  if (d.goal) ds.push({label: `Goal ${d.goal.time.replace(/:00$/, '')}`, data: d.trend.map(() => d.goal.seconds), borderColor: ok,
-                       borderWidth: 1.5, pointRadius: 0, borderDash: [2, 3]});
+  const line = (key, label, extra) => ({label, data: d.trend.map(t => t[key] ?? null), borderColor: v(MT_COLORS[key] || '--accent'),
+    backgroundColor: v(MT_COLORS[key] || '--accent'), spanGaps: true, tension: 0.3, borderWidth: 1.5, pointRadius: 2, ...extra});
+  const ds = [{label: 'Best estimate', data: d.trend.map(t => t.best), borderColor: v('--accent'), backgroundColor: v('--accent'),
+               borderWidth: 3, tension: 0.3, spanGaps: true, pointRadius: 3}];
+  for (const [k, l] of [['races', 'Races'], ['hard', 'Hard runs'], ['hr', 'Pace vs HR']])
+    if (d.trend.some(t => t[k])) ds.push(line(k, l, {borderDash: [4, 3]}));
+  if (d.goal) ds.push({label: `Goal ${d.goal.time.replace(/:00$/, '')}`, data: d.trend.map(() => d.goal.seconds),
+                       borderColor: v('--success'), borderWidth: 1.5, pointRadius: 0, borderDash: [2, 3]});
   if (marathonChart) marathonChart.destroy();
   if (typeof Chart === 'undefined') return;
   marathonChart = new Chart(document.getElementById('marathonChart'), {
     type: 'line', data: {labels, datasets: ds},
     options: {responsive: true, maintainAspectRatio: false,
-      plugins: {legend: {labels: {boxWidth: 12, color: muted}},
+      plugins: {legend: {labels: {boxWidth: 12, color: v('--text-muted')}},
                 tooltip: {callbacks: {label: c => `${c.dataset.label}: ${mtFmt(c.parsed.y)}`}}},
-      scales: {x: {grid: {display: false}}, y: {reverse: true, ticks: {callback: v => mtFmt(v)}, title: {display: true, text: 'Predicted time (faster ↑)', color: muted}}}},
+      scales: {x: {grid: {display: false}},
+               y: {reverse: true, ticks: {callback: x => mtFmt(x)}, title: {display: true, text: 'Predicted time (faster ↑)', color: v('--text-muted')}}}},
   });
+}
+async function mtAddResult() {
+  const body = {name: document.getElementById('mtName').value, distance_km: document.getElementById('mtDist').value,
+                time: document.getElementById('mtTime').value, date: document.getElementById('mtDate').value};
+  const r = await (await fetch('/api/marathon/results', {method: 'POST', headers: {'Content-Type': 'application/json'},
+                                                          body: JSON.stringify(body)})).json();
+  if (!r.ok) { alert(r.error); return; }
+  document.getElementById('mtTime').value = ''; document.getElementById('mtName').value = '';
+  loadMarathon();
+}
+async function mtDeleteResult(id) {
+  await fetch(`/api/marathon/results/${id}`, {method: 'DELETE'});
+  loadMarathon();
 }
 
 // ── Init ──────────────────────────────────────────────────────────────────────

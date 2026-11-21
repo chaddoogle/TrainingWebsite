@@ -67,6 +67,7 @@ def _json_body():
 
 db.init_db()
 strength.init_table()
+marathon.init_table()
 db.seed_defaults()
 db.seed_goal_time()
 app.jinja_env.globals['guess_kind'] = db.guess_session_kind
@@ -815,6 +816,30 @@ def api_marathon():
     return jsonify({"ok": True, **marathon.status()})
 
 
+@app.route("/api/marathon/results", methods=["POST"])
+def api_marathon_add_result():
+    """Add a race / parkrun / time trial: {date, name, distance_km, time: "h:mm:ss" or "mm:ss"}."""
+    data = _json_body()
+    parts = [float(p) for p in str(data["time"]).strip().split(":")]
+    if not 2 <= len(parts) <= 3:
+        return jsonify({"ok": False, "error": "Time must be mm:ss or h:mm:ss"}), 400
+    secs = parts[0] * 3600 + parts[1] * 60 + parts[2] if len(parts) == 3 else parts[0] * 60 + parts[1]
+    day = _date_cls.fromisoformat(str(data.get("date") or _date_cls.today().isoformat())[:10])
+    if day > _date_cls.today():
+        return jsonify({"ok": False, "error": "That date is in the future"}), 400
+    try:
+        marathon.add_result(day.isoformat(), str(data.get("name") or "").strip()[:80], float(data["distance_km"]), secs)
+    except ValueError as e:
+        return jsonify({"ok": False, "error": str(e)}), 400
+    return jsonify({"ok": True})
+
+
+@app.route("/api/marathon/results/<int:rid>", methods=["DELETE"])
+def api_marathon_delete_result(rid):
+    marathon.delete_result(rid)
+    return jsonify({"ok": True})
+
+
 # ── Strength ──────────────────────────────────────────────────────────────────
 
 @app.route("/api/strength")
@@ -1138,7 +1163,7 @@ def api_sync_step(step):
         if step == "garmin_health":
             out = {}
             for name, fn in (("wellness", garmin.sync_wellness), ("hr_zones", garmin.fetch_hr_zones),
-                             ("weight", garmin.sync_weight)):
+                             ("weight", garmin.sync_weight), ("race_predictions", garmin.sync_race_predictions)):
                 try:
                     r = fn()
                     out[name] = r if isinstance(r, (int, float, str, type(None))) else True

@@ -545,7 +545,19 @@ button.sleep-col, button.bal-col { background: none; border: none; padding: 0; f
 .st-other summary { cursor: pointer; color: var(--text-muted); margin-bottom: 0.5rem; }
 
 /* Marathon pace tracker */
-.mt-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin-bottom: 1rem; }
+.mt-grid { display: grid; grid-template-columns: minmax(200px, 0.8fr) 2fr; gap: 1rem; margin-bottom: 1rem; }
+@media (max-width: 760px) { .mt-grid { grid-template-columns: 1fr; } }
+.mt-best { background: var(--surface-2); border-radius: 10px; padding: 0.9rem 1rem; }
+.mt-sources { display: flex; flex-direction: column; gap: 0.35rem; }
+.mt-src { display: grid; grid-template-columns: 10px 1fr auto; gap: 0.7rem; align-items: center; padding: 0.5rem 0.7rem; border: 1px solid var(--border); border-radius: 8px; font-size: 0.86rem; }
+.mt-dot { width: 10px; height: 10px; border-radius: 50%; }
+.mt-src-time { text-align: right; font-variant-numeric: tabular-nums; }
+.mt-add { margin-top: 0.8rem; font-size: 0.86rem; }
+.mt-add summary { cursor: pointer; color: var(--accent); }
+.mt-add-row { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.6rem 0; }
+.mt-add-row input, .mt-add-row select { background: var(--surface-2); border: 1px solid var(--border); border-radius: 6px; color: var(--text); padding: 0.35rem 0.5rem; font: inherit; }
+.mt-results { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.mt-x { background: none; border: 0; color: var(--text-muted); cursor: pointer; padding: 0 0 0 0.3rem; }
 .mt-tile { background: var(--surface-2); border-radius: 10px; padding: 0.8rem 1rem; }
 .mt-time { font-size: 1.9rem; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.2; }
 .mt-chart { position: relative; height: 220px; }
@@ -618,3 +630,41 @@ button.sleep-col, button.bal-col { background: none; border: none; padding: 0; f
 .af-ink-thin { fill: none; stroke: var(--ink); stroke-width: 1; stroke-linecap: round; }
 .af-tag { display: inline-block; margin-top: 0.4rem; padding: 0.15rem 0.7rem; border: 2px solid var(--tag); border-radius: 4px;
   transform: skewX(-12deg); font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; font-size: 0.72rem; color: var(--text); }
+
+/* Marble statue skin */
+.af-skin-marble { --ink: #4a4239; }
+.af-skin-marble .af-body-outline path { fill: #efebe4; stroke: #5d554a; stroke-width: 2.6; }
+.af-skin-marble .af-body-fill path, .af-skin-marble .af-marble-skin { fill: url(#afMarble); }
+.af-skin-marble .af-m-line { stroke: #6b6256; stroke-width: 0.9; }
+.af-skin-marble .af-ink path { stroke: #6b6256; opacity: 0.55; stroke-width: 0.8; }
+.af-skin-marble .af-wrap { fill: #ece7df; stroke: #5d554a; }
+.af-skin-marble .af-wrap-lines { display: none; }
+.af-skin-marble .af-panel-border { stroke: #6b5a3e; }
+.af-marble-skin { fill: #efebe4; stroke: #5d554a; stroke-width: 1.4; }
+.af-marble-shade { fill: #cfc7bb; }
+.af-marble-curls circle { fill: #e3ddd3; stroke: #5d554a; stroke-width: 1.1; }
+.af-laurel ellipse { fill: #c9a645; stroke: #6b5a1e; stroke-width: 0.7; }
+.af-marble-line { fill: none; stroke: #6b6256; stroke-width: 1; stroke-linecap: round; }
+.af-marble-eye { fill: #f6f3ee; stroke: #6b6256; stroke-width: 0.8; }
+.af-pedestal { fill: #cfc7bb; stroke: #5d554a; stroke-width: 1.4; }
+.af-pedestal-top { fill: #e3ddd3; stroke: #5d554a; stroke-width: 1.2; }
+.af-skin-marble .af-tag { border-color: #c9a645 !important; font-family: Georgia, 'Times New Roman', serif; letter-spacing: 0.14em; transform: none; }
+
+/* Neon skin */
+.af-skin-neon .af-body-outline path { fill: #0d0820; stroke: #7cf6ff; stroke-width: 2.2; filter: drop-shadow(0 0 2px #7cf6ff); }
+.af-skin-neon .af-body-fill path { fill: #0d0820; }
+.af-neon-m { stroke-width: 1.4; filter: drop-shadow(0 0 2.5px currentColor); }
+.af-skin-neon .af-m { color: inherit; }
+.af-skin-neon .af-m.is-nodata .af-neon-m { stroke-dasharray: 3 2; filter: none; }
+.af-skin-neon .af-ink path { stroke: #7cf6ff; opacity: 0.45; stroke-width: 0.7; }
+.af-skin-neon .af-wrap { fill: #0d0820; stroke: #ff4fd8; filter: drop-shadow(0 0 2px #ff4fd8); }
+.af-skin-neon .af-wrap-lines path { stroke: #ff4fd8; opacity: 0.8; }
+.af-skin-neon .af-panel-border { stroke: #ff4fd8; }
+.af-neon-grid path { fill: none; stroke-width: 0.6; opacity: 0.45; }
+.af-neon-helmet { fill: #0d0820; stroke: #7cf6ff; stroke-width: 1.8; filter: drop-shadow(0 0 2px #7cf6ff); }
+.af-neon-line { fill: none; stroke: #7cf6ff; stroke-width: 0.8; opacity: 0.6; }
+.af-neon-visor { fill-opacity: 0.85; stroke-width: 1.2; filter: drop-shadow(0 0 4px currentColor); }
+.af-neon-scan { stroke: #fff; stroke-width: 0.8; opacity: 0.8; }
+.af-skin-neon .af-tag { box-shadow: 0 0 8px var(--tag); }
+
+:root { --mt-hard: #a78bfa; }

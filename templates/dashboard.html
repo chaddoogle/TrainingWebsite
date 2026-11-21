@@ -88,6 +88,18 @@
   <div class="mt-grid" id="mtGrid"></div>
   <div class="mt-chart"><canvas id="marathonChart"></canvas></div>
   <div id="mtNotes"></div>
+  <details class="mt-add">
+    <summary>Add a race, parkrun or time trial</summary>
+    <div class="mt-add-row">
+      <input id="mtName" placeholder="e.g. Bushy parkrun" maxlength="80">
+      <select id="mtDist"><option value="5">5k</option><option value="10">10k</option><option value="16.09">10 mile</option>
+        <option value="21.0975">Half marathon</option><option value="42.195">Marathon</option></select>
+      <input id="mtTime" placeholder="mm:ss or h:mm:ss" style="width:8rem;">
+      <input id="mtDate" type="date">
+      <button class="btn btn-primary btn-sm" onclick="mtAddResult()">Add</button>
+    </div>
+    <div id="mtResults" class="mt-results"></div>
+  </details>
 </section>
 
 <!-- Body: injuries + weight -->

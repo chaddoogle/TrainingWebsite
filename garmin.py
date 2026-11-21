@@ -69,6 +69,23 @@ def sync_activities():
     return added
 
 
+def sync_race_predictions():
+    """Garmin's own race predictor (from VO2max). Cached in user_settings as JSON
+    with the marathon time in seconds; marathon.py shows it as one estimate."""
+    import json
+    client = _get_client()
+    data = client.get_race_predictions() or {}
+    if isinstance(data, list):
+        data = data[-1] if data else {}
+    marathon = data.get("timeMarathon")
+    if not marathon:
+        return None
+    db.set_setting("garmin_race_predictions", json.dumps({
+        "date": data.get("calendarDate") or date.today().isoformat(), "marathon": int(marathon),
+        "half": data.get("timeHalfMarathon"), "10k": data.get("time10K"), "5k": data.get("time5K")}))
+    return int(marathon)
+
+
 def sync_wellness(days=30):
     """Sync daily wellness data into garmin_daily table."""
     client = _get_client()

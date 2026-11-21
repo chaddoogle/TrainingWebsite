@@ -150,6 +150,17 @@ def goal_seconds(ev):
 
 
 def predicted_seconds(p, dist):
+    """Race-time prediction. For the marathon, use the tracker's blended estimate
+    (races, hard runs, Garmin, pace vs HR, with the marathon fade correction)
+    so the dashboard shows one number; plain Riegel from 5K fitness otherwise."""
+    if dist >= 40:
+        try:
+            import marathon
+            best = marathon.cached_best()
+            if best:
+                return best
+        except Exception as e:
+            print(f"[plan] marathon estimate: {e}")
     return p["five_k_sec"] * (dist / 5) ** 1.06
 
 
