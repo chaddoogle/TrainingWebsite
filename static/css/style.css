@@ -584,3 +584,37 @@ button.sleep-col, button.bal-col { background: none; border: none; padding: 0; f
    mirrored halves meet is hidden and only the outer outline shows */
 .st-body-outline path { stroke-width: 2.4; }
 .st-body-fill path { stroke: none !important; }
+
+/* Anime fighter figure (strength-figure.js) */
+.af-figure { max-width: 230px; }
+.af-figure { --ink: #160b22; --skin: #f7d6bd; --skin-sh: #e3aa8c; --hair: #262a55; --hair-hl: #5b64b8; --band: #e5354a; --wrap: #f4f1ea; }
+.af-panel { fill: var(--surface-2); }
+.af-panel-border { fill: none; stroke: var(--ink); stroke-width: 2.2; }
+[data-theme="light"] .af-panel { fill: #fbf7f2; }
+.af-dots { opacity: 0.5; }
+.af-figure pattern circle { fill: var(--text-muted); }
+.af-speed path { fill: var(--text-muted); opacity: 0.32; }
+.af-aura path { fill: none; stroke-width: 9; opacity: 0.85; }
+.af-body-outline path { fill: var(--skin); stroke: var(--ink); stroke-width: 4.4; stroke-linejoin: round; }
+.af-body-fill path { fill: var(--skin); stroke: none; }
+.af-m-line { fill: transparent; stroke: var(--ink); stroke-width: 1.5; stroke-linejoin: round; cursor: default; }
+.af-m.is-nodata .af-m-line { stroke-dasharray: 3 2.2; }
+.af-m { transition: opacity .15s, filter .15s; }
+.af-m:hover { filter: brightness(1.12) saturate(1.15); }
+.af-muscles:hover .af-m:not(:hover) { opacity: 0.5; }
+.af-ink path { fill: none; stroke: var(--ink); stroke-width: 1.1; stroke-linecap: round; opacity: 0.85; pointer-events: none; }
+.af-wrap { fill: var(--wrap); stroke: var(--ink); stroke-width: 1.6; stroke-linejoin: round; }
+.af-wrap-lines path { fill: none; stroke: var(--ink); stroke-width: 0.9; opacity: 0.55; }
+.af-fists, .af-head { pointer-events: none; }
+.af-skin { fill: var(--skin); stroke: var(--ink); stroke-width: 1.8; stroke-linejoin: round; }
+.af-skin-sh { fill: var(--skin-sh); }
+.af-hair { fill: var(--hair); stroke: var(--ink); stroke-width: 1.7; stroke-linejoin: round; }
+.af-hair-hl { fill: none; stroke: var(--hair-hl); stroke-width: 2.2; stroke-linecap: round; opacity: 0.8; }
+.af-band { fill: var(--band); stroke: var(--ink); stroke-width: 1.5; stroke-linejoin: round; }
+.af-brow { stroke: var(--ink); stroke-width: 2.4; stroke-linecap: round; }
+.af-eye { fill: #fff; stroke: var(--ink); stroke-width: 0.9; stroke-linejoin: round; }
+.af-lash { fill: none; stroke: var(--ink); stroke-width: 2; stroke-linecap: round; }
+.af-pupil { fill: var(--ink); }
+.af-ink-thin { fill: none; stroke: var(--ink); stroke-width: 1; stroke-linecap: round; }
+.af-tag { display: inline-block; margin-top: 0.4rem; padding: 0.15rem 0.7rem; border: 2px solid var(--tag); border-radius: 4px;
+  transform: skewX(-12deg); font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; font-size: 0.72rem; color: var(--text); }

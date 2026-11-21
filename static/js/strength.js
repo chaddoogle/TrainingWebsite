@@ -112,7 +112,7 @@ function stHead(label, anime) {
 }
 
 function stFigure(muscles, groups, label, aura) {
-  const anime = stFigureStyle === 'anime';
+  const anime = false;
   const one = muscles.filter(m => !m[2]).map(m => stRegion(m[0], m[1], groups)).join('');
   const half = muscles.filter(m => m[2]).map(m => stRegion(m[0], m[1], groups)).join('');
   // Shading laid over every muscle, ignoring the mouse
@@ -146,8 +146,10 @@ function stFigure(muscles, groups, label, aura) {
 
 function stRenderBodies(d) {
   const aura = (d.overall_level && ST_LEVEL_COLORS[d.overall_level]) || '#8a94a6';
-  document.getElementById('stBodies').innerHTML =
-    stFigure(ST_FRONT_MUSCLES, d.groups, 'Front', aura) + stFigure(ST_BACK_MUSCLES, d.groups, 'Back', aura);
+  const level = d.overall_level ? `${d.overall_level} ${d.overall}` : '';
+  document.getElementById('stBodies').innerHTML = stFigureStyle === 'anime' && typeof stAnimeFigure === 'function'
+    ? stAnimeFigure(d.groups, 'Front', aura, ST_LEVEL_COLORS, level) + stAnimeFigure(d.groups, 'Back', aura, ST_LEVEL_COLORS, '')
+    : stFigure(ST_FRONT_MUSCLES, d.groups, 'Front', aura) + stFigure(ST_BACK_MUSCLES, d.groups, 'Back', aura);
   document.querySelectorAll('.st-style-btn').forEach(b => b.classList.toggle('active', b.dataset.style === stFigureStyle));
 }
 
