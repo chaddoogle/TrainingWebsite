@@ -834,6 +834,23 @@ def api_marathon_add_result():
     return jsonify({"ok": True})
 
 
+@app.route("/api/marathon/strava", methods=["POST"])
+def api_marathon_strava():
+    """Strava's marathon prediction, typed in: {time: "h:mm:ss"} or {time: ""} to clear."""
+    t = str(_json_body().get("time") or "").strip()
+    if not t:
+        marathon.set_strava_prediction(None)
+        return jsonify({"ok": True})
+    parts = [float(x) for x in t.split(":")]
+    if len(parts) != 3:
+        return jsonify({"ok": False, "error": "Use h:mm:ss, e.g. 4:15:06"}), 400
+    try:
+        marathon.set_strava_prediction(parts[0] * 3600 + parts[1] * 60 + parts[2])
+    except ValueError as e:
+        return jsonify({"ok": False, "error": str(e)}), 400
+    return jsonify({"ok": True})
+
+
 @app.route("/api/marathon/results/<int:rid>", methods=["DELETE"])
 def api_marathon_delete_result(rid):
     marathon.delete_result(rid)

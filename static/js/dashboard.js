@@ -684,7 +684,7 @@ async function deleteEvent(id) {
 
 // ── Marathon pace tracker ─────────────────────────────────────────────────────
 let marathonChart = null;
-const MT_COLORS = {races: '--success', hard: '--mt-hard', garmin: '--warning', hr: '--text-muted'};
+const MT_COLORS = {races: '--success', hard: '--mt-hard', garmin: '--warning', strava: '--mt-strava', hr: '--text-muted'};
 function mtFmt(sec) {
   if (sec == null) return null;
   const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60);
@@ -719,8 +719,10 @@ async function loadMarathon() {
     </div>`).join('');
   document.getElementById('mtGrid').innerHTML = `${best}<div class="mt-sources">${rows || '<p class="muted">No sources yet.</p>'}</div>`;
   document.getElementById('mtNotes').innerHTML = (d.notes || []).map(n => `<p class="why-line">${grEsc(n)}</p>`).join('')
-    + `<p class="why-line">Times up to the half use Riegel's formula; half → marathon uses ×${d.fade_ratio} for your weekly volume
-       (Vickers &amp; Vertosick found plain Riegel runs 10+ min fast at the marathon for recreational runners).</p>`;
+    + `<p class="why-line">Shorter efforts scale to the half with fade ${d.fade_k}${d.fade_from_garmin ? ' (calibrated from your Garmin 5K and half predictions)' : ''},
+       then half → marathon ×${d.fade_ratio} for your weekly volume (Vickers &amp; Vertosick found plain Riegel runs 10+ min fast at the marathon).</p>`;
+  const sv = document.getElementById('mtStrava');
+  if (sv && d.strava_prediction && !sv.value) sv.value = mtFmtFull(d.strava_prediction);
   document.getElementById('mtResults').innerHTML = (d.results || []).map(r => `<span class="chip">${grEsc(r.name || 'Race')} ·
       ${r.distance_km} km in ${grDuration(r.time_sec)} · ${grDate(r.date, {day: 'numeric', month: 'short'})}
       <button class="mt-x" title="Remove" onclick="mtDeleteResult(${r.id})">×</button></span>`).join('');
@@ -752,6 +754,16 @@ async function mtAddResult() {
                                                           body: JSON.stringify(body)})).json();
   if (!r.ok) { alert(r.error); return; }
   document.getElementById('mtTime').value = ''; document.getElementById('mtName').value = '';
+  loadMarathon();
+}
+function mtFmtFull(sec) {
+  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), x = Math.round(sec % 60);
+  return `${h}:${String(m).padStart(2, '0')}:${String(x).padStart(2, '0')}`;
+}
+async function mtSetStrava() {
+  const r = await (await fetch('/api/marathon/strava', {method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({time: document.getElementById('mtStrava').value})})).json();
+  if (!r.ok) { alert(r.error); return; }
   loadMarathon();
 }
 async function mtDeleteResult(id) {

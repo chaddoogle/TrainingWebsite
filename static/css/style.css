@@ -758,3 +758,4 @@ button.sleep-col, button.bal-col { background: none; border: none; padding: 0; f
 .af-mech-core { stroke-width: 1.5; }
 .af-skin-mech .af-panel-border { stroke: #f2c200; }
 .af-skin-mech .af-tag { font-family: ui-monospace, monospace; border-radius: 0; }
+:root { --mt-strava: #fc5200; }

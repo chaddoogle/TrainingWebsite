@@ -14,12 +14,17 @@ Sources (each converted to a marathon time, then blended by how much it's worth)
                         most recreational runners can hold for 3.5 h+, allowing
                         for heart-rate drift) over your steady 5 km+ runs. Weight 1.
 
-Durability. Until your long runs reach ~30 km, every source except Garmin is
-slowed by 0.5 % per km short (up to 7 %): that's where an under-trained
-marathon loses its time, in the last 10 km.
+Durability. Until your long runs reach ~30 km, the sources built from your own
+runs are slowed by 0.25 % per km short (up to 4 %): that's where an under-trained
+marathon loses its time, in the last 10 km. Garmin's and Strava's predictions are
+used as they come. Calibrated against George's Garmin (3:46:27) and Strava
+(4:15:06) marathon predictions, Nov 2026.
 
-Converting to the marathon. Riegel's formula T2 = T1 × (D2/D1)^1.06 is
-accurate up to the half, but Vickers & Vertosick (2016) found it runs 10+ min too
+Converting to the marathon. Up to the half, times scale as T2 = T1 × (D2/D1)^k.
+Riegel's k = 1.06 is the textbook value, but it's tuned on elite runners: Garmin's
+own 5K and half predictions for you imply k ≈ 1.10 and Strava's ≈ 1.12. So k is
+calibrated from Garmin's 5K/half predictions when synced (clamped 1.06–1.15),
+otherwise 1.09. Beyond the half, Riegel Vickers & Vertosick (2016) found it runs 10+ min too
 fast at the marathon for half of recreational runners; they found marathon ≈
 half × 2.19. So times are first scaled to a half with Riegel, then half →
 marathon with a ratio that depends on your weekly volume: ~2.25 at 30 km/week,
@@ -28,6 +33,7 @@ used as it comes.
 """
 
 import json
+import math
 import sqlite3
 from datetime import date, timedelta
 
@@ -98,10 +104,26 @@ def half_to_marathon_ratio(weekly_km):
     return min(2.25, max(2.10, 2.25 - (weekly_km - 30) * 0.0025))
 
 
-def to_marathon(time_sec, distance_km, weekly_km):
+DEFAULT_FADE = 1.09
+
+
+def personal_fade():
+    """Fatigue exponent up to the half, from Garmin's own 5K and half predictions."""
+    try:
+        g = json.loads(db.get_setting("garmin_race_predictions", "") or "null") or {}
+        five, half = float(g.get("5k") or 0), float(g.get("half") or 0)
+        if five > 0 and half > five:
+            return min(1.15, max(1.06, math.log(half / five) / math.log(HALF_KM / 5)))
+    except (ValueError, TypeError):
+        pass
+    return DEFAULT_FADE
+
+
+def to_marathon(time_sec, distance_km, weekly_km, k=None):
+    k = k or personal_fade()
     if distance_km >= 40:
         return time_sec * (MARATHON_KM / distance_km) ** 1.06
-    half = time_sec * (HALF_KM / distance_km) ** 1.06
+    half = time_sec * (HALF_KM / distance_km) ** k
     return half * half_to_marathon_ratio(weekly_km)
 
 
@@ -204,6 +226,33 @@ def _from_garmin(end):
             "from": f"Garmin, from your VO2max ({'today' if age == 0 else f'{age} days ago'})"}
 
 
+def set_strava_prediction(seconds):
+    """Strava doesn't let other apps read its predictions, so you can type its marathon time in."""
+    if seconds is None:
+        db.set_setting("strava_marathon_prediction", "")
+    else:
+        if not 2 * 3600 <= seconds <= 7 * 3600:
+            raise ValueError("Marathon prediction should be between 2:00:00 and 7:00:00")
+        db.set_setting("strava_marathon_prediction", json.dumps({"date": date.today().isoformat(), "marathon": int(seconds)}))
+    _cache.clear()
+
+
+def _from_strava(end):
+    if end != date.today():
+        return None
+    try:
+        g = json.loads(db.get_setting("strava_marathon_prediction", "") or "null")
+    except ValueError:
+        g = None
+    if not g or not g.get("marathon"):
+        return None
+    age = (date.today() - date.fromisoformat(g["date"][:10])).days
+    if age > 28:
+        return None
+    return {"key": "strava", "label": "Strava prediction", "seconds": g["marathon"], "weight": 1.0,
+            "from": f"entered from Strava ({'today' if age == 0 else f'{age} days ago'}; update it every few weeks)"}
+
+
 def _from_hr(end, runs, hr):
     steady = [r for r in runs if r.get("avg_hr") and r["distance_km"] >= 5
               and (r.get("elevation_m") or 0) / r["distance_km"] < 15]
@@ -227,8 +276,8 @@ def _from_hr(end, runs, hr):
 
 
 def durability_factor(longest_km):
-    """Slow-down for long runs still short of ~30 km: 0.5 % per km, max 7 %."""
-    return 1 + min(0.07, max(0.0, (30 - longest_km) * 0.005))
+    """Slow-down for long runs still short of ~30 km: 0.25 % per km, max 4 %."""
+    return 1 + min(0.04, max(0.0, (30 - longest_km) * 0.0025))
 
 
 def estimate(end=None):
@@ -237,11 +286,11 @@ def estimate(end=None):
     runs = _runs(end)
     weekly = _weekly_km(end)
     srcs = [s for s in (_from_races(end, weekly, runs), _from_hard_runs(end, weekly, runs, hr),
-                        _from_garmin(end), _from_hr(end, runs, hr)) if s]
+                        _from_garmin(end), _from_strava(end), _from_hr(end, runs, hr)) if s]
     longest = max((r["distance_km"] for r in _runs(end, 42)), default=0)
     dur = durability_factor(longest)
     for s in srcs:
-        if s["key"] != "garmin" and dur > 1:
+        if s["key"] not in ("garmin", "strava") and dur > 1:
             s["seconds"] *= dur
             s["from"] += f" · +{round((dur - 1) * 100, 1)}% for long runs so far"
     if not srcs:
@@ -281,11 +330,12 @@ def status():
 
     longest = max((r["distance_km"] for r in _runs(today, 42)), default=0)
     notes = []
+    k = personal_fade()
     if not any(s["key"] == "races" for s in srcs):
         notes.append("No race or time trial in the last 12 weeks. A parkrun or 10k at full effort is the single "
                      "best input: add it below, or call the run \"parkrun\" or \"race\" on Strava.")
     if longest < 30 and ev:
-        notes.append(f"Longest run in the last 6 weeks is {longest:g} km, so the estimates (except Garmin's) include "
+        notes.append(f"Longest run in the last 6 weeks is {longest:g} km, so the estimates (except Garmin's and Strava's) include "
                      f"+{round((durability_factor(longest) - 1) * 100, 1)}% for the last 10 km. That comes off as your long runs build to 30 km.")
     if len(srcs) > 1:
         spread = (max(s["seconds"] for s in srcs) - min(s["seconds"] for s in srcs)) / 60
@@ -305,6 +355,8 @@ def status():
         "sources": [{**s, "time": _fmt(s["seconds"]), "seconds": round(s["seconds"]), "pace": _pace(s["seconds"]),
                      "gap_min": gap(s["seconds"]), "share": round(s["weight"] / total * 100)} for s in srcs],
         "trend": trend, "weekly_km": weekly, "longest_km": longest,
-        "fade_ratio": round(half_to_marathon_ratio(weekly), 2), "notes": notes,
+        "fade_ratio": round(half_to_marathon_ratio(weekly), 2), "fade_k": round(k, 3),
+        "fade_from_garmin": k != DEFAULT_FADE, "notes": notes,
+        "strava_prediction": (json.loads(db.get_setting("strava_marathon_prediction", "") or "null") or {}).get("marathon"),
         "results": get_results(days=365)[:10],
     }
