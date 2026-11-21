@@ -7,11 +7,16 @@ Sources (each converted to a marathon time, then blended by how much it's worth)
   Races & time trials   races you enter (or runs named parkrun / race / time
                         trial / TT). Most reliable: weight 3, fading over 12 weeks.
   Hard training runs    the two best hard efforts of 5 km+ in the last 8 weeks
-                        (averaged, so one GPS glitch can't skew it), made 3 %
-                        quicker because a tempo run isn't a flat-out race. Weight 1.
-  Garmin                Garmin's own race predictor, from VO2max. Weight 1.
-  Pace vs heart rate    the pace you'd hold at ~80 % of heart-rate reserve, from a
-                        pace-vs-HR line over your steady 5 km+ runs. Weight 1.
+                        (averaged, so one GPS glitch can't skew it). Weight 1.
+  Garmin                Garmin's own race predictor, from VO2max. Weight 2: it
+                        sees all your data and tends to be closest in practice.
+  Pace vs heart rate    the pace you'd hold at ~75 % of heart-rate reserve (what
+                        most recreational runners can hold for 3.5 h+, allowing
+                        for heart-rate drift) over your steady 5 km+ runs. Weight 1.
+
+Durability. Until your long runs reach ~30 km, every source except Garmin is
+slowed by 0.5 % per km short (up to 7 %): that's where an under-trained
+marathon loses its time, in the last 10 km.
 
 Converting to the marathon. Riegel's formula T2 = T1 × (D2/D1)^1.06 is
 accurate up to the half, but Vickers & Vertosick (2016) found it runs 10+ min too
@@ -32,7 +37,7 @@ import readiness as rd
 MARATHON_KM = 42.195
 HALF_KM = 21.0975
 WINDOW_DAYS = 56
-TRAINING_EFFORT = 0.97      # hard training runs are ~3 % off race effort
+MARATHON_HRR = 0.75          # marathon effort as a fraction of heart-rate reserve
 RACE_WORDS = ("parkrun", "race", "time trial", " tt ", "half marathon", "marathon")
 
 
@@ -171,7 +176,7 @@ def _from_hard_runs(end, weekly_km, runs, hr):
         else:
             hard = r["avg_pace_sec_km"] <= five_k / 5 * 1.12
         if hard:
-            preds.append((to_marathon(r["duration_sec"], r["distance_km"], weekly_km) * TRAINING_EFFORT, r))
+            preds.append((to_marathon(r["duration_sec"], r["distance_km"], weekly_km), r))
     if not preds:
         return None
     preds.sort(key=lambda x: x[0])
@@ -195,7 +200,7 @@ def _from_garmin(end):
     age = (date.today() - date.fromisoformat(g["date"][:10])).days
     if age > 21:
         return None
-    return {"key": "garmin", "label": "Garmin race predictor", "seconds": g["marathon"], "weight": 1.0,
+    return {"key": "garmin", "label": "Garmin race predictor", "seconds": g["marathon"], "weight": 2.0,
             "from": f"Garmin, from your VO2max ({'today' if age == 0 else f'{age} days ago'})"}
 
 
@@ -214,11 +219,16 @@ def _from_hr(end, runs, hr):
     if slope >= -0.3:                  # flat or backwards line: the data can't say
         return None
     rest = hr.get("rest_hr") or 60
-    target = rest + 0.80 * (hr["max_hr"] - rest)
+    target = rest + MARATHON_HRR * (hr["max_hr"] - rest)
     pace = mp + slope * (target - mh)
     pace = min(max(pace, min(p for _, p in pts) * 0.95), max(p for _, p in pts))
     return {"key": "hr", "label": "Pace vs heart rate", "seconds": pace * MARATHON_KM, "weight": 1.0,
-            "from": f"pace at ~{round(target)} bpm (80% of HR reserve) from {n} steady runs"}
+            "from": f"pace at ~{round(target)} bpm ({round(MARATHON_HRR * 100)}% of HR reserve) from {n} steady runs"}
+
+
+def durability_factor(longest_km):
+    """Slow-down for long runs still short of ~30 km: 0.5 % per km, max 7 %."""
+    return 1 + min(0.07, max(0.0, (30 - longest_km) * 0.005))
 
 
 def estimate(end=None):
@@ -228,6 +238,12 @@ def estimate(end=None):
     weekly = _weekly_km(end)
     srcs = [s for s in (_from_races(end, weekly, runs), _from_hard_runs(end, weekly, runs, hr),
                         _from_garmin(end), _from_hr(end, runs, hr)) if s]
+    longest = max((r["distance_km"] for r in _runs(end, 42)), default=0)
+    dur = durability_factor(longest)
+    for s in srcs:
+        if s["key"] != "garmin" and dur > 1:
+            s["seconds"] *= dur
+            s["from"] += f" · +{round((dur - 1) * 100, 1)}% for long runs so far"
     if not srcs:
         return None, [], weekly
     best = sum(s["seconds"] * s["weight"] for s in srcs) / sum(s["weight"] for s in srcs)
@@ -268,9 +284,9 @@ def status():
     if not any(s["key"] == "races" for s in srcs):
         notes.append("No race or time trial in the last 12 weeks. A parkrun or 10k at full effort is the single "
                      "best input: add it below, or call the run \"parkrun\" or \"race\" on Strava.")
-    if longest < 28 and ev:
-        notes.append(f"Longest run in the last 6 weeks is {longest:g} km. These times assume you build to 30 km+ "
-                     "long runs; without them, expect to slow over the last 10 km.")
+    if longest < 30 and ev:
+        notes.append(f"Longest run in the last 6 weeks is {longest:g} km, so the estimates (except Garmin's) include "
+                     f"+{round((durability_factor(longest) - 1) * 100, 1)}% for the last 10 km. That comes off as your long runs build to 30 km.")
     if len(srcs) > 1:
         spread = (max(s["seconds"] for s in srcs) - min(s["seconds"] for s in srcs)) / 60
         if spread > 15:

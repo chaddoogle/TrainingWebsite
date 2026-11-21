@@ -105,9 +105,25 @@ function afMuscle(key, d, idx, groups, side, colors, skin = 'anime') {
       <path d="${d}" fill="${c}" fill-opacity="${base ? 0.3 : 0.08}" stroke="${c}" class="af-neon-m"><title>${grEsc(tip)}</title></path>
     </g>`;
   }
+  if (skin === 'sumi') {
+    // Watercolour wash with a rough brush edge
+    const c = base || '#b9b2a6';
+    return `<g class="af-m${base ? '' : ' is-nodata'}" data-group="${key}">
+      <path d="${d}" fill="${c}" fill-opacity="${base ? 0.62 : 0.25}" filter="url(#afRough)" class="af-sumi-wash"/>
+      <path d="${d}" class="af-m-line af-sumi-line"><title>${grEsc(tip)}</title></path>
+    </g>`;
+  }
   let fill = base || '#cfc6d6';
   if (skin === 'marble') fill = base ? afMix(base, '#f3efe8', 0.38) : '#e9e4dc';
-  const hi = afMix(fill, '#ffffff', base ? 0.45 : 0.5), sh = afMix(fill, skin === 'marble' ? '#5b5348' : '#2a1240', base ? 0.38 : 0.25);
+  if (skin === 'samurai') fill = base ? afMix(base, '#3a0e14', 0.22) : '#3b3438';
+  if (skin === 'mech') fill = base ? afMix(base, '#1b212c', 0.5) : '#2b313d';
+  const darkTo = {marble: '#5b5348', samurai: '#0e0608', mech: '#07090d'}[skin] || '#2a1240';
+  const hi = afMix(fill, '#ffffff', base ? 0.45 : 0.5), sh = afMix(fill, darkTo, base ? 0.38 : 0.25);
+  const overlay = {marble: `<path d="${d}" fill="url(#afMarbleVeins)" opacity="0.5" pointer-events="none"/>`,
+                   samurai: `<path d="${d}" fill="url(#afLace)" pointer-events="none"/>`,
+                   mech: `<path d="${d}" fill="url(#afPanel)" pointer-events="none"/>`,
+                   comic: `<path d="${d}" fill="url(#afBenDay)" opacity="0.35" pointer-events="none"/>`}[skin] || '';
+  const edge = skin === 'mech' && base ? ` style="stroke:${base}"` : '';
   const id = `afc-${skin}-${side}-${idx}`;
   return `<g class="af-m${base ? '' : ' is-nodata'}" data-group="${key}">
     <clipPath id="${id}"><path d="${d}"/></clipPath>
@@ -116,8 +132,8 @@ function afMuscle(key, d, idx, groups, side, colors, skin = 'anime') {
       <path d="${d}" transform="translate(-5.5,-7)" fill="${hi}"/>
       <path d="${d}" transform="translate(-3.6,-4.4)" fill="${fill}"/>
     </g>
-    ${skin === 'marble' ? `<path d="${d}" fill="url(#afMarbleVeins)" opacity="0.5" pointer-events="none"/>` : ''}
-    <path d="${d}" class="af-m-line"><title>${grEsc(tip)}</title></path>
+    ${overlay}
+    <path d="${d}" class="af-m-line"${edge}><title>${grEsc(tip)}</title></path>
   </g>`;
 }
 
@@ -159,6 +175,60 @@ function afHeadNeon(label, aura) {
     <path d="M100 4 L100 ${label === 'Back' ? 62 : 30}" class="af-neon-line"/>
     ${label === 'Back' ? '<path d="M84 42 C92 46 108 46 116 42" class="af-neon-line"/>' : ''}
     ${visor}
+  </g>`;
+}
+
+function afHeadSamurai(label) {
+  const horns = `<path d="M100 10 C86 4 74 -8 66 -24 C80 -14 92 -8 100 -2 C108 -8 120 -14 134 -24 C126 -8 114 4 100 10 Z" class="af-sam-gold"/>`;
+  const helmet = `<path d="M70 30 C66 40 62 48 58 56 L142 56 C138 48 134 40 130 30 Z" class="af-sam-plate"/>
+    <path d="M62 46 L138 46 M66 38 L134 38" class="af-sam-lace-line"/>
+    <path d="M78 31 C77 12 88 2 100 2 C112 2 123 12 122 31 Z" class="af-sam-plate"/>
+    <path d="M78 31 L122 31 L124 26 L76 26 Z" class="af-sam-gold"/>
+    <path d="M100 2 L100 26 M89 4 L86 26 M111 4 L114 26" class="af-sam-lace-line"/>`;
+  if (label === 'Back') return `<g class="af-head">${helmet}</g>`;
+  return `<g class="af-head">
+    <path d="${AF_FACE}" class="af-skin"/>
+    ${helmet}${horns}
+    <path d="M85 36 L97 38.5 M115 36 L103 38.5" class="af-brow"/>
+    <path d="M87 40.5 L96 41 M113 40.5 L104 41" class="af-lash"/>
+    <path d="M83 44 C86 56 94 62 100 63 C106 62 114 56 117 44 C110 47 90 47 83 44 Z" class="af-sam-mask"/>
+    <path d="M93 52 L107 52 M95 52 L95 55 M100 52 L100 56 M105 52 L105 55" class="af-sam-teeth"/>
+  </g>`;
+}
+
+function afHeadMech(label, aura) {
+  const shell = `<path d="M77 32 C76 12 88 2 100 2 C112 2 124 12 123 32 L121 48 C117 56 109 62 100 63 C91 62 83 56 79 48 Z" class="af-mech-shell"/>
+    <path d="M100 -12 L100 4 M96 -12 L104 -12" class="af-mech-antenna"/>
+    <path d="M78 28 L122 28 M84 54 L116 54" class="af-mech-seam"/>
+    <circle cx="80.5" cy="38" r="3" class="af-mech-bolt"/><circle cx="119.5" cy="38" r="3" class="af-mech-bolt"/>`;
+  if (label === 'Back') return `<g class="af-head">${shell}<path d="M88 40 L112 40 M90 46 L110 46" class="af-mech-seam"/></g>`;
+  return `<g class="af-head">${shell}
+    <path d="M84 36 L116 36 L114 43 L86 43 Z" class="af-mech-visor"/>
+    <rect x="96" y="37" width="8" height="5" rx="1.5" style="fill:${aura}" class="af-mech-eye"/>
+    <path d="M92 50 L108 50 M93 53 L107 53" class="af-mech-seam"/>
+  </g>`;
+}
+
+function afHeadSumi(label) {
+  const bun = `<circle cx="100" cy="2" r="7.5" class="af-sumi-hair"/><path d="M93 6 L107 6" class="af-sumi-tie"/>`;
+  if (label === 'Back') {
+    return `<g class="af-head"><path d="${AF_FACE}" class="af-sumi-hair"/>${bun}</g>`;
+  }
+  return `<g class="af-head">
+    <path d="${AF_FACE}" class="af-sumi-face"/>
+    <path d="M80 28 C84 12 116 12 120 28 C112 20 88 20 80 28 Z" class="af-sumi-hair"/>${bun}
+    <path d="M86 35 L96 37.5 M114 35 L104 37.5" class="af-sumi-brush"/>
+    <path d="M88 41 L95 41.5 M112 41 L105 41.5" class="af-sumi-brush"/>
+    <path d="M100.5 44 L101.5 49" class="af-sumi-thin"/><path d="M96 55 L104 55" class="af-sumi-thin"/>
+  </g>`;
+}
+
+function afHeadComic(label, eye) {
+  // The anime head with a domino mask (headband hidden by CSS for this skin)
+  if (label === 'Back') return afHead(label, eye);
+  return afHead(label, eye) + `<g class="af-head">
+    <path d="M81 35 C90 32 110 32 119 35 L117 46 C108 48 92 48 83 46 Z" class="af-comic-mask"/>
+    <path d="M86 40 C89 38 94 38 96.5 40.5 C94 43 89 43 86 40 Z M114 40 C111 38 106 38 103.5 40.5 C106 43 111 43 114 40 Z" fill="#fff"/>
   </g>`;
 }
 
@@ -223,6 +293,55 @@ function afBackdrop(skin, pid, aura, body) {
       <g class="af-neon-grid" style="stroke:${aura}">${grid}</g>
       <g filter="url(#${pid}a)" class="af-aura" style="stroke:${aura}">${body}</g>`;
   }
+  if (skin === 'pixel') {
+    const clouds = [[40, 30], [130, 70], [60, 150]].map(([x, y]) =>
+      `<path d="M${x} ${y} h24 v-6 h8 v-6 h-12 v-4 h-12 v4 h-6 v6 h-2 Z" class="af-px-cloud"/>`).join('');
+    return `<rect x="16" y="-26" width="168" height="430" fill="#5c94fc"/>
+      <rect x="16" y="200" width="168" height="120" fill="#6ea4fc"/><rect x="16" y="300" width="168" height="80" fill="#80b0fc"/>
+      ${clouds}
+      <path d="M16 330 h20 v-14 h12 v14 h40 v-24 h16 v24 h76 v60 H16 Z" class="af-px-hill"/>
+      <rect x="16" y="388" width="168" height="18" class="af-px-ground"/><rect x="16" y="388" width="168" height="4" class="af-px-grass"/>`;
+  }
+  if (skin === 'samurai') {
+    return `<rect x="16" y="-26" width="168" height="430" class="af-paper"/>
+      <circle cx="100" cy="110" r="62" class="af-sam-sun"/>
+      <circle cx="100" cy="190" r="118" class="af-enso" filter="url(#afRough)"/>
+      <path d="M16 404 L16 350 L46 318 L70 344 L104 300 L140 346 L160 330 L184 352 L184 404 Z" class="af-ink-mtn" filter="url(#afRough)"/>`;
+  }
+  if (skin === 'comic') {
+    let burst = '';
+    for (let i = 0; i < 28; i++) {
+      const a = i / 28 * Math.PI * 2, r = i % 2 ? 120 : 230;
+      burst += `${i ? 'L' : 'M'}${(100 + Math.cos(a) * r).toFixed(1)} ${(170 + Math.sin(a) * r * 1.2).toFixed(1)} `;
+    }
+    return `<rect x="16" y="-26" width="168" height="430" class="af-comic-bg"/>
+      <path d="${burst}Z" class="af-comic-burst"/>
+      <rect x="16" y="-26" width="168" height="430" fill="url(#afBenDay)" opacity="0.28"/>`;
+  }
+  if (skin === 'mech') {
+    let floor = '';
+    for (let i = 0; i < 9; i++) floor += `<path d="M${16 + i * 21} 300 L${16 + i * 21} 404"/>`;
+    return `<rect x="16" y="-26" width="168" height="430" fill="url(#${pid}steel)"/>
+      <g class="af-mech-floor">${floor}<path d="M16 300 L184 300 M16 340 L184 340"/></g>
+      <rect x="16" y="380" width="168" height="24" fill="url(#afHazard)"/>
+      <rect x="28" y="-26" width="3" height="300" class="af-mech-light"/><rect x="169" y="-26" width="3" height="300" class="af-mech-light"/>
+      <g filter="url(#${pid}a)" class="af-aura" style="stroke:${aura}">${body}</g>`;
+  }
+  if (skin === 'sumi') {
+    return `<rect x="16" y="-26" width="168" height="430" class="af-paper"/>
+      <rect x="16" y="-26" width="168" height="430" filter="url(#afPaperGrain)" opacity="0.5"/>
+      <path d="M16 404 L16 330 C40 300 56 320 76 296 C96 280 120 310 140 290 C160 276 176 300 184 296 L184 404 Z" class="af-ink-mtn af-ink-wash" filter="url(#afRough)"/>
+      <g transform="translate(150 368)"><rect x="-13" y="-13" width="26" height="26" rx="2" class="af-hanko"/>
+        <text x="0" y="6.5" text-anchor="middle" class="af-hanko-text">力</text></g>`;
+  }
+  if (skin === 'chibi') {
+    const sparkles = [[38, 30], [160, 60], [48, 220], [166, 250], [130, 10], [30, 330], [170, 360]].map(([x, y], i) => {
+      const r = 4 + (i % 3) * 2;
+      return `<path d="M${x} ${y - r} Q${x} ${y} ${x + r} ${y} Q${x} ${y} ${x} ${y + r} Q${x} ${y} ${x - r} ${y} Q${x} ${y} ${x} ${y - r} Z" class="af-sparkle"/>`;
+    }).join('');
+    return `<rect x="16" y="-26" width="168" height="430" fill="url(#${pid}pastel)"/>${sparkles}
+      <g filter="url(#${pid}a)" class="af-aura" style="stroke:${aura}">${body}</g>`;
+  }
   return `<rect x="16" y="-26" width="168" height="430" rx="12" class="af-panel"/>
       <rect x="16" y="-26" width="168" height="430" fill="url(#${pid})" mask="url(#${pid}m)" class="af-dots"/>
       ${afSpeedLines()}
@@ -239,8 +358,20 @@ function stAnimeFigure(groups, label, aura, colors, levelText, skin = 'anime') {
   const body = `<path d="${AF_BODY}"/><path d="${AF_BODY}" transform="${AF_MIRROR}"/>`;
   const fist = `<path d="${AF_FIST}" class="af-wrap"/><g class="af-wrap-lines">${wraps}</g>`;
   const pid = `afp${skin}${label}`;
-  const head = skin === 'marble' ? afHeadMarble(label) : skin === 'neon' ? afHeadNeon(label, aura) : afHead(label, aura);
+  const heads = {marble: () => afHeadMarble(label), neon: () => afHeadNeon(label, aura), samurai: () => afHeadSamurai(label),
+                 mech: () => afHeadMech(label, aura), sumi: () => afHeadSumi(label), comic: () => afHeadComic(label, aura)};
+  let head = (heads[skin] || (() => afHead(label, aura)))();
   const bodyStyle = skin === 'marble' ? ` style="fill:url(#afMarble)"` : '';
+  // Chibi: squash the body, blow up the head
+  const chibi = skin === 'chibi';
+  const bodyT = chibi ? 'translate(10,124.8) scale(0.9,0.68)' : '';
+  if (chibi) head = `<g transform="translate(100,165) scale(1.75) translate(-100,-58)">${head}</g>`;
+  const wrapT = inner => bodyT ? `<g transform="${bodyT}">${inner}</g>` : inner;
+  const headBehind = label === 'Back' && (skin === 'anime' || skin === 'chibi' || skin === 'comic');
+  const cape = skin === 'comic' && label === 'Front'
+    ? `<path d="M60 76 C40 150 30 270 40 386 L160 386 C170 270 160 150 140 76 C126 70 74 70 60 76 Z" class="af-comic-cape"/>` : '';
+  const core = skin === 'mech' && label === 'Front'
+    ? `<circle cx="100" cy="98" r="6" class="af-mech-core" style="fill:${aura};stroke:${aura}"/><circle cx="100" cy="98" r="2.4" fill="#fff"/>` : '';
   return `<figure class="st-figure af-figure af-skin-${skin}"><svg viewBox="14 -28 172 434" role="img" aria-label="${label} muscle ratings">
     <defs>
       <pattern id="${pid}" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(30)">
@@ -254,22 +385,50 @@ function stAnimeFigure(groups, label, aura, colors, levelText, skin = 'anime') {
       <radialGradient id="${pid}spot" cx="50%" cy="20%" r="70%"><stop offset="0" stop-color="#fff6df" stop-opacity="0.35"/><stop offset="1" stop-color="#fff6df" stop-opacity="0"/></radialGradient>
       <linearGradient id="${pid}night" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0a0418"/><stop offset="0.7" stop-color="#1c0838"/><stop offset="1" stop-color="#2a0b3d"/></linearGradient>
       <radialGradient id="${pid}sun" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="${aura}" stop-opacity="0.55"/><stop offset="1" stop-color="${aura}" stop-opacity="0"/></radialGradient>
+      <linearGradient id="${pid}steel" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1e2531"/><stop offset="1" stop-color="#0c0f15"/></linearGradient>
+      <linearGradient id="${pid}pastel" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffd6ec"/><stop offset="1" stop-color="#d9d2ff"/></linearGradient>
     </defs>
-    <g clip-path="url(#${pid}c)">${afBackdrop(skin, pid, aura, body)}</g>
-    <rect x="16" y="-26" width="168" height="430" rx="12" class="af-panel-border"/>
-    ${label === 'Back' && skin === 'anime' ? head : ''}
-    <g class="af-body af-body-outline">${body}</g>
+    <g clip-path="url(#${pid}c)">${afBackdrop(skin, pid, aura, wrapT(body))}</g>
+    <g${skin === 'pixel' ? ' filter="url(#afPixelate)"' : ''}>
+    ${headBehind ? head : ''}
+    ${wrapT(`${cape}<g class="af-body af-body-outline">${body}</g>
     <g class="af-body af-body-fill"${bodyStyle}>${body}</g>
     <g class="af-muscles">${traps}${left}<g transform="${AF_MIRROR}">${left}</g></g>
     <g class="af-ink">${inkPaths}<g transform="${AF_MIRROR}">${inkPaths}</g>
       ${label === 'Back' ? '' : '<path d="M100 80 L100 117"/><path d="M100 121 L100 206"/>'}</g>
-    <g class="af-fists">${fist}<g transform="${AF_MIRROR}">${fist}</g></g>
-    ${label === 'Back' && skin === 'anime' ? '' : head}
-  </svg><figcaption><span class="af-tag" style="--tag:${aura}">${label}${levelText ? ` · ${levelText}` : ''}</span></figcaption></figure>`;
+    ${core}<g class="af-fists">${fist}<g transform="${AF_MIRROR}">${fist}</g></g>`)}
+    ${headBehind ? '' : head}
+    </g>
+    <rect x="16" y="-26" width="168" height="430" rx="12" class="af-panel-border"/>
+  </svg><figcaption><span class="af-tag" style="--tag:${aura}">${skin === 'comic' && levelText ? 'POW! ' : ''}${label}${levelText ? ` · ${levelText}` : ''}</span></figcaption></figure>`;
 }
 
-// Marble textures shared by both figures (fractal noise veins)
+// Textures and filters shared by both figures: marble veins, samurai lacing,
+// mech panel lines, comic Ben-Day dots, hazard stripes, a rough brush edge,
+// paper grain, and an 8-bit pixelate filter.
 const AF_MARBLE_DEFS = `<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <pattern id="afLace" width="200" height="7" patternUnits="userSpaceOnUse">
+    <path d="M0 6.2 L200 6.2" stroke="#d8b35a" stroke-width="0.8" opacity="0.9"/>
+    <path d="M0 3 L200 3" stroke="#000" stroke-width="0.5" opacity="0.25"/></pattern>
+  <pattern id="afPanel" width="14" height="14" patternUnits="userSpaceOnUse">
+    <path d="M0 0.4 L14 0.4 M0.4 0 L0.4 14" stroke="#000" stroke-width="0.7" opacity="0.45"/>
+    <circle cx="3" cy="3" r="0.8" fill="#c9d2df" opacity="0.6"/></pattern>
+  <pattern id="afBenDay" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+    <circle cx="2" cy="2" r="1.1" fill="#000"/></pattern>
+  <pattern id="afHazard" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+    <rect width="12" height="12" fill="#f2c200"/><rect width="6" height="12" fill="#111"/></pattern>
+  <filter id="afRough" x="-10%" y="-10%" width="120%" height="120%">
+    <feTurbulence type="fractalNoise" baseFrequency="0.09" numOctaves="2" seed="3" result="n"/>
+    <feDisplacementMap in="SourceGraphic" in2="n" scale="3.2"/></filter>
+  <filter id="afPaperGrain" x="0" y="0" width="100%" height="100%">
+    <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="11"/>
+    <feColorMatrix type="matrix" values="0 0 0 0 0.5  0 0 0 0 0.42  0 0 0 0 0.3  0 0 0 0.25 0"/></filter>
+  <filter id="afPixelate" filterUnits="userSpaceOnUse" primitiveUnits="userSpaceOnUse" x="14" y="-28" width="172" height="434">
+    <feFlood x="16" y="-26" width="1.2" height="1.2" flood-color="#000" result="dot"/>
+    <feComposite in="dot" x="14" y="-28" width="4" height="4" result="cell"/>
+    <feTile in="cell" result="grid"/>
+    <feComposite in="SourceGraphic" in2="grid" operator="in" result="sampled"/>
+    <feMorphology in="sampled" operator="dilate" radius="1.9"/></filter>
   <filter id="afMarbleNoise" x="0" y="0" width="100%" height="100%">
     <feTurbulence type="fractalNoise" baseFrequency="0.012 0.035" numOctaves="4" seed="7"/>
     <feColorMatrix type="matrix" values="0 0 0 0 0.42  0 0 0 0 0.39  0 0 0 0 0.36  0 0 0 -2.6 1.55"/>

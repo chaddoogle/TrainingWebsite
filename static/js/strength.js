@@ -57,6 +57,7 @@ function stRegion(key, d, groups) {
 }
 
 // ── Figure styles: 'anime' (cel-shaded fighter) or 'classic' ─────────────────
+const ST_SKINS = ['anime', 'chibi', 'pixel', 'comic', 'samurai', 'sumi', 'mech', 'neon', 'marble'];
 let stFigureStyle = 'anime';
 try { stFigureStyle = localStorage.getItem('stFigureStyle') || 'anime'; } catch (e) { /* storage unavailable */ }
 
@@ -147,12 +148,13 @@ function stFigure(muscles, groups, label, aura) {
 function stRenderBodies(d) {
   const aura = (d.overall_level && ST_LEVEL_COLORS[d.overall_level]) || '#8a94a6';
   const level = d.overall_level ? `${d.overall_level} ${d.overall}` : '';
-  const skin = ['anime', 'marble', 'neon'].includes(stFigureStyle) ? stFigureStyle : null;
+  const skin = ST_SKINS.includes(stFigureStyle) ? stFigureStyle : null;
   document.getElementById('stBodies').innerHTML = skin && typeof stAnimeFigure === 'function'
-    ? (skin === 'marble' ? AF_MARBLE_DEFS : '')
+    ? AF_MARBLE_DEFS
       + stAnimeFigure(d.groups, 'Front', aura, ST_LEVEL_COLORS, level, skin) + stAnimeFigure(d.groups, 'Back', aura, ST_LEVEL_COLORS, '', skin)
     : stFigure(ST_FRONT_MUSCLES, d.groups, 'Front', aura) + stFigure(ST_BACK_MUSCLES, d.groups, 'Back', aura);
-  document.querySelectorAll('.st-style-btn').forEach(b => b.classList.toggle('active', b.dataset.style === stFigureStyle));
+  const sel = document.getElementById('stStyleSelect');
+  if (sel) sel.value = skin || 'classic';
 }
 
 async function loadStrength() {

@@ -572,7 +572,7 @@ button.sleep-col, button.bal-col { background: none; border: none; padding: 0; f
 .rv-next { margin-top: 0.8rem; padding-top: 0.7rem; border-top: 1px solid var(--border); font-size: 0.88rem; }
 
 /* Anime figure style */
-.st-style-toggle { display: inline-flex; gap: 0; border: 1px solid var(--border); border-radius: 999px; overflow: hidden; margin: 0.2rem 0 0.6rem; }
+.st-style-toggle-unused { display: inline-flex; gap: 0; border: 1px solid var(--border); border-radius: 999px; overflow: hidden; margin: 0.2rem 0 0.6rem; }
 .st-style-btn { background: none; border: 0; color: var(--text-muted); font: inherit; font-size: 0.75rem; padding: 0.25rem 0.8rem; cursor: pointer; }
 .st-style-btn.active { background: var(--accent); color: #fff; }
 .is-anime { --ink: #1b1026; --skin: #f6d3b8; --skin-shade: #e0a98a; --hair: #2b2f5a; --band: #e23a4b; }
@@ -668,3 +668,93 @@ button.sleep-col, button.bal-col { background: none; border: none; padding: 0; f
 .af-skin-neon .af-tag { box-shadow: 0 0 8px var(--tag); }
 
 :root { --mt-hard: #a78bfa; }
+
+/* Avatar picker */
+.st-avatar-pick { display: inline-flex; gap: 0.5rem; align-items: center; font-size: 0.78rem; color: var(--text-muted); margin: 0.2rem 0 0.7rem; }
+.st-avatar-pick select { background: var(--surface-2); border: 1px solid var(--border); border-radius: 6px; color: var(--text); padding: 0.25rem 0.5rem; font: inherit; }
+
+/* Chibi */
+.af-sparkle { fill: #fff; opacity: 0.9; }
+.af-skin-chibi .af-panel-border { stroke: #c48ad6; }
+.af-skin-chibi .af-tag { border-radius: 999px; transform: none; }
+
+/* 8-bit pixel */
+.af-px-cloud { fill: #fff; }
+.af-px-hill { fill: #2a9d3a; }
+.af-px-ground { fill: #b4651e; }
+.af-px-grass { fill: #59d14a; }
+.af-skin-pixel .af-panel-border { stroke: #000; stroke-width: 3; rx: 2; }
+.af-skin-pixel .af-tag { font-family: ui-monospace, 'Courier New', monospace; border-radius: 0; transform: none; border-width: 3px;
+  box-shadow: 3px 3px 0 #000; letter-spacing: 0.04em; }
+
+/* Comic-book hero */
+.af-comic-bg { fill: #ffd400; }
+.af-comic-burst { fill: #ff3b30; stroke: #111; stroke-width: 2.5; stroke-linejoin: round; }
+.af-skin-comic { --hair: #121826; --hair-hl: #3a6bd6; }
+.af-skin-comic .af-band { display: none; }
+.af-skin-comic .af-body-outline path { stroke: #111; stroke-width: 5.5; }
+.af-skin-comic .af-m-line { stroke: #111; stroke-width: 2; }
+.af-skin-comic .af-wrap { fill: #ffd400; stroke: #111; stroke-width: 2; }
+.af-skin-comic .af-wrap-lines { display: none; }
+.af-comic-cape { fill: #1d4ed8; stroke: #111; stroke-width: 2.5; stroke-linejoin: round; }
+.af-comic-mask { fill: #111; }
+.af-skin-comic .af-panel-border { stroke: #111; stroke-width: 3.2; }
+.af-skin-comic .af-tag { background: #ffd400; color: #d40000; border-color: #111 !important; border-width: 2.5px; font-family: 'Arial Black', Impact, sans-serif; }
+
+/* Samurai */
+.af-paper { fill: #f1e8d4; }
+.af-sam-sun { fill: #c8102e; opacity: 0.88; }
+.af-enso { fill: none; stroke: #1b1414; stroke-width: 7; opacity: 0.75; stroke-dasharray: 680 80; stroke-linecap: round; }
+.af-ink-mtn { fill: #2a2424; opacity: 0.85; }
+.af-skin-samurai { --skin: #f0cfb2; }
+.af-skin-samurai .af-body-outline path { fill: #1c1a2b; stroke: #0c0a10; }
+.af-skin-samurai .af-body-fill path { fill: #1c1a2b; }
+.af-skin-samurai .af-m-line { stroke: #d8b35a; stroke-width: 1.4; }
+.af-skin-samurai .af-ink path { stroke: #d8b35a; opacity: 0.35; }
+.af-skin-samurai .af-wrap { fill: #2a1d24; stroke: #d8b35a; }
+.af-skin-samurai .af-wrap-lines path { stroke: #d8b35a; }
+.af-sam-plate { fill: #1d1b22; stroke: #d8b35a; stroke-width: 1.3; stroke-linejoin: round; }
+.af-sam-gold { fill: #d8b35a; stroke: #6b4f12; stroke-width: 1; stroke-linejoin: round; }
+.af-sam-lace-line { fill: none; stroke: #b8202e; stroke-width: 1.2; }
+.af-sam-mask { fill: #7a1420; stroke: #2a0a0e; stroke-width: 1.2; }
+.af-sam-teeth { fill: none; stroke: #f1e8d4; stroke-width: 0.9; }
+.af-skin-samurai .af-panel-border { stroke: #1b1414; }
+.af-skin-samurai .af-tag { border-radius: 2px; transform: none; font-family: Georgia, serif; letter-spacing: 0.12em; }
+
+/* Sumi-e ink */
+.af-skin-sumi .af-body-outline path { fill: #f1e8d4; stroke: #141010; stroke-width: 6.5; filter: url(#afRough); }
+.af-skin-sumi .af-body-fill path { fill: #f1e8d4; }
+.af-skin-sumi .af-sumi-face { fill: #f1e8d4; }
+.af-sumi-line { stroke: #141010 !important; stroke-width: 1.1 !important; opacity: 0.7; }
+.af-skin-sumi .af-ink path { stroke: #141010; opacity: 0.55; filter: url(#afRough); }
+.af-skin-sumi .af-wrap { fill: none; stroke: #141010; stroke-width: 2; filter: url(#afRough); }
+.af-skin-sumi .af-wrap-lines { display: none; }
+.af-sumi-face { fill: none; stroke: #141010; stroke-width: 2.4; filter: url(#afRough); }
+.af-sumi-hair { fill: #141010; filter: url(#afRough); }
+.af-sumi-tie { stroke: #b8202e; stroke-width: 2; }
+.af-sumi-brush { stroke: #141010; stroke-width: 2.6; stroke-linecap: round; filter: url(#afRough); }
+.af-sumi-thin { stroke: #141010; stroke-width: 1.1; stroke-linecap: round; }
+.af-ink-wash { opacity: 0.22; }
+.af-hanko { fill: #c8102e; }
+.af-hanko-text { fill: #f1e8d4; font-size: 19px; font-weight: 700; }
+.af-skin-sumi .af-panel-border { stroke: #6b5a3e; stroke-width: 1.5; }
+.af-skin-sumi .af-tag { border-color: #c8102e !important; color: #c8102e; transform: none; border-radius: 2px; font-family: Georgia, serif; }
+
+/* Mech */
+.af-skin-mech .af-body-outline path { fill: #2b313d; stroke: #0b0d12; stroke-width: 4; }
+.af-skin-mech .af-body-fill path { fill: #2b313d; }
+.af-skin-mech .af-m-line { stroke: #8a96aa; stroke-width: 1.3; filter: drop-shadow(0 0 1.5px currentColor); }
+.af-skin-mech .af-ink path { stroke: #0b0d12; opacity: 0.8; }
+.af-skin-mech .af-wrap { fill: #3a4252; stroke: #0b0d12; }
+.af-skin-mech .af-wrap-lines path { stroke: #8a96aa; opacity: 0.8; }
+.af-mech-floor path { stroke: #3c4658; stroke-width: 0.8; }
+.af-mech-light { fill: #8fd3ff; opacity: 0.25; }
+.af-mech-shell { fill: #3a4252; stroke: #0b0d12; stroke-width: 2; }
+.af-mech-seam { fill: none; stroke: #0b0d12; stroke-width: 1; opacity: 0.8; }
+.af-mech-bolt { fill: #8a96aa; stroke: #0b0d12; stroke-width: 0.8; }
+.af-mech-antenna { stroke: #8a96aa; stroke-width: 1.6; stroke-linecap: round; }
+.af-mech-visor { fill: #07090d; stroke: #0b0d12; }
+.af-mech-eye, .af-mech-core { filter: drop-shadow(0 0 3px currentColor) drop-shadow(0 0 6px currentColor); }
+.af-mech-core { stroke-width: 1.5; }
+.af-skin-mech .af-panel-border { stroke: #f2c200; }
+.af-skin-mech .af-tag { font-family: ui-monospace, monospace; border-radius: 0; }
