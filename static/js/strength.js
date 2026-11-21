@@ -56,25 +56,101 @@ function stRegion(key, d, groups) {
   return `<path d="${d}" fill="${stColor(g)}" class="st-region${g && g.score == null ? ' is-nodata' : ''}" data-group="${key}"><title>${grEsc(tip)}</title></path>`;
 }
 
-function stFigure(muscles, groups, label) {
+// ── Figure styles: 'anime' (cel-shaded fighter) or 'classic' ─────────────────
+let stFigureStyle = 'anime';
+try { stFigureStyle = localStorage.getItem('stFigureStyle') || 'anime'; } catch (e) { /* storage unavailable */ }
+
+function setFigureStyle(style) {
+  stFigureStyle = style;
+  try { localStorage.setItem('stFigureStyle', style); } catch (e) { /* storage unavailable */ }
+  if (stData) stRenderBodies(stData);
+}
+
+// Anime head pieces (original character): spiky hair, fight headband, face
+const ST_ANIME_HAIR_FRONT = `M81 33 L74 22 L84 21 L78 8 L90 14 L91 1 L100 10 L107 0 L110 13 L121 6 L117 20 L127 21
+  L119 33 Q118 15 100 13 Q82 15 81 33 Z`;
+const ST_ANIME_BANGS = `M84 24 Q100 12 116 24 L113 33 L109 24 L105 34 L100 24 L95 34 L91 24 L87 33 Z`;
+const ST_ANIME_HAIR_BACK = `M82 36 L73 24 L83 22 L77 9 L90 14 L91 1 L100 10 L107 0 L110 13 L122 6 L118 21 L128 23
+  L119 36 Q120 50 108 54 L100 50 L92 54 Q80 50 82 36 Z`;
+const ST_ANIME_FACE = `M85 28 Q85 46 100 55 Q115 46 115 28 Q115 16 100 15 Q85 16 85 28 Z`;
+
+function stSpeedLines(cx, cy) {
+  let out = '';
+  for (let i = 0; i < 44; i++) {
+    const a = (i / 44) * Math.PI * 2 + (i % 3) * 0.03;
+    const r1 = 120 + (i % 4) * 14, r2 = 260;
+    out += `<line x1="${(cx + Math.cos(a) * r1).toFixed(1)}" y1="${(cy + Math.sin(a) * r1).toFixed(1)}"
+      x2="${(cx + Math.cos(a) * r2).toFixed(1)}" y2="${(cy + Math.sin(a) * r2).toFixed(1)}" stroke-width="${1 + (i % 3) * 0.8}"/>`;
+  }
+  return `<g class="st-speed">${out}</g>`;
+}
+
+function stHead(label, anime) {
+  if (!anime) return `<ellipse cx="100" cy="34" rx="15" ry="19" class="st-head-plain"/>`;
+  if (label === 'Back') {
+    return `<g class="st-anime-head">
+      <path d="M104 25 Q122 26 138 14 L141 21 Q126 34 106 31 Z" class="st-band-tail"/>
+      <path d="M104 28 Q118 34 132 36 L131 42 Q116 40 103 32 Z" class="st-band-tail"/>
+      <path d="${ST_ANIME_HAIR_BACK}" class="st-hair"/>
+      <path d="M83 25 Q100 30 117 25 L117 31 Q100 36 83 31 Z" class="st-band"/>
+      <circle cx="104" cy="29" r="3.2" class="st-band"/>
+    </g>`;
+  }
+  return `<g class="st-anime-head">
+    <path d="${ST_ANIME_HAIR_FRONT}" class="st-hair"/>
+    <path d="${ST_ANIME_FACE}" class="st-skin"/>
+    <path d="M100 55 Q108 50 112 42 Q110 50 100 55 Z" class="st-skin-shadow"/>
+    <path d="${ST_ANIME_BANGS}" class="st-hair"/>
+    <path d="M85 25 Q100 21 115 25 L115 30 Q100 26 85 30 Z" class="st-band"/>
+    <path d="M88 33 L97 35.5" class="st-ink-line"/><path d="M112 33 L103 35.5" class="st-ink-line"/>
+    <path d="M89 37 L97 37.5 L96 41.5 Q91 42 89 39 Z" class="st-eye"/><path d="M111 37 L103 37.5 L104 41.5 Q109 42 111 39 Z" class="st-eye"/>
+    <circle cx="94.2" cy="39.2" r="1.7" class="st-pupil"/><circle cx="105.8" cy="39.2" r="1.7" class="st-pupil"/>
+    <circle cx="94.8" cy="38.5" r="0.55" fill="#fff"/><circle cx="106.4" cy="38.5" r="0.55" fill="#fff"/>
+    <path d="M99 44 L100 46 L101 44" class="st-ink-thin"/>
+    <path d="M96 49.5 Q100 48.5 104 49.5" class="st-ink-thin"/>
+  </g>`;
+}
+
+function stFigure(muscles, groups, label, aura) {
+  const anime = stFigureStyle === 'anime';
   const one = muscles.filter(m => !m[2]).map(m => stRegion(m[0], m[1], groups)).join('');
   const half = muscles.filter(m => m[2]).map(m => stRegion(m[0], m[1], groups)).join('');
-  // Soft light-from-above shading laid over every muscle, ignoring the mouse
+  // Shading laid over every muscle, ignoring the mouse
   const shadeOne = muscles.filter(m => !m[2]).map(m => `<path d="${m[1]}"/>`).join('');
   const shadeHalf = muscles.filter(m => m[2]).map(m => `<path d="${m[1]}"/>`).join('');
-  return `<figure class="st-figure"><svg viewBox="34 8 132 366" role="img" aria-label="${label} muscle ratings">
-    <g class="st-body">
-      <path d="${ST_BODY_HALF}"/><path d="${ST_BODY_HALF}" transform="${ST_MIRROR}"/>
-      <ellipse cx="100" cy="34" rx="15" ry="19"/>
-    </g>
-    <defs><linearGradient id="stShade${label}" x1="0" y1="0" x2="0.35" y2="1">
-      <stop offset="0" stop-color="#fff" stop-opacity="0.28"/><stop offset="0.55" stop-color="#fff" stop-opacity="0"/>
-      <stop offset="1" stop-color="#000" stop-opacity="0.22"/></linearGradient></defs>
+  const id = `${label}${anime ? 'A' : 'C'}`;
+  const shade = anime
+    // Cel shading: hard-edged highlight top-left, hard shadow bottom-right
+    ? `<linearGradient id="stShade${id}" x1="0" y1="0" x2="0.7" y2="1">
+        <stop offset="0" stop-color="#fff" stop-opacity="0.38"/><stop offset="0.22" stop-color="#fff" stop-opacity="0.38"/>
+        <stop offset="0.22" stop-color="#fff" stop-opacity="0"/><stop offset="0.62" stop-color="#000" stop-opacity="0"/>
+        <stop offset="0.62" stop-color="#1a0b2e" stop-opacity="0.32"/><stop offset="1" stop-color="#1a0b2e" stop-opacity="0.32"/></linearGradient>`
+    : `<linearGradient id="stShade${id}" x1="0" y1="0" x2="0.35" y2="1">
+        <stop offset="0" stop-color="#fff" stop-opacity="0.28"/><stop offset="0.55" stop-color="#fff" stop-opacity="0"/>
+        <stop offset="1" stop-color="#000" stop-opacity="0.22"/></linearGradient>`;
+  const body = `<path d="${ST_BODY_HALF}"/><path d="${ST_BODY_HALF}" transform="${ST_MIRROR}"/>`;
+  return `<figure class="st-figure ${anime ? 'is-anime' : ''}"><svg viewBox="34 -4 132 378" role="img" aria-label="${label} muscle ratings">
+    <defs>${shade}
+      <filter id="stAura${id}" filterUnits="userSpaceOnUse" x="0" y="-40" width="200" height="460"><feGaussianBlur stdDeviation="5"/></filter>
+      <clipPath id="stClip${id}"><rect x="34" y="-4" width="132" height="378" rx="10"/></clipPath></defs>
+    ${anime ? `<g clip-path="url(#stClip${id})">${stSpeedLines(100, 170)}</g>
+      <g filter="url(#stAura${id})" class="st-aura" style="stroke:${aura}">${body}</g>` : ''}
+    <g class="st-body st-body-outline">${body}</g>
+    <g class="st-body st-body-fill">${body}</g>
+    ${stHead(label, anime)}
     <g class="st-muscles">${one}${half}<g transform="${ST_MIRROR}">${half}</g></g>
-    <g class="st-shade" fill="url(#stShade${label})">${shadeOne}${shadeHalf}<g transform="${ST_MIRROR}">${shadeHalf}</g></g>
+    <g class="st-shade" fill="url(#stShade${id})">${shadeOne}${shadeHalf}<g transform="${ST_MIRROR}">${shadeHalf}</g></g>
     <line x1="100" y1="${label === 'Back' ? 118 : 74}" x2="100" y2="${label === 'Back' ? 186 : 182}" class="st-midline"/>
   </svg><figcaption>${label}</figcaption></figure>`;
 }
+
+function stRenderBodies(d) {
+  const aura = (d.overall_level && ST_LEVEL_COLORS[d.overall_level]) || '#8a94a6';
+  document.getElementById('stBodies').innerHTML =
+    stFigure(ST_FRONT_MUSCLES, d.groups, 'Front', aura) + stFigure(ST_BACK_MUSCLES, d.groups, 'Back', aura);
+  document.querySelectorAll('.st-style-btn').forEach(b => b.classList.toggle('active', b.dataset.style === stFigureStyle));
+}
+
 async function loadStrength() {
   const d = await (await fetch('/api/strength')).json();
   stData = d;
@@ -93,7 +169,7 @@ async function loadStrength() {
     (d.overall != null ? `Overall <strong style="color:${ST_LEVEL_COLORS[d.overall_level]}">${d.overall_level}</strong> (${d.overall})` : '')
     + (d.bodyweight ? ` · bodyweight ${d.bodyweight} kg` : ' · <span style="color:var(--warning)">no bodyweight yet — sync your Garmin scale</span>');
 
-  document.getElementById('stBodies').innerHTML = stFigure(ST_FRONT_MUSCLES, d.groups, 'Front') + stFigure(ST_BACK_MUSCLES, d.groups, 'Back');
+  stRenderBodies(d);
   const groups = Object.values(d.groups).sort((a, b) => (b.score ?? -1) - (a.score ?? -1));
   document.getElementById('stGroups').innerHTML = groups.map(g => `
     <div class="st-group${d.weakest.includes(g.key) ? ' is-weak' : ''}" title="${grEsc(g.lifts.join(', ') || 'No lifts logged for this group')}">
