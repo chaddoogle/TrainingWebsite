@@ -201,6 +201,13 @@ _UNIT = r"\s*(kg|kgs|lb|lbs)?"
 
 
 def _parse_date(line, today):
+    try:
+        return _parse_date_inner(line, today)
+    except ValueError:            # e.g. "60/50/50" is a rep list, not a date
+        return None
+
+
+def _parse_date_inner(line, today):
     s = line.strip().lower()
     m = re.search(r"\b(\d{4})-(\d{1,2})-(\d{1,2})\b", s)
     if m:
@@ -333,6 +340,15 @@ def _repsy(vals):
     return common + same + low
 
 
+def _normalise_cell(text):
+    """Comma lists → slash lists, drop rest-pause extras ('6 wait 1', '4+1') and notes."""
+    t = re.sub(r"\bwait\s*\d+", " ", text, flags=re.I)
+    t = re.sub(r"(\d)\s*\+\s*\d+(?!\s*(?:kg|lb))", r"\1", t, flags=re.I)
+    t = re.sub(r"\(\s*heavy bar\s*\)|\(.*?lbs?\)", " ", t, flags=re.I)
+    t = re.sub(r"(\d)\s*,\s*(?=\d)", r"\1/", t)
+    return re.sub(r"\s+", " ", t).strip()
+
+
 def _parse_cell(cell, bodyweight, default_unit, hint_kg=None):
     """One person's cell from a shared table, e.g. '28 12/10/5', '8/12/12 60/50/50', '12/10/10 bw',
     '12.5 12x3', '15.5kg 12/11/8'. Segments split by '|' or wide gaps are separate entries.
@@ -343,6 +359,13 @@ def _parse_cell(cell, bodyweight, default_unit, hint_kg=None):
             continue
         groups, mult = _groups(seg)
         if not groups:
+            continue
+        untagged = [g for g in groups if not g["tag"]]
+        if len(untagged) >= 4 and len(untagged) % 2 == 0 and len(untagged) == len(groups):
+            # "60/55/50 12/6/12 35/55/55 12/12/10" → two entries written one after the other
+            for i in range(0, len(untagged), 2):
+                out += _parse_cell(" ".join("/".join(f"{v:g}" for v in g["vals"]) for g in untagged[i:i + 2]),
+                                   bodyweight, default_unit, hint_kg)
             continue
         weights = next((g for g in groups if g["tag"] == "weight"), None)
         reps = next((g for g in groups if g["tag"] == "reps"), None)
@@ -418,6 +441,44 @@ def _parse_table_row(cols, default_unit, bodyweight):
     return out
 
 
+def _rejoin_cells(text):
+    """Some copy routes put each table cell on its own line. If there's a table
+    header like that (Movement / Weight / Reps, or @Max / @George), glue each
+    movement and the cells after it back into one tab-separated row."""
+    lines = []
+    for ln in text.splitlines():
+        t = ln.strip()
+        if re.fullmatch(r"\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?", t):
+            continue                                   # markdown table separator row
+        if t.startswith("|") and t.endswith("|") and t.count("|") >= 3:
+            ln = "\t".join(c.strip() for c in t[1:-1].split("|"))   # markdown row → tabs
+        lines.append(ln)
+    if any("\t" in ln for ln in lines):
+        return "\n".join(lines)
+    out, i, ncols = [], 0, None
+    while i < len(lines):
+        ln = lines[i].strip()
+        low = ln.lower()
+        if low.startswith(("movement", "exercise")) and i + 2 < len(lines) and "weight" in lines[i + 1].lower() \
+                and "rep" in lines[i + 2].lower():
+            out.append("\t".join(x.strip() for x in lines[i:i + 3])); ncols = 3; i += 3
+            continue
+        if ln.startswith("@"):
+            j = i
+            while j < len(lines) and lines[j].strip().startswith("@"):
+                j += 1
+            if j - i >= 1 and not re.search(r"\d", " ".join(lines[i:j])):
+                out.append("\t" + "\t".join(x.strip() for x in lines[i:j])); ncols = j - i + 1; i = j
+                continue
+        if ncols and ln and not re.search(r"\d", ln) and _lift_in(ln) and i + 1 < len(lines) \
+                and re.search(r"\d|\bbw\b", " ".join(lines[i + 1:i + ncols]), re.I):
+            cells = [x.strip() for x in lines[i + 1:i + ncols]]
+            out.append("\t".join([ln] + cells)); i += ncols
+            continue
+        out.append(lines[i]); i += 1
+    return "\n".join(out)
+
+
 def parse_text(text, default_date=None, default_unit="kg", person=None):
     """Parse free-form workout notes. Date lines set the date for the lines below
     them; lines starting with a known lift name become sets. Tables pasted from
@@ -427,9 +488,10 @@ def parse_text(text, default_date=None, default_unit="kg", person=None):
     today = date.today()
     current = default_date or today
     rows, skipped = [], []
-    person_col = None
+    person_col = person_idx = None
     person = (person or db.get_setting("lifter_name", "George") or "").strip().lower()
-    for raw in (text or "").splitlines():
+    text = (text or "").replace("\u00a0", " ").replace("\u2028", "\n").replace("\r\n", "\n")
+    for raw in _rejoin_cells(text).splitlines():
         line = raw.strip()
         if not line:
             continue
@@ -437,10 +499,12 @@ def parse_text(text, default_date=None, default_unit="kg", person=None):
             default_unit = "lb"
         elif re.search(r"weight\s*/\s*kg\b", line, re.I):
             default_unit = "kg"
-        # Shared table header: "\t@Max \t@George" → read George's column
-        hdr = [c.strip().lstrip("@").lower() for c in raw.split("\t")]
-        if "\t" in raw and sum(1 for c in raw.split("\t") if c.strip().startswith("@")) >= 1:
-            person_col = next((i for i, c in enumerate(hdr) if person and c.startswith(person)), None)
+        # Shared table header: "@Max  @George" (tabs or not) → read George's column
+        names = re.findall(r"@\s*([A-Za-z]+)", raw)
+        if names and not re.search(r"\d", raw):
+            idx = next((i for i, n in enumerate(names) if person and n.lower().startswith(person)), None)
+            person_col = (idx + 1) if idx is not None else None
+            person_idx = idx
             continue
         if person_col is not None and "\t" in raw:
             cols = [c.strip() for c in raw.split("\t")]
@@ -459,9 +523,34 @@ def parse_text(text, default_date=None, default_unit="kg", person=None):
             elif cell.strip():
                 skipped.append(f"{cols[0]}: {cell}")
             continue
-        if not line.strip("\t ") or (person_col is not None and "\t" not in raw and not _match_lift(line)[0]):
-            # Section titles ("Push Day") between tables
-            if person_col is not None and not re.search(r"\d", line):
+        if "\t" not in raw and re.search(r"\d|\bbw\b", line, re.I):
+            # Pasted without tabs: "<movement> <numbers…>". Movement = text before the first number.
+            m = re.search(r"\d|\bbw\b|\bbodyweight\b", line, re.I)
+            name, rest = line[:m.start()], line[m.start():]
+            key = _lift_in(name) if name.strip() else None
+            if key and person_col is not None:
+                if person_idx and person_idx > 0:
+                    # Drop the other people's cells in front ("12 x 28kg", "11 x bw - 15", "12x 45 (2legs)")
+                    for _ in range(person_idx):
+                        rest = re.sub(r"^\s*\d+\s*x\s*(?:bw|bodyweight|\d+(?:\.\d+)?\s*(?:kg|lbs?)?)"
+                                      r"(?:\s*[-+]\s*\d+(?:\.\d+)?\s*(?:kg)?(?:\s*bar)?)?(?:\s*\(.*?\)|\s*1\s*leg)?",
+                                      "", rest, count=1, flags=re.I)
+                if not re.search(r"\d|\bbw\b", rest, re.I):
+                    continue                      # only the other person's numbers on this row
+                sets = _parse_cell(_normalise_cell(rest), LIFTS[key][2], default_unit)
+            elif key:
+                sets = _parse_sets(_match_lift(line)[1] or "", LIFTS[key][2], default_unit) if _match_lift(line)[0] == key else []
+                if not sets:
+                    sets = _parse_cell(_normalise_cell(rest), LIFTS[key][2], default_unit)
+            else:
+                sets = None
+            if key and sets:
+                for w, r, n in sets:
+                    rows.append({"date": current.isoformat(), "lift": key, "weight_kg": w, "reps": r, "sets": n,
+                                 "raw": f"{name.strip()[:60]}|{rest[:120]}#{len(rows)}"})
+                continue
+            if key:
+                skipped.append(line)
                 continue
         # Table layout (pasted from Notes/a spreadsheet): Movement <tab> Weight <tab> Reps
         cols = [c.strip() for c in re.split(r"\t|\s{3,}", raw.strip())]
@@ -484,10 +573,11 @@ def parse_text(text, default_date=None, default_unit="kg", person=None):
             elif re.search(r"\d", line):
                 skipped.append(line)
             continue
-        d = _parse_date(rest, today) if re.search(r"\d{1,2}[/.]\d{1,2}[/.]\d{2,4}|\d{4}-\d\d-\d\d", rest) else None
+        d = _parse_date(rest, today) if re.search(r"\d{4}-\d\d-\d\d", rest) else None
         sets = _parse_sets(rest, LIFTS[key][2], default_unit)
         if not sets:
-            skipped.append(line)
+            if re.search(r"\d", line):           # a movement with no numbers is just an empty row
+                skipped.append(line)
             continue
         for w, r, s in sets:
             rows.append({"date": (d or current).isoformat(), "lift": key, "weight_kg": w, "reps": r, "sets": s, "raw": line[:200]})
@@ -536,7 +626,12 @@ def parse_csv(text):
     """Rows from a Hevy or Strong CSV export. Returns (rows, unknown exercise names, format)."""
     import csv
     import io
-    reader = csv.DictReader(io.StringIO(text.lstrip("\ufeff")))
+    text = text.lstrip("\ufeff")
+    try:
+        dialect = csv.Sniffer().sniff(text[:4096], delimiters=",;\t")
+    except csv.Error:
+        dialect = csv.excel
+    reader = csv.DictReader(io.StringIO(text), dialect=dialect)
     cols = {c.strip().lower(): c for c in (reader.fieldnames or [])}
     if "exercise_title" in cols:
         fmt, ex, dt, w, reps, kind = "hevy", cols["exercise_title"], cols["start_time"], cols.get("weight_kg"), cols.get("reps"), cols.get("set_type")
