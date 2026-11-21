@@ -33,7 +33,7 @@ Flask app for planning and tracking running (plus martial arts sessions) around 
 **Frontend (vanilla JS + Chart.js from CDN), no inline page scripts:**
 - `templates/base.html` loads `static/js/common.js` (shared helpers: `grEsc`, `grPace`, `grDuration`, `grDate`, `grRunCard`, `grSync`).
 - Dashboard: `app.js` + `dashboard.js`; `dashboard-wellness.js` only when Garmin is connected.
-- Training: `activities.js` + `training.js` + `strength-figure.js` (muscle-map avatars: anime, chibi, 8-bit pixel, comic, samurai, sumi-e, mech, neon, marble; classic lives in strength.js) + `strength.js`; `training-calendar.js` only when Outlook is connected. Choosing a session for a calendar run resizes the Outlook event to the run's predicted duration; club runs in locked calendars (e.g. "Muay Thai Run 5k") are drawn at 6:00/km.
+- Training: `activities.js` + `training.js` + `strength-figure.js` (muscle-map avatars: sumi-e ink (default), mech, marble statue) + `strength.js`; `training-calendar.js` only when Outlook is connected. Choosing a session for a calendar run resizes the Outlook event to the run's predicted duration; club runs in locked calendars (e.g. "Muay Thai Run 5k") are drawn at 6:00/km.
 - Review: `review.js`. Code in `training.js` must check `typeof fn === 'function'` before calling anything from `training-calendar.js`.
 - Settings: `settings.js`.
 - Page scripts are classic (non-module) scripts sharing the global scope; inline `onclick=` handlers call their top-level functions. Escape any API/user text with `grEsc` (or `escHtml` in training) before putting it in `innerHTML`.
