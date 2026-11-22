@@ -10,6 +10,13 @@ function grPace(sec) {
   return `${m}:${String(s).padStart(2, '0')}`;
 }
 
+// Minutes → "6 h 20 min" / "45 min"
+function grHours(min) {
+  min = Math.round(min || 0);
+  const h = Math.floor(min / 60), m = min % 60;
+  return h ? `${h} h${m ? ` ${m} min` : ''}` : `${m} min`;
+}
+
 function grDuration(sec) {
   sec = Math.round(sec || 0);
   const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;

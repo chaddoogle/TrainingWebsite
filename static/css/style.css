@@ -612,3 +612,7 @@ button.sleep-col, button.bal-col { background: none; border: none; padding: 0; f
 
 /* Suggested gym time on a strength day */
 .gym-time { margin: 0.35rem 0 0.4rem; font-size: 0.88rem; }
+
+/* Week card: total load + time exercising */
+.week-totals { font-size: 0.85rem; margin-top: 0.25rem; }
+.week-headline .week-totals strong { font-size: 0.95rem; }

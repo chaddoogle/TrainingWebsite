@@ -108,7 +108,10 @@ async function loadWeek() {
   document.getElementById('weekHeadline').innerHTML =
     `<strong>${w.runs_done}</strong> / ${w.run_target} runs · <strong>${w.km}</strong> km`
     + Object.entries(w.session_counts || {}).filter(([k, n]) => n || k === 'muaythai')
-        .map(([k, n]) => ` · <strong>${n}</strong> ${w.kinds[k].label}`).join('');
+        .map(([k, n]) => ` · <strong>${n}</strong> ${w.kinds[k].label}`).join('')
+    + (w.totals ? `<div class="week-totals muted">Total load <strong>${w.totals.load.total}</strong>`
+        + ` (runs ${w.totals.load.running} · classes &amp; gym ${w.totals.load.martial_arts_and_gym})`
+        + ` · <strong>${grHours(w.totals.time.total_min)}</strong> exercising</div>` : '');
   document.getElementById('weekProgress').style.width = Math.min(100, w.runs_done / w.run_target * 100) + '%';
   const pb = document.getElementById('planBar');
   if (w.plan) {

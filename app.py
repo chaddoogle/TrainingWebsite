@@ -706,8 +706,15 @@ def api_week():
         d.setdefault("uni", [])
 
     target = int(db.get_setting("runs_per_week", "5") or 5)
+    totals = None
+    if monday <= today:
+        try:
+            import review
+            totals = review.week_totals(monday)
+        except Exception as e:
+            print(f"[week] totals: {e}")
     return jsonify({
-        "plan": plan_summary,
+        "plan": plan_summary, "totals": totals,
         "days": days, "today": today.isoformat(), "start": monday.isoformat(),
         "is_current": monday <= today < end,
         "run_target": target, "runs_done": sum(len(d["runs"]) for d in days),

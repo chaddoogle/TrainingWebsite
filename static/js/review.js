@@ -14,8 +14,10 @@ function rvCard(w) {
       ${(w.next_week.why || []).length ? `<p class="why-line"><strong>Why:</strong> ${w.next_week.why.map(grEsc).join(' · ')}</p>` : ''}</div>` : '';
   return `<section class="card rv-week${w.current ? ' is-current' : ''}">
     <div class="card-header-row"><h2 class="card-title" style="margin:0;">${title}</h2>
-      <span class="muted" style="font-size:0.82rem;">Load ${w.load.total}${w.chronic_load ? ` (usual ${w.chronic_load})` : ''}</span></div>
+    </div>
     <div class="rv-stats">
+      ${rvStat('Total load', `${w.load.total}`, `runs ${w.load.running} · classes &amp; gym ${w.load.martial_arts_and_gym}${w.chronic_load ? ` · <span title="Median of the ${w.usual_weeks} weeks with exercise in the 6 before this one (weeks off are ignored)">usual ${w.chronic_load}</span>` : ''}`)}
+      ${rvStat('Time exercising', grHours(w.time.total_min), rvTimeSplit(w.time))}
       ${rvStat('Running', `${w.km} km`, `${w.runs} run${w.runs === 1 ? '' : 's'}${chg ? ' · ' + chg : ''}`)}
       ${rvStat('Hard / easy', `${w.hard_runs} / ${w.easy_runs}`, `${w.hard_km} km hard${w.easy_avg_hr ? ` · easy avg ${w.easy_avg_hr} bpm` : ''}`)}
       ${rvStat('Longest run', w.longest_km ? `${w.longest_km} km` : '—')}
@@ -27,6 +29,11 @@ function rvCard(w) {
     ${w.changes.length ? `<div class="rv-changes"><div class="eyebrow">${w.current ? 'So far' : 'For next time'}</div><ul>${w.changes.map(c => `<li>${grEsc(c)}</li>`).join('')}</ul></div>` : ''}
     ${next}
   </section>`;
+}
+
+function rvTimeSplit(t) {
+  return [['running', t.running_min], ['martial arts', t.martial_min], [`gym${t.gym_estimated ? ' (est.)' : ''}`, t.gym_min]]
+    .filter(([, m]) => m).map(([l, m]) => `${l} ${grHours(m)}`).join(' · ') || 'nothing logged';
 }
 
 async function loadReview() {

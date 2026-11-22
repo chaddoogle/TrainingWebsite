@@ -16,7 +16,71 @@ def _monday(d):
     return d - timedelta(days=d.weekday())
 
 
+LIFT_SESSION_MIN = 45    # a lifting day from the Strength tab (no duration logged), if no gym class covers it
+
+
+def _attended(s):
+    return s["attended"] if s.get("attended") is not None else s.get("assumed_attended")
+
+
+def _totals(mon, runs, sessions, lift_days, loads):
+    """Total load and time exercising for the week starting `mon`."""
+    sun = mon + timedelta(days=6)
+    rng = lambda d: mon.isoformat() <= d <= sun.isoformat()
+    run_min = sum((r.get("duration_sec") or 0) for r in runs if rng(r["date"])) / 60
+    martial_min = gym_min = 0
+    gym_days = set()
+    for s in sessions:
+        if not rng(s["session_date"]) or not _attended(s):
+            continue
+        mins = s.get("duration_min") or 60
+        if db.session_kind_for(s.get("calendar_name")) == "gym":
+            gym_min += mins
+            gym_days.add(s["session_date"])
+        else:
+            martial_min += mins
+    est = [d for d in lift_days if rng(d) and d not in gym_days]
+    gym_min += LIFT_SESSION_MIN * len(est)
+    run_load = sum(x["run"] for d, x in loads.items() if rng(d))
+    other_load = sum(x["mt"] for d, x in loads.items() if rng(d))
+    return {
+        "load": {"running": round(run_load), "martial_arts_and_gym": round(other_load), "total": round(run_load + other_load)},
+        "time": {"total_min": round(run_min + martial_min + gym_min), "running_min": round(run_min),
+                 "martial_min": round(martial_min), "gym_min": round(gym_min), "gym_estimated": bool(est)},
+    }
+
+
+def week_totals(mon):
+    """Total load and time exercising for one week (used by the Today page's week card)."""
+    today = date.today()
+    span = max(7, (today - mon).days + 8)
+    runs = [r for r in db.get_recent_runs(days=span) if r.get("distance_km")]
+    try:
+        import sessions as sess
+        sessions = sess.get_sessions_with_assumptions(days=span)
+    except Exception:
+        sessions = []
+    try:
+        import strength
+        lift_days = set(strength.strength_sessions(mon, mon + timedelta(days=7)))
+    except Exception:
+        lift_days = set()
+    return _totals(mon, runs, sessions, lift_days, rd.daily_loads(days=span))
+
+
+USUAL_WEEKS = 6   # "usual" load = median of the previous 6 weeks that had any exercise
+
+
+def _usual_load(prev_weeks):
+    """Median total load of the given weeks, ignoring weeks with no exercise at all
+    (holidays, illness), so a week off doesn't drag "usual" down. None if <2 such weeks."""
+    loads = [w["load"]["total"] for w in prev_weeks if w["load"]["total"] > 0]
+    return round(median(loads)) if len(loads) >= 2 else None
+
+
 def weeks(n=12):
+    shown = n
+    n = shown + USUAL_WEEKS        # extra history so even the oldest shown week has a full baseline
     today = date.today()
     this_monday = _monday(today)
     first = this_monday - timedelta(weeks=n - 1)
@@ -59,8 +123,7 @@ def weeks(n=12):
         ratings = [s["rating"] if s.get("rating") is not None else s.get("assumed_rating") for s in attended]
         ratings = [r for r in ratings if r is not None]
         hard_mt = sum(1 for d, x in loads.items() if rng(d) and x.get("mt_hard"))
-        run_load = sum(x["run"] for d, x in loads.items() if rng(d))
-        other_load = sum(x["mt"] for d, x in loads.items() if rng(d))
+        tot = _totals(mon, runs, sessions, lift_days, loads)
         well = [w for w in wellness if rng(w["date"])]
         sleep = [w["sleep_sec"] / 3600 for w in well if w.get("sleep_sec")]
         sscore = [w["sleep_score"] for w in well if w.get("sleep_score")]
@@ -72,7 +135,7 @@ def weeks(n=12):
             "hard_runs": len(hard), "easy_runs": len(easy),
             "hard_km": round(sum(r["distance_km"] for r in hard), 1),
             "easy_avg_hr": round(mean(easy_hr)) if easy_hr else None, "z2_top": z2_top,
-            "load": {"running": round(run_load), "martial_arts_and_gym": round(other_load), "total": round(run_load + other_load)},
+            "load": tot["load"], "time": tot["time"],
             "sessions": len(attended), "sessions_hard": hard_mt,
             "session_rating": round(mean(ratings), 1) if ratings else None,
             "strength_days": len([d for d in lift_days if rng(d)]),
@@ -85,8 +148,10 @@ def weeks(n=12):
         # A week in progress isn't comparable with a full one
         w["km_change_pct"] = round((w["km"] - prev["km"]) / prev["km"] * 100) if prev and prev["km"] and not w["current"] else None
         w["weight_change"] = round(w["weight_kg"] - prev["weight_kg"], 1) if prev and w["weight_kg"] and prev["weight_kg"] else None
-        w["chronic_load"] = round(mean(x["load"]["total"] for x in out[max(0, i - 4):i])) if i else None
+        w["chronic_load"] = _usual_load(out[max(0, i - USUAL_WEEKS):i])
+        w["usual_weeks"] = len([x for x in out[max(0, i - USUAL_WEEKS):i] if x["load"]["total"] > 0])
         w["changes"] = _changes(w, prev, st)
+    out = out[USUAL_WEEKS:]
     out.reverse()
     try:
         import plan
