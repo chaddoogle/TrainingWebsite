@@ -13,7 +13,7 @@ FLASK_DEBUG=1 python app.py   # with debugger + auto-reload
 
 No test suite or linter is configured.
 
-Windows start-up: `windows\install-startup.bat` adds a Startup shortcut to `windows\start-hidden.vbs`, which runs `windows\start.bat` (uses `venv`/`.venv` Python if present, logs to `george-runs.log`) with no console window; `windows\uninstall-startup.bat` removes it.
+Windows start-up: `windows\install-startup.bat` adds a Startup shortcut to `windows\start-hidden.vbs`, which runs `windows\start.bat` (uses `venv`/`.venv` Python if present, logs to `george-runs.log`) with no console window; `windows\uninstall-startup.bat` removes it. If the app lives in WSL (it does on George's laptop: `~/strava/george`), use `bash windows/install-startup-wsl.sh` instead: it writes a hidden `George Runs (WSL).vbs` into the Windows Startup folder that runs `wsl.exe -d <distro> --cd <repo> -- bash ./windows/start-wsl.sh` (venv/.venv/python3 with Flask, foreground so WSL stays up, skips if already running); `--remove` undoes it.
 
 ## Architecture
 
