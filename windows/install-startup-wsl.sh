@@ -16,7 +16,7 @@ fi
 chmod +x "$REPO/windows/start-wsl.sh"
 printf '%s\r\n' \
   "' Starts George Runs inside WSL ($DISTRO) with no window. Made by windows/install-startup-wsl.sh" \
-  "CreateObject(\"WScript.Shell\").Run \"wsl.exe -d $DISTRO --cd $REPO -- bash ./windows/start-wsl.sh\", 0, False" \
+  "CreateObject(\"WScript.Shell\").Run \"wsl.exe -d $DISTRO --cd $REPO -- bash -l ./windows/start-wsl.sh\", 0, False" \
   > "$VBS"
 echo "Startup file created: $VBS"
 echo "George Runs will start when you log in to Windows."
@@ -30,6 +30,6 @@ else
     if curl -s -o /dev/null http://127.0.0.1:5000/; then echo "Running at http://localhost:5000"; exit 0; fi
     sleep 1
   done
-  echo "It didn't start. Last lines of george-runs.log:"; tail -n 25 "$REPO/george-runs.log" 2>/dev/null
+  echo "It didn't start. Last lines of george-runs.log:"; tail -n 8 "$REPO/george-runs.log" 2>/dev/null
   exit 1
 fi
