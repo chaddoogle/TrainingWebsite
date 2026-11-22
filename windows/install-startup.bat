@@ -1,5 +1,5 @@
 @echo off
-rem Makes George Runs start when you log in to Windows, and starts it now.
+rem Makes George Runs start when you log in to Windows, starts it now and opens it.
 set "GR_DIR=%~dp0"
 powershell -NoProfile -ExecutionPolicy Bypass -Command "$d=$env:GR_DIR; $s=(New-Object -ComObject WScript.Shell).CreateShortcut([Environment]::GetFolderPath('Startup') + '\George Runs.lnk'); $s.TargetPath='wscript.exe'; $s.Arguments=[char]34 + $d + 'start-hidden.vbs' + [char]34; $s.WorkingDirectory=$d; $s.Save()"
 if errorlevel 1 (
@@ -7,7 +7,19 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
-echo George Runs will now start when you log in.
+echo Startup shortcut created: George Runs will start when you log in.
+echo Starting it now (can take up to a minute)...
 wscript "%GR_DIR%start-hidden.vbs"
-timeout /t 5 >nul
+powershell -NoProfile -Command "for ($i = 0; $i -lt 60; $i++) { try { Invoke-WebRequest -UseBasicParsing -TimeoutSec 2 'http://127.0.0.1:5000/' | Out-Null; exit 0 } catch { Start-Sleep 1 } }; exit 1"
+if errorlevel 1 (
+  echo.
+  echo George Runs didn't start. Last lines of george-runs.log:
+  echo ------------------------------------------------------------
+  powershell -NoProfile -Command "Get-Content -Tail 25 '%GR_DIR%..\george-runs.log'"
+  echo ------------------------------------------------------------
+  pause
+  exit /b 1
+)
+echo Running at http://localhost:5000
 start "" http://localhost:5000
+timeout /t 3 >nul
