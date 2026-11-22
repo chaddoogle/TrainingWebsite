@@ -69,8 +69,10 @@ function grToggleSyncMenu(e) {
 }
 document.addEventListener('click', () => document.querySelectorAll('.sync-menu.open').forEach(m => m.classList.remove('open')));
 
-async function grSync(apps) {
+// opts.auto: the quiet sync run on page load — no reload unless new activities came in
+async function grSync(apps, opts = {}) {
   apps = apps || ['strava', 'garmin', 'outlook'];
+  const auto = !!opts.auto;
   document.querySelectorAll('.sync-menu.open').forEach(m => m.classList.remove('open'));
   const btns = document.querySelectorAll('.sync-split button');
   btns.forEach(b => b.disabled = true);
@@ -81,6 +83,7 @@ async function grSync(apps) {
   const info = await (await fetch(`/api/sync/steps?apps=${apps.join(',')}`)).json();
   const steps = info.steps;
   if (!steps.length) {
+    if (auto) { ui.classList.remove('show'); btns.forEach(b => b.disabled = false); return; }
     label.textContent = 'Nothing to sync — connect the app in Settings first.';
     ui.classList.add('failed');
     setTimeout(() => ui.classList.remove('show'), 4000);
@@ -116,8 +119,35 @@ async function grSync(apps) {
     label.textContent = `✓ Synced${summary.length ? ' · ' + summary.join(', ') : ''}`;
   }
   btns.forEach(b => b.disabled = false);
-  setTimeout(() => window.location.reload(), errors.length ? 5000 : 1200);
+  try { localStorage.setItem('grLastSync', String(Date.now())); } catch (e) {}
+  const reload = () => {
+    try { sessionStorage.setItem('grSkipAutoSync', '1'); } catch (e) {}   // the reload itself shouldn't sync again
+    window.location.reload();
+  };
+  if (!auto) { setTimeout(reload, errors.length ? 5000 : 1200); return; }
+  const typing = document.activeElement && document.activeElement.matches('input, textarea, select');
+  if (summary.length && !typing) { setTimeout(reload, 1200); return; }
+  if (summary.length) label.textContent += ' — refresh to see them';
+  else if (typeof grRefresh === 'function') grRefresh();   // page re-runs its loaders in place
+  setTimeout(() => ui.classList.remove('show'), errors.length ? 6000 : 2500);
 }
+
+// Sync on page load: always when the site is opened or refreshed; when just clicking between
+// pages, only if the last sync was over 15 minutes ago.
+document.addEventListener('DOMContentLoaded', () => {
+  if (!document.querySelector('.sync-split')) return;
+  let skip = false, last = 0;
+  try {
+    skip = !!sessionStorage.getItem('grSkipAutoSync'); sessionStorage.removeItem('grSkipAutoSync');
+    last = Number(localStorage.getItem('grLastSync')) || 0;
+  } catch (e) {}
+  if (skip) return;
+  const nav = performance.getEntriesByType && performance.getEntriesByType('navigation')[0];
+  const refreshed = nav && nav.type === 'reload';
+  let fromApp = false;
+  try { fromApp = !!document.referrer && new URL(document.referrer).origin === location.origin; } catch (e) {}
+  if (refreshed || !fromApp || Date.now() - last > 15 * 60 * 1000) grSync(null, {auto: true});
+});
 
 // Old name kept for existing buttons
 function syncAll() { return grSync(); }

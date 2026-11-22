@@ -755,3 +755,9 @@ for (const [name, id] of Object.entries(GR_LOADERS)) {
 }
 Object.keys(GR_LOADERS).forEach(name => window[name]());
 if (document.getElementById('weightCard') || document.getElementById('weekStrip')) loadWeight();
+// Called by the on-load sync when nothing new needs a full reload (wellness, calendar)
+function grRefresh() {
+  Object.keys(GR_LOADERS).forEach(name => window[name]());
+  if (document.getElementById('weightCard') || document.getElementById('weekStrip')) loadWeight();
+  if (document.getElementById('recentRuns')) loadRecentRunsForDashboard();
+}
