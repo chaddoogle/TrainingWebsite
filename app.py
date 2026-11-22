@@ -117,7 +117,7 @@ def progress():
 
 @app.route("/body")
 def body():
-    """Tabs: weight, injuries, sleep & Garmin health."""
+    """Weight, injuries, sleep and Garmin health on one page."""
     return render_template("body.html", garmin_connected=garmin.is_connected())
 
 
@@ -132,7 +132,7 @@ def suggestions_page():
 
 @app.route("/health")
 def health():
-    return redirect(url_for("body") + "?tab=sleep")
+    return redirect(url_for("body") + "#healthSection")
 
 @app.route("/calendar")
 def calendar():

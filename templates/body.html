@@ -8,11 +8,6 @@
     <p class="page-subtitle">Weight, injuries, sleep and recovery</p>
   </div>
   <div style="display:flex; gap:0.75rem; align-items:center; flex-wrap:wrap;">
-    <div class="tab-switcher page-tabs">
-      <button class="tab-btn active" data-tab="weight">&#9878;&#65039; Weight</button>
-      <button class="tab-btn" data-tab="injuries">&#129657; Injuries</button>
-      <button class="tab-btn" data-tab="sleep">&#127769; Sleep &amp; health</button>
-    </div>
     <div class="sync-split">
       <button class="btn btn-primary" onclick="grSync()">&#8635; Sync All</button>
       <button class="btn btn-primary sync-caret" onclick="grToggleSyncMenu(event)" aria-label="Sync one app">&#9662;</button>
@@ -25,7 +20,7 @@
   </div>
 </div>
 
-<div id="tab-weight" class="tab-panel">
+<div class="charts-grid body-grid">
   <section class="card" id="weightCard">
     <div class="card-header-row">
       <div style="display:flex;align-items:baseline;gap:0.75rem;">
@@ -38,10 +33,6 @@
     </div>
     <div id="weightBody"><div class="loading-text">Loading…</div></div>
   </section>
-
-</div><!-- /tab-weight -->
-
-<div id="tab-injuries" class="tab-panel" style="display:none;">
   <section class="card" id="injuryCard">
     <div class="card-header-row">
       <h2 class="card-title">&#129657; Injuries &amp; niggles</h2>
@@ -56,10 +47,8 @@
     </div>
     <div id="injuryList"><div class="loading-text">Loading…</div></div>
   </section>
+</div>
 
-</div><!-- /tab-injuries -->
-
-<div id="tab-sleep" class="tab-panel" style="display:none;">
 <!-- Sleep -->
 <section class="card" id="sleepCard">
   <div class="card-header-row"><h2 class="card-title">&#127769; Sleep</h2><span class="muted" id="sleepSub" style="font-size:0.8rem;"></span></div>
@@ -67,7 +56,7 @@
 </section>
 
 <!-- Health (Garmin) -->
-<div class="card" id="healthSection">
+<div class="card" id="healthSection" style="scroll-margin-top:80px;">
   <div class="card-header-row">
     <h2 class="card-title">&#10084; Health</h2>
     {% if garmin_connected %}
@@ -97,8 +86,6 @@
   </div>
   {% endif %}
 </div>
-</div><!-- /tab-sleep -->
-
 {% endblock %}
 
 {% block scripts %}
