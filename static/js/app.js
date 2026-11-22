@@ -251,6 +251,7 @@ function renderRecentRuns(activities) {
 // ── Init ──────────────────────────────────────────────────────────────────────
 
 async function loadRecentRunsForDashboard() {
+  if (!document.getElementById('recentRuns')) return;
   try {
     const res = await fetch('/api/activities?limit=8');
     const data = await res.json();

@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+{% block title %}Body — George Runs{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Body</h1>
+    <p class="page-subtitle">Weight, injuries, sleep and recovery</p>
+  </div>
+  <div style="display:flex; gap:0.75rem; align-items:center; flex-wrap:wrap;">
+    <div class="tab-switcher page-tabs">
+      <button class="tab-btn active" data-tab="weight">&#9878;&#65039; Weight</button>
+      <button class="tab-btn" data-tab="injuries">&#129657; Injuries</button>
+      <button class="tab-btn" data-tab="sleep">&#127769; Sleep &amp; health</button>
+    </div>
+    <div class="sync-split">
+      <button class="btn btn-primary" onclick="grSync()">&#8635; Sync All</button>
+      <button class="btn btn-primary sync-caret" onclick="grToggleSyncMenu(event)" aria-label="Sync one app">&#9662;</button>
+      <div class="sync-menu">
+        <button onclick="grSync(['garmin'])">Garmin only</button>
+        <button onclick="grSync(['strava'])">Strava only</button>
+        <button onclick="grSync(['outlook'])">Outlook only</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="tab-weight" class="tab-panel">
+  <section class="card" id="weightCard">
+    <div class="card-header-row">
+      <div style="display:flex;align-items:baseline;gap:0.75rem;">
+        <h2 class="card-title" style="margin:0;">&#9878; Weight</h2>
+        <span id="weightHeadline" class="weight-headline"></span>
+      </div>
+      <span style="display:flex;align-items:center;gap:0.5rem;">
+        <span class="muted" id="weightSub" style="font-size:0.8rem;"></span>
+      </span>
+    </div>
+    <div id="weightBody"><div class="loading-text">Loading…</div></div>
+  </section>
+
+</div><!-- /tab-weight -->
+
+<div id="tab-injuries" class="tab-panel" style="display:none;">
+  <section class="card" id="injuryCard">
+    <div class="card-header-row">
+      <h2 class="card-title">&#129657; Injuries &amp; niggles</h2>
+      <button class="btn btn-ghost btn-sm" onclick="toggleInjuryForm()">+ Log a niggle</button>
+    </div>
+    <div id="injuryForm" class="injury-form" style="display:none;">
+      <select id="injPart"></select>
+      <select id="injSide"><option value="">Side</option><option>Left</option><option>Right</option><option>Both</option></select>
+      <div class="rate-row" id="injPain"></div>
+      <input id="injNotes" placeholder="Notes (optional)" />
+      <button class="btn btn-primary btn-sm" onclick="saveInjury()">Save</button>
+    </div>
+    <div id="injuryList"><div class="loading-text">Loading…</div></div>
+  </section>
+
+</div><!-- /tab-injuries -->
+
+<div id="tab-sleep" class="tab-panel" style="display:none;">
+<!-- Sleep -->
+<section class="card" id="sleepCard">
+  <div class="card-header-row"><h2 class="card-title">&#127769; Sleep</h2><span class="muted" id="sleepSub" style="font-size:0.8rem;"></span></div>
+  <div id="sleepBody"><div class="loading-text">Loading…</div></div>
+</section>
+
+<!-- Health (Garmin) -->
+<div class="card" id="healthSection">
+  <div class="card-header-row">
+    <h2 class="card-title">&#10084; Health</h2>
+    {% if garmin_connected %}
+    <button class="btn btn-ghost btn-sm" onclick="syncWellness()">&#8635; Sync Wellness</button>
+    {% endif %}
+  </div>
+  {% if not garmin_connected %}
+  <p style="color:var(--text-muted); font-size:0.9rem;">
+    <a href="/settings" style="color:var(--accent);">Connect Garmin</a> to see wellness data.
+  </p>
+  {% else %}
+  <div class="stats-grid" id="todayStats" style="margin-bottom:1.5rem;">
+    <div class="stat-card"><div class="stat-label">Steps</div><div class="stat-value" id="statSteps">—</div></div>
+    <div class="stat-card"><div class="stat-label">Resting HR</div><div class="stat-value" id="statHR">—</div></div>
+    <div class="stat-card"><div class="stat-label">Sleep</div><div class="stat-value" id="statSleep">—</div></div>
+    <div class="stat-card"><div class="stat-label">Body Battery</div><div class="stat-value" id="statBattery">—</div></div>
+    <div class="stat-card"><div class="stat-label">HRV</div><div class="stat-value" id="statHRV">—</div></div>
+    <div class="stat-card"><div class="stat-label">Stress</div><div class="stat-value" id="statStress">—</div></div>
+  </div>
+  <div class="charts-grid">
+    <div class="card chart-card"><div class="card-title">Daily Steps</div><div class="chart-wrapper"><canvas id="stepsChart"></canvas></div></div>
+    <div class="card chart-card"><div class="card-title">Resting HR</div><div class="chart-wrapper"><canvas id="hrChart"></canvas></div></div>
+    <div class="card chart-card"><div class="card-title">Sleep</div><div class="chart-wrapper"><canvas id="sleepChart"></canvas></div></div>
+    <div class="card chart-card"><div class="card-title">Body Battery</div><div class="chart-wrapper"><canvas id="batteryChart"></canvas></div></div>
+    <div class="card chart-card"><div class="card-title">HRV</div><div class="chart-wrapper"><canvas id="hrvChart"></canvas></div></div>
+    <div class="card chart-card"><div class="card-title">Stress</div><div class="chart-wrapper"><canvas id="stressChart"></canvas></div></div>
+  </div>
+  {% endif %}
+</div>
+</div><!-- /tab-sleep -->
+
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/app.js') }}"></script>
+<script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
+{% if garmin_connected %}
+<script src="{{ url_for('static', filename='js/dashboard-wellness.js') }}"></script>
+{% endif %}
+{% endblock %}

@@ -393,14 +393,6 @@ async function deleteInjury(id) { if (!confirm('Delete this injury and its histo
 function refreshBody() { loadInjuries(); loadPending(); loadReadiness(); loadTodayPlan(); loadWeek(); loadBalance(); }
 
 // ── Weight ──────────────────────────────────────────────────────
-let _weightOpen = false;
-loadWeight();   // fills the header even while the card is collapsed
-function toggleWeight() {
-  _weightOpen = !_weightOpen;
-  document.getElementById('weightBody').style.display = _weightOpen ? '' : 'none';
-  document.getElementById('weightChevron').style.transform = _weightOpen ? 'rotate(180deg)' : '';
-  if (_weightOpen && !lastWeight) loadWeight();
-}
 function sparkline(points, w = 260, h = 56) {
   if (points.length < 2) return '';
   const ys = points.map(p => p.kg), lo = Math.min(...ys), hi = Math.max(...ys), span = (hi - lo) || 1;
@@ -427,6 +419,7 @@ function setWeighIn(v) {
 async function loadWeight() {
   const w = await (await fetch('/api/weight')).json();
   lastWeight = w;
+  if (!document.getElementById('weightCard')) return;   // Today only needs the data (fight-week notes in the week card)
   const el = document.getElementById('weightBody');
   const events = (await (await fetch('/api/events')).json()).events || [];
   const fights = events.filter(e => e.event_type === 'fight');
@@ -597,13 +590,6 @@ function renderSleep() {
     </div></div>`;
 }
 
-loadSleep();
-loadInjuries();
-loadBalance();
-loadPending();
-loadReadiness();
-loadTodayPlan();
-loadWeek();
 
 // ── Timeframe selector ────────────────────────────────────────────────────────
 let currentDays = 30;
@@ -660,37 +646,6 @@ async function loadPeriodStats() {
     window._runsLoaded = true;
     loadRecentRunsForDashboard();
   }
-}
-
-// ── Events ────────────────────────────────────────────────────────────────────
-function toggleEventForm() {
-  const f = document.getElementById('eventForm');
-  f.style.display = f.style.display === 'none' ? '' : 'none';
-}
-
-async function saveEvent() {
-  const name = document.getElementById('evName').value.trim();
-  const date = document.getElementById('evDate').value;
-  const type = document.getElementById('evType').value;
-  const priority = parseInt(document.getElementById('evPriority').value) || 5;
-  const notes = document.getElementById('evNotes').value.trim();
-  if (!name || !date) { alert('Name and date are required.'); return; }
-  const res = await fetch('/api/events', {
-    method: 'POST',
-    headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({name, event_date: date, event_type: type, priority, notes})
-  });
-  if ((await res.json()).ok) {
-    toggleEventForm();
-    window.location.reload();
-  }
-}
-
-async function deleteEvent(id) {
-  if (!confirm('Delete this event?')) return;
-  await fetch(`/api/events/${id}`, {method: 'DELETE'});
-  document.getElementById(`ev_${id}`)?.remove();
-  loadSummary();
 }
 
 // ── Wellness ──────────────────────────────────────────────────────────────────
@@ -785,11 +740,18 @@ async function mtDeleteResult(id) {
 }
 
 // ── Init ──────────────────────────────────────────────────────────────────────
-loadPeriodStats();
-loadSummary();
-loadMarathon();
 
-// Scroll to #health if hash present
-if (window.location.hash === '#health') {
-  setTimeout(() => document.getElementById('healthSection')?.scrollIntoView({behavior:'smooth'}), 300);
+// ── Init ──────────────────────────────────────────────────────────────────────
+// This script is shared by Today, Progress and Body. Each loader only runs when
+// its card is on the current page (including indirect calls like refreshBody()).
+const GR_LOADERS = {
+  loadPending: 'pendingCard', loadReadiness: 'rdScore', loadTodayPlan: 'todayPlan', loadWeek: 'weekStrip',
+  loadSleep: 'sleepCard', loadInjuries: 'injuryCard', loadBalance: 'balanceCard',
+  loadPeriodStats: 'statsGrid', loadSummary: 'summaryText', loadMarathon: 'marathonCard',
+};
+for (const [name, id] of Object.entries(GR_LOADERS)) {
+  const fn = window[name];
+  window[name] = function (...args) { return document.getElementById(id) ? fn.apply(this, args) : undefined; };
 }
+Object.keys(GR_LOADERS).forEach(name => window[name]());
+if (document.getElementById('weightCard') || document.getElementById('weekStrip')) loadWeight();

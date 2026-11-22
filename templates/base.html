@@ -30,9 +30,10 @@
     <span class="brand-name">George <span>Runs</span></span>
   </a>
   <ul class="nav-links">
-    <li><a href="/" class="nav-link {% if request.path == '/' %}active{% endif %}">Dashboard</a></li>
+    <li><a href="/" class="nav-link {% if request.path == '/' %}active{% endif %}">Today</a></li>
     <li><a href="/training" class="nav-link {% if request.path == '/training' %}active{% endif %}">Training</a></li>
-    <li><a href="/review" class="nav-link {% if request.path == '/review' %}active{% endif %}">Review</a></li>
+    <li><a href="/progress" class="nav-link {% if request.path == '/progress' %}active{% endif %}">Progress</a></li>
+    <li><a href="/body" class="nav-link {% if request.path == '/body' %}active{% endif %}">Body</a></li>
     <li><a href="/settings" class="nav-link {% if request.path == '/settings' %}active{% endif %}">Settings</a></li>
   </ul>
   <button class="theme-toggle" id="themeToggle" aria-label="Toggle theme"></button>

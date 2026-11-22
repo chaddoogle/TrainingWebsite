@@ -18,7 +18,7 @@ No test suite or linter is configured.
 Flask app for planning and tracking running (plus martial arts sessions) around a race calendar, with Strava, Garmin and Outlook integrations.
 
 **Backend (Python/Flask):**
-- `app.py` — all routes. Pages: `/` (dashboard), `/training` (tabs: calendar, activities, workouts, strength), `/review` (weekly review), `/settings`. `/activities`, `/suggestions`, `/calendar` and `/health` are legacy redirects. OAuth/login under `/auth/*`, JSON API under `/api/*`.
+- `app.py` — all routes. Pages: `/` (Today: sessions to log, readiness + today's suggestion, this week), `/training` (tabs: calendar, activities = Runs, workouts = Suggestions, martial, strength, events = Races & fights), `/progress` (tabs: overview, marathon, review), `/body` (tabs: weight, injuries, sleep incl. Garmin health), `/settings`. `/activities`, `/suggestions`, `/calendar`, `/health` and `/review` are legacy redirects. OAuth/login under `/auth/*`, JSON API under `/api/*`.
 - `config.py` — reads credentials from env / `.env` (no secrets in the file). If `SECRET_KEY` is unset, one is generated into `.secret_key` (git-ignored).
 - `database.py` — raw SQLite via stdlib `sqlite3` (no ORM); each function opens/closes its own connection. `init_db()` creates tables; `seed_*` functions insert one-off defaults guarded by flags in `user_settings`.
 - Integrations: `strava.py` (OAuth + paginated sync), `garmin.py` (activities + daily wellness via `garminconnect`), `outlook.py` (Microsoft Graph calendars; pushes planned runs and links them to activities), `events_sync.py` (race/fight events ↔ Outlook, throttled).
@@ -33,9 +33,9 @@ Flask app for planning and tracking running (plus martial arts sessions) around 
 
 **Frontend (vanilla JS + Chart.js from CDN), no inline page scripts:**
 - `templates/base.html` loads `static/js/common.js` (shared helpers: `grEsc`, `grPace`, `grDuration`, `grDate`, `grRunCard`, `grSync`).
-- Dashboard: `app.js` + `dashboard.js`; `dashboard-wellness.js` only when Garmin is connected.
-- Training: `activities.js` + `training.js` + `strength.js` (incl. the front/back muscle-map figure); `training-calendar.js` only when Outlook is connected. Choosing a session for a calendar run resizes the Outlook event to the run's predicted duration; club runs in locked calendars (e.g. "Muay Thai Run 5k") are drawn at 6:00/km.
-- Review: `review.js`. Code in `training.js` must check `typeof fn === 'function'` before calling anything from `training-calendar.js`.
+- Today, Progress and Body all load `app.js` + `dashboard.js`; `dashboard.js` wraps each card loader (`GR_LOADERS`) so it only runs when its card is on the page. Progress also loads `review.js`; Body loads `dashboard-wellness.js` only when Garmin is connected. Progress/Body tabs are `.page-tabs` buttons handled by `common.js` (`data-tab="x"` shows `#tab-x`, `?tab=x` opens one).
+- Training: `activities.js` + `training.js` + `strength.js` + `events.js` (Races & fights tab; list rendered by Jinja) (incl. the front/back muscle-map figure); `training-calendar.js` only when Outlook is connected. Choosing a session for a calendar run resizes the Outlook event to the run's predicted duration; club runs in locked calendars (e.g. "Muay Thai Run 5k") are drawn at 6:00/km.
+- Code in `training.js` must check `typeof fn === 'function'` before calling anything from `training-calendar.js`.
 - Settings: `settings.js`.
 - Page scripts are classic (non-module) scripts sharing the global scope; inline `onclick=` handlers call their top-level functions. Escape any API/user text with `grEsc` (or `escHtml` in training) before putting it in `innerHTML`.
 - Styling: `static/css/style.css` (dark/light themes via `data-theme`).

@@ -76,37 +76,49 @@ app.jinja_env.globals['guess_kind'] = db.guess_session_kind
 
 # ── Page routes ────────────────────────────────────────────────────────────────
 
-@app.route("/")
-def dashboard():
-    connected = strava.is_connected()
-    athlete_name = db.get_setting("athlete_name", "")
-    garmin_connected = garmin.is_connected()
+def _sync_events():
     try:
         events_sync.sync_events()   # throttled: at most every 20 min
     except Exception as e:
         print(f"[events] sync failed: {e}")
-    upcoming_events = db.get_events(include_past=False)
+
+
+@app.route("/")
+def dashboard():
+    """Today: sessions to log, readiness + today's suggestion, this week."""
+    _sync_events()
     return render_template(
         "dashboard.html",
-        connected=connected,
-        athlete_name=athlete_name,
-        garmin_connected=garmin_connected,
-        upcoming_events=upcoming_events,
+        connected=strava.is_connected(),
+        athlete_name=db.get_setting("athlete_name", ""),
     )
 
 
 @app.route("/training")
 def training():
-    outlook_connected = outlook.is_connected()
-    goal = db.get_setting("goal_type", "general")
+    """Tabs: calendar, runs, suggestions, martial arts, strength, races & fights."""
+    _sync_events()
     result = sug.get_suggestions_with_context()
     return render_template(
         "training.html",
-        outlook_connected=outlook_connected,
-        goal=goal,
+        outlook_connected=outlook.is_connected(),
+        goal=db.get_setting("goal_type", "general"),
         suggestions=result["suggestions"],
         suggestion_context=result["context"],
+        upcoming_events=db.get_events(include_past=False),
     )
+
+
+@app.route("/progress")
+def progress():
+    """Tabs: overview (stats, charts, PRs, balance, recent runs), marathon, weekly review."""
+    return render_template("progress.html")
+
+
+@app.route("/body")
+def body():
+    """Tabs: weight, injuries, sleep & Garmin health."""
+    return render_template("body.html", garmin_connected=garmin.is_connected())
 
 
 # Legacy redirects
@@ -120,7 +132,7 @@ def suggestions_page():
 
 @app.route("/health")
 def health():
-    return redirect(url_for("dashboard") + "#health")
+    return redirect(url_for("body") + "?tab=sleep")
 
 @app.route("/calendar")
 def calendar():
@@ -129,7 +141,7 @@ def calendar():
 
 @app.route("/review")
 def review_page():
-    return render_template("review.html")
+    return redirect(url_for("progress") + "?tab=review")
 
 
 @app.route("/api/review")

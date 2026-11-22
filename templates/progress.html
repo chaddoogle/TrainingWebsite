@@ -1,0 +1,164 @@
+{% extends "base.html" %}
+{% block title %}Progress — George Runs{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Progress</h1>
+    <p class="page-subtitle">How your training is adding up</p>
+  </div>
+  <div style="display:flex; gap:0.75rem; align-items:center; flex-wrap:wrap;">
+    <div class="tab-switcher page-tabs">
+      <button class="tab-btn active" data-tab="overview">&#128200; Overview</button>
+      <button class="tab-btn" data-tab="marathon">&#127937; Marathon</button>
+      <button class="tab-btn" data-tab="review">&#128197; Weekly review</button>
+    </div>
+    <div class="sync-split">
+      <button class="btn btn-primary" onclick="grSync()">&#8635; Sync All</button>
+      <button class="btn btn-primary sync-caret" onclick="grToggleSyncMenu(event)" aria-label="Sync one app">&#9662;</button>
+      <div class="sync-menu">
+        <button onclick="grSync(['garmin'])">Garmin only</button>
+        <button onclick="grSync(['strava'])">Strava only</button>
+        <button onclick="grSync(['outlook'])">Outlook only</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="tab-overview" class="tab-panel">
+<div class="tab-toolbar">
+    <div class="timeframe-selector" id="timeframeSelector">
+      <button class="tf-btn" data-days="7">7d</button>
+      <button class="tf-btn active" data-days="30">30d</button>
+      <button class="tf-btn" data-days="90">90d</button>
+      <button class="tf-btn" data-days="365">1y</button>
+    </div>
+</div>
+<!-- Training Summary -->
+<div class="card" id="summaryCard" style="border-left:3px solid var(--accent); padding:1rem 1.25rem;">
+  <p id="summaryText" style="margin:0; color:var(--text-muted); font-size:0.92rem; line-height:1.6;">Loading summary...</p>
+</div>
+
+<!-- Stats Cards -->
+<div class="stats-grid" id="statsGrid">
+  <div class="stat-card">
+    <div class="stat-label" id="periodLabel">30-day km</div>
+    <div class="stat-value" id="periodKm">—</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Avg/week</div>
+    <div class="stat-value" id="weeklyAvg">—</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label" id="paceLabel">Avg Pace</div>
+    <div class="stat-value" id="avgPace">—</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label" id="runsLabel">Runs</div>
+    <div class="stat-value" id="runCount">—</div>
+  </div>
+  <div class="stat-card stat-card--accent">
+    <div class="stat-label">Total Distance</div>
+    <div class="stat-value" id="totalKm">—</div>
+  </div>
+</div>
+
+<!-- Charts -->
+<div class="charts-grid">
+  <div class="card chart-card">
+    <h2 class="card-title" id="weeklyChartTitle">Weekly Mileage</h2>
+    <div class="chart-wrapper">
+      <canvas id="weeklyChart"></canvas>
+    </div>
+  </div>
+  <div class="card chart-card">
+    <h2 class="card-title">Pace Trend</h2>
+    <div class="chart-wrapper">
+      <canvas id="paceChart"></canvas>
+    </div>
+  </div>
+</div>
+
+<!-- PRs & 5K Trend -->
+<div class="charts-grid">
+  <div class="card">
+    <h2 class="card-title">Personal Records</h2>
+    <div id="prSection"><div class="loading-text">Loading...</div></div>
+  </div>
+  <div class="card chart-card">
+    <h2 class="card-title">5K Time Over Time</h2>
+    <div class="chart-wrapper">
+      <canvas id="fiveKChart"></canvas>
+    </div>
+  </div>
+</div>
+
+<!-- Balance -->
+<section class="card" id="balanceCard">
+  <div class="card-header-row">
+    <div><h2 class="card-title" style="margin-bottom:0.2rem;">&#9878;&#65039; Balance</h2>
+      <div class="muted" style="font-size:0.8rem;">Running, sessions, sleep and body — the goal to 25 April is keeping it all going together.</div></div>
+  </div>
+  <div class="balance-wrap">
+    <div class="balance-bars" id="balanceBars"></div>
+    <div class="balance-now" id="balanceNow"></div>
+  </div>
+</section>
+
+<!-- Recent Runs -->
+<div class="card">
+  <div class="card-header-row">
+    <h2 class="card-title">Recent Runs</h2>
+    <a href="/training?tab=activities" class="btn btn-ghost btn-sm">View all</a>
+  </div>
+  <div id="recentRuns"><div class="loading-text">Loading...</div></div>
+</div>
+</div><!-- /tab-overview -->
+
+<div id="tab-marathon" class="tab-panel" style="display:none;">
+<!-- Marathon pace tracker -->
+<section class="card" id="marathonCard" style="display:none;">
+  <div class="card-header-row">
+    <h2 class="card-title">&#127937; Marathon pace tracker</h2>
+    <span class="muted" id="mtSub" style="font-size:0.82rem;"></span>
+  </div>
+  <div class="mt-grid" id="mtGrid"></div>
+  <div class="mt-chart"><canvas id="marathonChart"></canvas></div>
+  <div id="mtNotes"></div>
+  <details class="mt-add">
+    <summary>Add a race, parkrun or time trial</summary>
+    <div class="mt-add-row">
+      <input id="mtName" placeholder="e.g. Bushy parkrun" maxlength="80">
+      <select id="mtDist"><option value="5">5k</option><option value="10">10k</option><option value="16.09">10 mile</option>
+        <option value="21.0975">Half marathon</option><option value="42.195">Marathon</option></select>
+      <input id="mtTime" placeholder="mm:ss or h:mm:ss" style="width:8rem;">
+      <input id="mtDate" type="date">
+      <button class="btn btn-primary btn-sm" onclick="mtAddResult()">Add</button>
+    </div>
+    <div id="mtResults" class="mt-results"></div>
+    <div class="mt-add-row" style="margin-top:0.9rem;">
+      <label class="muted" style="font-size:0.82rem;align-self:center;">Strava's marathon prediction
+        (Strava won't share it with other apps)</label>
+      <input id="mtStrava" placeholder="h:mm:ss" style="width:7rem;">
+      <button class="btn btn-ghost btn-sm" onclick="mtSetStrava()">Save</button>
+    </div>
+  </details>
+</section>
+</div><!-- /tab-marathon -->
+
+<div id="tab-review" class="tab-panel" style="display:none;">
+<div class="tab-toolbar"><label class="muted" style="font-size:0.85rem;">Show
+      <select id="rvWeeks" onchange="loadReview()" style="background:var(--surface-2);border:1px solid var(--border);border-radius:6px;color:var(--text);padding:0.25rem 0.4rem;">
+        <option value="4">4 weeks</option><option value="12" selected>12 weeks</option><option value="26">26 weeks</option><option value="52">52 weeks</option>
+      </select></label></div>
+<div class="card"><div class="mt-chart"><canvas id="rvChart"></canvas></div></div>
+<div id="rvWeeksList"><p class="muted">Loading…</p></div>
+</div><!-- /tab-review -->
+
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/app.js') }}"></script>
+<script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
+<script src="{{ url_for('static', filename='js/review.js') }}"></script>
+{% endblock %}

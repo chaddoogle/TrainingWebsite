@@ -121,3 +121,22 @@ async function grSync(apps) {
 
 // Old name kept for existing buttons
 function syncAll() { return grSync(); }
+
+// ── Page tabs (Progress, Body) ───────────────────────────────────────────────
+// <div class="tab-switcher page-tabs"> buttons with data-tab="x" show #tab-x and
+// hide the other panels; ?tab=x opens a tab directly.
+document.addEventListener('DOMContentLoaded', function () {
+  const bar = document.querySelector('.page-tabs');
+  if (!bar) return;
+  const btns = [...bar.querySelectorAll('.tab-btn')];
+  const names = btns.map(b => b.dataset.tab);
+  function show(tab) {
+    names.forEach(t => { const p = document.getElementById(`tab-${t}`); if (p) p.style.display = t === tab ? '' : 'none'; });
+    btns.forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+    history.replaceState(null, '', `?tab=${tab}`);
+    window.dispatchEvent(new Event('resize'));   // let Chart.js size charts that were hidden
+  }
+  btns.forEach(b => b.addEventListener('click', () => show(b.dataset.tab)));
+  const want = new URLSearchParams(location.search).get('tab');
+  if (want && names.includes(want)) show(want);
+});

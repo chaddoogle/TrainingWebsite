@@ -3,22 +3,22 @@
 // TAB SWITCHING
 // ════════════════════════════════════════════════════════════════
 
-const TAB_PANELS = ['calendar','activities','workouts','strength'];
+const TAB_PANELS = ['calendar','activities','workouts','martial','strength','events'];
 let activeTab = 'calendar';
 
 function switchMainTab(tab) {
   TAB_PANELS.forEach(t => {
     document.getElementById(`tab-${t}`).style.display = t === tab ? '' : 'none';
   });
-  document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+  document.querySelectorAll('#mainTabSwitcher .tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
   activeTab = tab;
   history.replaceState(null,'',`?tab=${tab}`);
   if (tab === 'calendar' && typeof loadWeekView === 'function') loadWeekView();  // only defined when Outlook is connected
-  if (tab === 'workouts') loadSessions();
+  if (tab === 'martial') loadSessions();
   if (tab === 'strength' && typeof loadStrength === 'function') loadStrength();
 }
 
-document.querySelectorAll('.tab-btn').forEach(btn => {
+document.querySelectorAll('#mainTabSwitcher .tab-btn').forEach(btn => {
   btn.addEventListener('click', () => switchMainTab(btn.dataset.tab));
 });
 
