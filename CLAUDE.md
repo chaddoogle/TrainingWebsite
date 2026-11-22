@@ -13,6 +13,8 @@ FLASK_DEBUG=1 python app.py   # with debugger + auto-reload
 
 No test suite or linter is configured.
 
+Windows start-up: `windows\install-startup.bat` adds a Startup shortcut to `windows\start-hidden.vbs`, which runs `windows\start.bat` (uses `venv`/`.venv` Python if present, logs to `george-runs.log`) with no console window; `windows\uninstall-startup.bat` removes it.
+
 ## Architecture
 
 Flask app for planning and tracking running (plus martial arts sessions) around a race calendar, with Strava, Garmin and Outlook integrations.
