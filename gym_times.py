@@ -22,6 +22,7 @@ TRAVEL = 20            # min to get to / from the gym, either side
 DAY_START, DAY_END = 6 * 60, 22 * 60
 STEP = 15
 _cache = {}
+_ignore_own = False   # gym_sync sets this so it sees the plan's own time, not the event's
 
 
 def _m(hhmm):
@@ -58,7 +59,7 @@ def _calendar_events(day):
             continue
         end_m = _m(en[11:16]) if en[:10] == st[:10] else 24 * 60
         out.append({"start": _m(st[11:16]), "end": end_m, "title": ev.get("subject") or "event",
-                    "calendar": ev.get("_calendar") or ""})
+                    "calendar": ev.get("_calendar") or "", "gym": "George Runs Gym" in (ev.get("categories") or [])})
     return out
 
 
@@ -95,6 +96,12 @@ def suggest(day, entry, sessions):
     busy = []        # (start, end, label, is_hard, is_run)
     import outlook
     cal = _calendar_events(day)
+    # Already in Outlook (added by gym_sync, maybe moved by you): that's the time
+    mine = None if _ignore_own else next((ev for ev in cal if ev["gym"] and f"Strength {kind}" in ev["title"]), None)
+    if mine:
+        return {"time": _hhmm(mine["start"]), "end": _hhmm(mine["end"]), "alternatives": [],
+                "why": "In your Outlook calendar", "in_calendar": True}
+    cal = [ev for ev in cal if not ev["gym"]]
     for ev in cal:
         is_run = outlook.is_run_title(ev["title"])
         busy.append((ev["start"], ev["end"], ev["title"], False, is_run))

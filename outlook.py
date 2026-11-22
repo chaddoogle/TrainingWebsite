@@ -243,7 +243,7 @@ def _fetch_events(token, calendar_id, start_str, end_str):
 
 # ── Write events ───────────────────────────────────────────────────────────────
 
-def create_event(title, date_str, time_str, duration_min, description=""):
+def create_event(title, date_str, time_str, duration_min, description="", category="George Runs"):
     """Create an event on the primary account's default calendar."""
     primary = _primary_account()
     if not primary:
@@ -261,7 +261,7 @@ def create_event(title, date_str, time_str, duration_min, description=""):
         "body": {"contentType": "text", "content": description},
         "start": {"dateTime": start_dt.strftime("%Y-%m-%dT%H:%M:%S"), "timeZone": LOCAL_TZ},
         "end": {"dateTime": end_dt.strftime("%Y-%m-%dT%H:%M:%S"), "timeZone": LOCAL_TZ},
-        "categories": ["George Runs"],
+        "categories": [category],
     }
 
     resp = requests.post(
@@ -343,7 +343,7 @@ def get_event_calendar_name(event_id, account_id):
     return resp.json().get("name", "")
 
 
-def update_event(event_id, account_id, title, description="", start_str=None, duration_min=None):
+def update_event(event_id, account_id, title, description="", start_str=None, duration_min=None, category="George Runs"):
     """Replace an event's title and description. With start_str (local
     'YYYY-MM-DDTHH:MM') and duration_min, the slot is resized to fit the run."""
     token = _get_token(account_id)
@@ -352,7 +352,7 @@ def update_event(event_id, account_id, title, description="", start_str=None, du
     body = {
         "subject": title,
         "body": {"contentType": "text", "content": description},
-        "categories": ["George Runs"],
+        "categories": [category],
     }
     if start_str and duration_min:
         start_dt = datetime.strptime(start_str[:16], "%Y-%m-%dT%H:%M")

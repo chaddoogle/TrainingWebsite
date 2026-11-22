@@ -23,7 +23,7 @@ function wearBlock(c, compact) {
 function gymTimeLine(g) {
   if (!g) return '';
   if (!g.time) return `<p class="why-line" style="margin:0.3rem 0;">🕒 ${grEsc(g.why)}</p>`;
-  return `<div class="gym-time">🕒 Go at <strong>${grEsc(g.time)}</strong>–${grEsc(g.end)}`
+  return `<div class="gym-time">🕒 ${g.in_calendar ? '📅 In Outlook' : 'Go'} at <strong>${grEsc(g.time)}</strong>–${grEsc(g.end)}`
     + (g.alternatives && g.alternatives.length ? ` <span class="muted">or ${g.alternatives.map(grEsc).join(' / ')}</span>` : '')
     + `<div class="muted" style="font-size:0.78rem;">${grEsc(g.why)}</div></div>`;
 }

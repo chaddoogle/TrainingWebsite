@@ -21,6 +21,7 @@ import strength
 import marathon
 import review
 import weather
+import gym_sync
 
 import traceback
 from datetime import date as _date_cls
@@ -174,7 +175,7 @@ def settings():
         goal=goal,
         styles=training_style.STYLES,
         weather_location=weather.location()["name"],
-        kit_items=weather.KIT, kit_owned=weather.kit(),
+        kit_items=weather.KIT, kit_owned=weather.kit(), gym_to_outlook=gym_sync.enabled(),
         style=training_style.current_key(),
         credentials_set=credentials_set,
         garmin_connected=garmin_connected,
@@ -532,6 +533,12 @@ def api_set_kit():
     if not isinstance(keys, list):
         return jsonify({"ok": False, "error": "kit must be a list"}), 400
     return jsonify({"ok": True, "kit": weather.set_kit([str(k) for k in keys])})
+
+
+@app.route("/api/settings/gym-outlook", methods=["POST"])
+def api_set_gym_outlook():
+    gym_sync.set_enabled(bool(_json_body().get("enabled")))
+    return jsonify({"ok": True, "enabled": gym_sync.enabled()})
 
 
 @app.route("/api/settings/location", methods=["POST"])
@@ -1206,6 +1213,8 @@ def _sync_steps(apps):
                   {"id": "outlook_sessions", "label": "Muay Thai / gym sessions"}]
     if outlook.is_connected() and ({"strava", "garmin", "outlook"} & set(apps)):
         steps.append({"id": "outlook_runs", "label": "Runs into your calendar"})
+        if gym_sync.enabled():
+            steps.append({"id": "outlook_gym", "label": "Gym sessions into your calendar"})
     return steps
 
 
@@ -1243,6 +1252,11 @@ def api_sync_step(step):
         if step == "outlook_sessions":
             sess.sync_sessions()
             return jsonify({"ok": True})
+        if step == "outlook_gym":
+            r = gym_sync.sync()
+            if r.get("errors"):
+                return jsonify({"ok": False, "error": "; ".join(r["errors"][:3])})
+            return jsonify({"ok": True, **r})
         if step == "outlook_runs":
             # Missed runs are only removed when every connected run app synced without errors this time
             return jsonify({"ok": True, **_reconcile_calendar(remove_missed=bool(data.get("remove_missed")))})

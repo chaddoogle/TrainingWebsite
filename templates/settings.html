@@ -224,6 +224,13 @@
   <span id="kitMsg" class="muted" style="font-size:0.82rem;"></span>
 </div>
 
+<!-- Gym sessions -> Outlook -->
+<div class="card">
+  <h2 class="card-title">&#127947; Gym sessions in Outlook</h2>
+  <label class="kit-item" style="display:inline-flex;"><input type="checkbox" id="gymOutlook" {% if gym_to_outlook %}checked{% endif %} onchange="saveGymOutlook()"> Add planned strength sessions to my Outlook calendar</label>
+  <p style="color:var(--text-muted); margin:0.5rem 0 0; font-size:0.85rem;">This week and next, at the suggested gym time, whenever the app syncs with Outlook. Move or delete them in Outlook and the app leaves them alone. <span id="gymOutlookMsg"></span></p>
+</div>
+
 <!-- About -->
 <div class="card">
   <h2 class="card-title">About</h2>

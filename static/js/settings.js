@@ -109,3 +109,10 @@ async function saveKit() {
     body: JSON.stringify({kit})})).json();
   document.getElementById('kitMsg').textContent = r.ok ? 'Saved' : (r.error || 'Could not save');
 }
+
+async function saveGymOutlook() {
+  const on = document.getElementById('gymOutlook').checked;
+  const r = await (await fetch('/api/settings/gym-outlook', {method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({enabled: on})})).json();
+  document.getElementById('gymOutlookMsg').textContent = r.ok ? (on ? 'On — added at the next sync.' : 'Off — existing events stay.') : (r.error || 'Could not save');
+}
