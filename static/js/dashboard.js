@@ -16,6 +16,7 @@ function wearBlock(c, compact) {
     <div class="wear-head"><span class="eyebrow">What to wear</span><span class="muted">${grEsc(wx)} · ${grEsc(c.start)}</span></div>
     <div class="wear-kit"><strong>${grEsc(c.top)}</strong> · ${grEsc(c.bottoms)}</div>
     ${c.extras && c.extras.length ? `<ul class="wear-extras">${c.extras.map(x => `<li>${grEsc(x)}</li>`).join('')}</ul>` : ''}
+    ${c.gaps && c.gaps.length && !compact ? `<div class="wear-gaps">Worth getting: ${grEsc(c.gaps.join(', '))}</div>` : ''}
   </div>`;
 }
 

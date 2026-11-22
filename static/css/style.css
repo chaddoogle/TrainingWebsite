@@ -580,3 +580,8 @@ button.sleep-col, button.bal-col { background: none; border: none; padding: 0; f
 .wear-kit { margin-top: 0.25rem; }
 .wear-extras { margin: 0.3rem 0 0; padding-left: 1.05rem; color: var(--text-muted); font-size: 0.8rem; line-height: 1.5; }
 .wear-compact { margin: 0.5rem 0 0.7rem; }
+
+.wear-gaps { margin-top: 0.35rem; font-size: 0.74rem; color: var(--text-muted); font-style: italic; }
+.kit-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 0.35rem 1rem; margin-bottom: 0.4rem; }
+.kit-item { display: flex; gap: 0.45rem; align-items: center; font-size: 0.88rem; cursor: pointer; }
+.form-input { background: var(--surface-2); border: 1px solid var(--border); border-radius: 6px; color: var(--text); padding: 0.4rem 0.6rem; font: inherit; font-size: 0.9rem; }

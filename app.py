@@ -162,6 +162,7 @@ def settings():
         goal=goal,
         styles=training_style.STYLES,
         weather_location=weather.location()["name"],
+        kit_items=weather.KIT, kit_owned=weather.kit(),
         style=training_style.current_key(),
         credentials_set=credentials_set,
         garmin_connected=garmin_connected,
@@ -511,6 +512,14 @@ def api_suggestions():
         except Exception as e:
             print(f"[weather] {e}")
     return jsonify(result)
+
+
+@app.route("/api/settings/kit", methods=["POST"])
+def api_set_kit():
+    keys = _json_body().get("kit")
+    if not isinstance(keys, list):
+        return jsonify({"ok": False, "error": "kit must be a list"}), 400
+    return jsonify({"ok": True, "kit": weather.set_kit([str(k) for k in keys])})
 
 
 @app.route("/api/settings/location", methods=["POST"])

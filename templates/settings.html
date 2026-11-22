@@ -214,6 +214,14 @@
     <button class="btn btn-primary btn-sm" onclick="setWeatherLocation()">Save</button>
     <span id="wxMsg" class="muted" style="font-size:0.85rem;"></span>
   </div>
+  <h3 style="font-size:0.95rem; margin:1.2rem 0 0.3rem;">My running kit</h3>
+  <p style="color:var(--text-muted); margin-bottom:0.6rem; font-size:0.85rem;">Suggestions only use kit you have ticked.</p>
+  <div class="kit-grid" id="kitGrid">
+    {% for key, label in kit_items.items() %}
+    <label class="kit-item"><input type="checkbox" value="{{ key }}" {% if key in kit_owned %}checked{% endif %} onchange="saveKit()"> {{ label }}</label>
+    {% endfor %}
+  </div>
+  <span id="kitMsg" class="muted" style="font-size:0.82rem;"></span>
 </div>
 
 <!-- About -->

@@ -123,15 +123,112 @@ def conditions(day, start, minutes):
 
 
 # ── What to wear ──────────────────────────────────────────────────────────────
+# Outfits are built only from kit you own (Settings → My running kit).
 
-TIERS = [  # (feels-like °C at least, top, bottoms, extras)
-    (18, "Vest or singlet", "Shorts", ["Cap and sunglasses if it's sunny"]),
-    (12, "T-shirt", "Shorts", []),
-    (7, "Long-sleeve top (or tee + arm sleeves)", "Shorts", []),
-    (2, "Long-sleeve base layer + light jacket or gilet", "Shorts or tights", ["Thin gloves"]),
-    (-3, "Thermal base layer + windproof jacket", "Tights", ["Gloves", "Hat or buff"]),
-    (-99, "Thermal base layer + mid layer + windproof jacket", "Thermal tights", ["Warm gloves", "Hat", "Buff over your face"]),
-]
+KIT = {  # key: label
+    "tshirt": "T-shirts", "vest": "Vest / singlet", "long_sleeve": "Long-sleeve top", "thermal": "Thermal base layer",
+    "gilet": "Gilet", "windproof": "Windproof jacket", "rain_jacket": "Rain jacket",
+    "shorts": "Shorts", "tights": "Running tights / leggings",
+    "gloves": "Running gloves", "hat": "Woolly hat", "buff": "Buff / neck warmer", "cap": "Cap",
+    "sunglasses": "Sunglasses", "hivis": "Hi-vis / reflective kit", "headtorch": "Head torch",
+}
+DEFAULT_KIT = ["tshirt", "rain_jacket", "shorts", "gloves", "hat"]   # George's kit, Nov 2026
+
+
+def kit():
+    try:
+        owned = json.loads(db.get_setting("running_kit", "") or "null")
+    except ValueError:
+        owned = None
+    return set(owned if isinstance(owned, list) else DEFAULT_KIT)
+
+
+def set_kit(keys):
+    keys = [k for k in keys if k in KIT]
+    db.set_setting("running_kit", json.dumps(keys))
+    return keys
+
+
+def _layers_needed(t):
+    """How many layers on top for a feels-like temperature (after effort adjustment)."""
+    return 1 if t >= 7 else 2 if t >= 2 else 3 if t >= -3 else 4
+
+
+def outfit(t, rain, wind, dark, uv, long_run, owned):
+    """(top, bottoms, extras, gaps) for an effective feels-like temperature t, using owned kit only.
+    gaps: kit that would help and you don't have."""
+    extras, gaps = [], []
+    need = _layers_needed(t)
+    wet = rain and t < 15
+    shell = "windproof" if "windproof" in owned and not wet else "rain_jacket" if "rain_jacket" in owned \
+        else "windproof" if "windproof" in owned else "gilet" if "gilet" in owned else None
+    want_shell = need >= 3 or wet or (wind and t < 12)
+
+    # Inner layers, warmest-first choices for the base
+    if t >= 18 and "vest" in owned:
+        base = "vest"
+    elif need >= 3 and "thermal" in owned:
+        base = "thermal"
+    elif t < 12 and "long_sleeve" in owned:
+        base = "long_sleeve"
+    else:
+        base = "tshirt" if "tshirt" in owned else next(iter(owned & {"long_sleeve", "vest", "thermal"}), "tshirt")
+    inner = [base]
+    n_inner = need - (1 if want_shell and shell else 0)
+    while len(inner) < max(n_inner, 1):
+        nxt = next((k for k in ("long_sleeve", "gilet", "thermal") if k in owned and k not in inner), None)
+        if nxt is None and "tshirt" in owned:
+            nxt = "tshirt"                                   # more t-shirts layered
+        if nxt is None:
+            break
+        inner.append(nxt)
+    n_tee = inner.count("tshirt")
+    parts = []
+    if n_tee:
+        parts.append({1: "T-shirt", 2: "Two t-shirts layered", 3: "Three t-shirts layered"}.get(n_tee, f"{n_tee} t-shirts layered"))
+    parts += [KIT[k] for k in inner if k != "tshirt"]
+    if want_shell and shell:
+        parts.append(KIT[shell] + (" (as a wind layer)" if shell == "rain_jacket" and not wet else ""))
+    elif want_shell and not shell:
+        gaps.append("a rain or windproof jacket")
+    top = " + ".join(parts)
+
+    # Legs
+    if t < 5 and "tights" in owned:
+        bottoms = "Running tights" + (" (or shorts if you run warm)" if t >= 2 else "")
+    else:
+        bottoms = "Shorts"
+        if t < 0:
+            extras.append("Your legs will feel the cold in shorts — warm up indoors first and keep moving")
+            if "tights" not in owned:
+                gaps.append("running tights")
+
+    if t < 8:
+        extras.append("Running gloves" if "gloves" in owned else "Keep your hands in your sleeves")
+        if "gloves" not in owned and t < 3:
+            gaps.append("running gloves")
+    if t < 3:
+        if "hat" in owned:
+            extras.append("Woolly hat")
+        elif "buff" in owned:
+            extras.append("Buff over your ears")
+    if t < -3 and "buff" in owned:
+        extras.append("Buff over your face")
+    if rain and t >= 15:
+        extras.append("Cap for the rain" if "cap" in owned else "You'll get wet, but it's warm enough without the jacket")
+    if dark:
+        have = [KIT[k] for k in ("hivis", "headtorch") if k in owned]
+        extras.append(" and ".join(have) if have else "Brightest top on the outside, and stick to lit routes")
+        if not have:
+            gaps.append("hi-vis or a head torch for dark runs")
+    if uv >= 5 and not dark:
+        extras.append("Sunscreen" + (", cap and sunglasses" if {"cap", "sunglasses"} <= owned else ""))
+    if t <= 0:
+        extras.append("Watch for ice on paths and bridges")
+    if long_run:
+        extras.append("Fluids, and tie a spare layer round your waist — you'll cool down if you slow or stop"
+                      if t < 12 else "Fluids for the long run")
+    return top, bottoms, list(dict.fromkeys(extras)), gaps
 
 
 def clothing(day, workout, start=None):
@@ -145,25 +242,15 @@ def clothing(day, workout, start=None):
         return None
     hard = bool(workout.get("hard"))
     effective = c["feels"] + (3 if hard else 0)
-    top, bottoms, extras = next((t, b, e) for lim, t, b, e in TIERS if effective >= lim)
-    extras = list(extras)
-    why = [f"Feels like {c['feels']:g}°C at {start}" + (" (hard session, so dressed a layer lighter)" if hard else "")]
-    if c["rain_chance"] >= 50 or c["rain_mm"] >= 1:
-        extras.insert(0, "Waterproof shell or a cap to keep rain off your face" if effective < 12 else "Cap for the rain (you'll stay warm enough without a shell)")
+    rain = c["rain_chance"] >= 50 or c["rain_mm"] >= 1
+    windy = c["wind"] >= 25
+    top, bottoms, extras, gaps = outfit(effective, rain, windy, c["dark"], c["uv"], minutes >= 90, kit())
+    why = [f"Feels like {c['feels']:g}°C at {start}" + (" (hard session, so a layer lighter)" if hard else "")]
+    if rain:
         why.append(f"{c['rain_chance']}% chance of rain")
-    if c["wind"] >= 25:
-        if "windproof" not in top.lower() and effective < 15:
-            extras.insert(0, "Windproof layer")
+    if windy:
         why.append(f"wind up to {c['wind']} km/h")
     if c["dark"]:
-        extras.append("Hi-vis or reflective kit, and a head torch")
         why.append("dark for some of the run")
-    if c["uv"] >= 5 and not c["dark"]:
-        extras.append("Sunscreen")
-    if c["feels"] <= 0:
-        extras.append("Watch for ice on paths and bridges")
-    if minutes >= 90:
-        extras.append("Carry a light layer and fluids — you'll cool down if you slow or stop")
-    extras = list(dict.fromkeys(extras))          # drop duplicates, keep order
-    return {"start": start, "minutes": minutes, **c, "top": top, "bottoms": bottoms, "extras": extras,
+    return {"start": start, "minutes": minutes, **c, "top": top, "bottoms": bottoms, "extras": extras, "gaps": gaps,
             "summary": f"{top} · {bottoms}", "why": " · ".join(why), "location": location()["name"]}

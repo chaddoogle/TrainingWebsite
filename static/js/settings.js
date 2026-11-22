@@ -102,3 +102,10 @@ async function setWeatherLocation() {
   document.getElementById('wxLocation').value = r.location.name;
   msg.textContent = 'Saved';
 }
+
+async function saveKit() {
+  const kit = [...document.querySelectorAll('#kitGrid input:checked')].map(i => i.value);
+  const r = await (await fetch('/api/settings/kit', {method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({kit})})).json();
+  document.getElementById('kitMsg').textContent = r.ok ? 'Saved' : (r.error || 'Could not save');
+}
