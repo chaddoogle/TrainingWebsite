@@ -29,13 +29,32 @@ WEIGHTS = {"sleep": 0.25, "energy": 0.20, "heart": 0.25, "load": 0.30}
 HARD_GYM_RATING = 8    # gym only counts as hard (blocks hard runs next day) at 8/10+
 
 
+MARTIAL_KINDS = {"muaythai", "kickboxing"}
+
+
+def class_factor(kind):
+    """How much a Muay Thai / kickboxing session counts compared with a run
+    (Settings → "Classes vs runs", 20–150 %, default 100 %). Scales the session's
+    effort score and the rating used to decide whether it's a hard day."""
+    if kind not in MARTIAL_KINDS:
+        return 1.0
+    import database as db
+    try:
+        pct = float(db.get_setting("class_load_pct", "100") or 100)
+    except ValueError:
+        pct = 100
+    return max(0.2, min(1.5, pct / 100))
+
+
 def is_hard_session(kind, re_score, rating, style=None):
     """Whether a session is hard enough to change the running plan. The bar
-    depends on the training style (see training_style.py)."""
+    depends on the training style (see training_style.py). re_score should
+    already include class_factor; the rating is scaled here."""
     if kind == "gym":
         return (rating or 0) >= HARD_GYM_RATING
     st = style or training_style.current()
-    if st["hard_rating"] is not None and (rating or 0) >= st["hard_rating"]:
+    rating = (rating or 0) * class_factor(kind)
+    if st["hard_rating"] is not None and rating >= st["hard_rating"]:
         return True
     return (re_score or 0) >= st["hard_re"]
 

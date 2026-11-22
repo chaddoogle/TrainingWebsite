@@ -88,7 +88,7 @@ def projected_sessions(start, end):
         st = datetime.fromisoformat(s["start"])
         mins = int((datetime.fromisoformat(s["end"]) - st).total_seconds() // 60)
         avg = (stats.get(s["calendar"], {}) or {}).get("avg_rating") or 6
-        effort = avg / 10 * mins / 60 * 100
+        effort = avg / 10 * mins / 60 * 100 * rd.class_factor(kind)
         for d in _occurrences(s, start, end):
             out.append({"date": d.isoformat(), "time": st.strftime("%H:%M"), "duration_min": mins,
                         "kind": kind, "calendar": s["calendar"], "title": s.get("subject"),

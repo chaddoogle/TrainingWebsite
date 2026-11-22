@@ -16,12 +16,13 @@ import database as db
 from datetime import datetime
 
 
-def _compute_recovery(rating, duration_min):
-    """Return (re_score, recovery_label) similar to Strava Relative Effort."""
+def _compute_recovery(rating, duration_min, factor=1.0):
+    """Return (re_score, recovery_label) similar to Strava Relative Effort.
+    factor: readiness.class_factor() — how much classes count vs runs."""
     if rating is None:
         return None, None
     dur = duration_min or 60
-    re = (rating / 10.0) * (dur / 60.0) * 100
+    re = (rating / 10.0) * (dur / 60.0) * 100 * factor
     if re < 25:
         label = "Light · 12–18h"
     elif re < 55:
@@ -144,7 +145,9 @@ def get_sessions_with_assumptions(days=90):
                 s["assumed_attended"] = True
 
         eff_rating = s["rating"] if s["rating"] is not None else s.get("assumed_rating")
-        re_score, recovery_label = _compute_recovery(eff_rating, s.get("duration_min"))
+        import readiness
+        re_score, recovery_label = _compute_recovery(eff_rating, s.get("duration_min"),
+                                                     readiness.class_factor(db.session_kind_for(s.get("calendar_name"))))
         s["re_score"] = re_score
         s["recovery_label"] = recovery_label
 

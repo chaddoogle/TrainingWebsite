@@ -145,7 +145,7 @@ def _expected_session_re(ev, stats):
         minutes = (e - s).total_seconds() / 60
     except Exception:
         minutes = 60
-    return rating / 10 * minutes / 60 * 100
+    return rating / 10 * minutes / 60 * 100 * rd.class_factor(db.session_kind_for(ev.get("_calendar")))
 
 
 def _hard_mt_days(day):

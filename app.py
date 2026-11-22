@@ -177,6 +177,7 @@ def settings():
         weather_location=weather.location()["name"],
         kit_items=weather.KIT, kit_owned=weather.kit(), gym_to_outlook=gym_sync.enabled(),
         style=training_style.current_key(),
+        class_load_pct=round(rd.class_factor("muaythai") * 100),
         credentials_set=credentials_set,
         garmin_connected=garmin_connected,
         outlook_accounts=outlook_accounts,
@@ -533,6 +534,13 @@ def api_set_kit():
     if not isinstance(keys, list):
         return jsonify({"ok": False, "error": "kit must be a list"}), 400
     return jsonify({"ok": True, "kit": weather.set_kit([str(k) for k in keys])})
+
+
+@app.route("/api/settings/class-load", methods=["POST"])
+def api_set_class_load():
+    pct = max(20, min(150, int(float(_json_body().get("pct")))))
+    db.set_setting("class_load_pct", str(pct))
+    return jsonify({"ok": True, "pct": pct})
 
 
 @app.route("/api/settings/gym-outlook", methods=["POST"])
