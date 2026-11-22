@@ -609,3 +609,6 @@ button.sleep-col, button.bal-col { background: none; border: none; padding: 0; f
 .st-tip-row .muted { font-size: 0.72rem; }
 .st-tip-foot { font-size: 0.68rem; margin-top: 0.3rem; }
 .st-group[data-group] { cursor: default; }
+
+/* Suggested gym time on a strength day */
+.gym-time { margin: 0.35rem 0 0.4rem; font-size: 0.88rem; }

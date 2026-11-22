@@ -20,6 +20,13 @@ function wearBlock(c, compact) {
   </div>`;
 }
 
+function gymTimeLine(g) {
+  if (!g) return '';
+  if (!g.time) return `<p class="why-line" style="margin:0.3rem 0;">🕒 ${grEsc(g.why)}</p>`;
+  return `<div class="gym-time">🕒 Go at <strong>${grEsc(g.time)}</strong>–${grEsc(g.end)}`
+    + (g.alternatives && g.alternatives.length ? ` <span class="muted">or ${g.alternatives.map(grEsc).join(' / ')}</span>` : '')
+    + `<div class="muted" style="font-size:0.78rem;">${grEsc(g.why)}</div></div>`;
+}
 function whyLine(text) {
   return text ? `<p class="why-line"><strong>Why:</strong> ${grEsc(text)}</p>` : '';
 }
@@ -128,7 +135,7 @@ async function loadWeek() {
       + d.planned.map(p => `<span class="pill pill-plan${past ? ' pill-missed' : ''}">○ ${grEsc(p.time)} run</span>`).join('')
       + (d.uni || []).map(u => `<span class="pill pill-uni">${u.kind === 'exam' ? '📚' : '📝'} ${grEsc(u.kind === 'exam' ? 'Exam' : 'Due')}</span>`).join('')
       + (!past && d.plan && !d.plan.club && !d.runs.length ? `<span class="pill pill-program"${d.plan_clothing ? ` title="${grEsc('Wear: ' + d.plan_clothing.summary)}"` : ''}>◇ ${grEsc(shortType(d.plan.type))} ${d.plan.distance_km} km${d.plan_clothing ? ` · ${Math.round(d.plan_clothing.feels)}°` : ''}</span>` : '')
-      + (!past && d.plan_strength ? `<span class="pill pill-program pill-strength">🏋️ Strength ${d.plan_strength.kind}</span>` : '');
+      + (!past && d.plan_strength ? `<span class="pill pill-program pill-strength">🏋️ Gym ${d.plan_strength.kind}${d.plan_strength.gym_time && d.plan_strength.gym_time.time ? ' ' + grEsc(d.plan_strength.gym_time.time) : ''}</span>` : '');
     const empty = !pills ? `<span class="day-empty">${past ? 'Rest' : ''}</span>` : '';
     return `<button class="day-cell${isToday ? ' is-today' : ''}${d.date === selectedDay ? ' is-selected' : ''}" onclick="selectDay('${d.date}')">
       <div class="day-name">${grDate(d.date, {weekday: 'short'})}<span>${Number(d.date.slice(8))}</span></div>
@@ -250,6 +257,7 @@ async function renderDayDetail(dateStr) {
     const st = d.plan_strength;
     html += `<div class="day-section"><div class="eyebrow">Strength</div>
       <div class="sug-mini"><div style="font-weight:700;">${st.icon} ${grEsc(st.type)} <span class="muted" style="font-weight:400;">· ~${st.duration_min} min</span></div>
+        ${gymTimeLine(st.gym_time)}
         <ul class="st-plan-list">${st.exercises.map(e => `<li><strong>${grEsc(e.name)}</strong> — ${grEsc(e.dose)}</li>`).join('')}</ul>
         <p class="plan-desc" style="margin:0.3rem 0 0;">${grEsc(st.description)}</p>${whyLine(st.why)}
         <a href="/training?tab=strength" class="btn btn-ghost btn-sm">Log it in Strength →</a></div></div>`;

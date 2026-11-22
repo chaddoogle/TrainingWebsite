@@ -511,6 +511,13 @@ def week_plan(any_day=None):
                                                    inj_labels, weakest, fight_dates=[f["event_date"] for f in fights])
         summary["strength_sessions"] = n_str
         summary["why"] += str_why
+        import gym_times
+        for x in out_days:
+            if x.get("strength") and x["date"] >= date.today().isoformat():
+                try:
+                    x["strength"]["gym_time"] = gym_times.suggest(date.fromisoformat(x["date"]), x, sessions)
+                except Exception as e:
+                    print(f"[gym_times] {e}")
     for x in out_days:
         if x.get("strength"):
             x["rest"] = False
