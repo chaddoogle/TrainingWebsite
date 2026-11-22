@@ -726,6 +726,17 @@ def level_for(score):
     return LEVELS[min(int(score // 20) - 1, 4)]
 
 
+def _group_lifts(m, lifts, total):
+    """The rated lifts behind muscle group m, biggest influence first (share = % of the group score)."""
+    out = []
+    for k, x in lifts.items():
+        if m in LIFTS[k][4] and "score" in x:
+            w = LIFTS[k][4][m] * (ROUGH_WEIGHT if x["rough"] else 1)
+            out.append({"name": x["name"], "level": x["level"], "score": x["score"], "rough": x["rough"],
+                        "best_set": x["best_set"], "share": round(100 * w / total)})
+    return sorted(out, key=lambda l: -l["share"])
+
+
 def ratings(days=120):
     bw = bodyweight()
     sets = [s for s in get_sets(days=days)]
@@ -771,8 +782,7 @@ def ratings(days=120):
             rough_share = sum(w for _, w, r in contrib if r) / total
             groups[m] = {"key": m, "name": label, "score": score, "level": level_for(score),
                          "rough": rough_share > 0.5,
-                         "lifts": [LIFTS[k][0] + (" (rough)" if lifts[k]["rough"] else "")
-                                   for k in lifts if m in LIFTS[k][4] and "score" in lifts[k]]}
+                         "lifts": _group_lifts(m, lifts, total)}
         else:
             groups[m] = {"key": m, "name": label, "score": None, "level": "No data", "rough": False, "lifts": []}
     rated = [g for g in groups.values() if g["score"] is not None]

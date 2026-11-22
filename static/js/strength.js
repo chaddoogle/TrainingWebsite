@@ -54,7 +54,7 @@ function stRegion(key, d, groups) {
   const g = groups[key];
   const tip = g ? `${g.name}: ${g.score == null ? 'no data' : `${g.level} (${g.score})${g.rough ? ' — rough, mostly from lifts without an established standard' : ''}`}` : key;
   const cls = g && g.score == null ? ' is-nodata' : g && g.rough ? ' is-rough' : '';
-  return `<path d="${d}" fill="${stColor(g)}" class="st-region${cls}" data-group="${key}"><title>${grEsc(tip)}</title></path>`;
+  return `<path d="${d}" fill="${stColor(g)}" class="st-region${cls}" data-group="${key}"></path>`;
 }
 
 function stFigure(muscles, groups, label) {
@@ -97,7 +97,7 @@ async function loadStrength() {
   document.getElementById('stBodies').innerHTML = stFigure(ST_FRONT_MUSCLES, d.groups, 'Front') + stFigure(ST_BACK_MUSCLES, d.groups, 'Back');
   const groups = Object.values(d.groups).sort((a, b) => (b.score ?? -1) - (a.score ?? -1));
   document.getElementById('stGroups').innerHTML = groups.map(g => `
-    <div class="st-group${d.weakest.includes(g.key) ? ' is-weak' : ''}" title="${grEsc(g.lifts.join(', ') || 'No lifts logged for this group')}">
+    <div class="st-group${d.weakest.includes(g.key) ? ' is-weak' : ''}" data-group="${g.key}">
       <span class="st-group-name">${grEsc(g.name)}${d.weakest.includes(g.key) ? ' <span class="chip st-weak-chip">weakest</span>' : ''}</span>
       <div class="st-bar"><div style="width:${g.score ?? 0}%;background:${stColor(g)}"></div></div>
       <span class="st-group-level" style="color:${g.score == null ? 'var(--text-muted)' : stColor(g)}">${g.score == null ? 'no data' : `${g.rough ? '~' : ''}${g.level} ${g.score}`}</span>
@@ -179,3 +179,36 @@ async function stDeleteSet(id) {
   await fetch(`/api/strength/sets/${id}`, {method: 'DELETE'});
   loadStrength();
 }
+
+// ── Hover tooltip: the lifts behind a muscle's rating ─────────────────────────
+function stTipHtml(g) {
+  if (!g) return '';
+  const head = `<div class="st-tip-head"><strong>${grEsc(g.name)}</strong> <span style="color:${g.score == null ? 'var(--text-muted)' : stColor(g)}">${
+    g.score == null ? 'no data' : `${g.rough ? '~' : ''}${g.level} ${g.score}`}</span></div>`;
+  if (!g.lifts.length) return head + '<div class="muted">No rated lift trains this yet.</div>';
+  return head + g.lifts.map(l => `<div class="st-tip-row">
+      <span>${grEsc(l.name)}${l.rough ? ' <span class="muted">(rough)</span>' : ''}<br><span class="muted">${grEsc(l.best_set)}</span></span>
+      <span style="color:${ST_LEVEL_COLORS[l.level] || 'inherit'}">${grEsc(l.level)} ${l.score}</span>
+      <span class="muted">${l.share}%</span></div>`).join('')
+    + '<div class="muted st-tip-foot">% = share of this muscle\'s score</div>';
+}
+(function () {
+  let tip = null;
+  function el() {
+    if (!tip) { tip = document.createElement('div'); tip.className = 'st-tip'; document.body.appendChild(tip); }
+    return tip;
+  }
+  document.addEventListener('mouseover', e => {
+    const t = e.target.closest && e.target.closest('#stBodies [data-group], #stGroups [data-group]');
+    if (!t || !stData) { if (tip) tip.style.display = 'none'; return; }
+    const box = el(); box.innerHTML = stTipHtml(stData.groups[t.dataset.group]); box.style.display = 'block';
+  });
+  document.addEventListener('mousemove', e => {
+    if (!tip || tip.style.display !== 'block') return;
+    const w = tip.offsetWidth, h = tip.offsetHeight;
+    let x = e.clientX + 14, y = e.clientY + 14;
+    if (x + w > innerWidth - 8) x = e.clientX - w - 14;
+    if (y + h > innerHeight - 8) y = e.clientY - h - 14;
+    tip.style.left = x + 'px'; tip.style.top = y + 'px';
+  });
+})();
