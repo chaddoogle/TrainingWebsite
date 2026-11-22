@@ -52,8 +52,9 @@ const ST_BACK_MUSCLES = [
 
 function stRegion(key, d, groups) {
   const g = groups[key];
-  const tip = g ? `${g.name}: ${g.score == null ? 'no data' : `${g.level} (${g.score})`}` : key;
-  return `<path d="${d}" fill="${stColor(g)}" class="st-region${g && g.score == null ? ' is-nodata' : ''}" data-group="${key}"><title>${grEsc(tip)}</title></path>`;
+  const tip = g ? `${g.name}: ${g.score == null ? 'no data' : `${g.level} (${g.score})${g.rough ? ' — rough, mostly from lifts without an established standard' : ''}`}` : key;
+  const cls = g && g.score == null ? ' is-nodata' : g && g.rough ? ' is-rough' : '';
+  return `<path d="${d}" fill="${stColor(g)}" class="st-region${cls}" data-group="${key}"><title>${grEsc(tip)}</title></path>`;
 }
 
 function stFigure(muscles, groups, label) {
@@ -99,22 +100,24 @@ async function loadStrength() {
     <div class="st-group${d.weakest.includes(g.key) ? ' is-weak' : ''}" title="${grEsc(g.lifts.join(', ') || 'No lifts logged for this group')}">
       <span class="st-group-name">${grEsc(g.name)}${d.weakest.includes(g.key) ? ' <span class="chip st-weak-chip">weakest</span>' : ''}</span>
       <div class="st-bar"><div style="width:${g.score ?? 0}%;background:${stColor(g)}"></div></div>
-      <span class="st-group-level" style="color:${g.score == null ? 'var(--text-muted)' : stColor(g)}">${g.score == null ? 'no data' : `${g.level} ${g.score}`}</span>
+      <span class="st-group-level" style="color:${g.score == null ? 'var(--text-muted)' : stColor(g)}">${g.score == null ? 'no data' : `${g.rough ? '~' : ''}${g.level} ${g.score}`}</span>
     </div>`).join('');
   document.getElementById('stLegend').innerHTML = Object.entries(ST_LEVEL_COLORS).filter(([, c]) => c)
-    .map(([l, c]) => `<span><i style="background:${c}"></i>${l}</span>`).join('');
+    .map(([l, c]) => `<span><i style="background:${c}"></i>${l}</span>`).join('')
+    + (Object.values(d.groups).some(g => g.rough) ? '<span><i class="st-rough-swatch"></i>~ rough (machine / dumbbell / isolation standards)</span>' : '');
 
-  const rated = d.lifts.filter(l => l.standard), other = d.lifts.filter(l => !l.standard);
+  // Standard lifts first, then rough ones; "other" = no standard at all (or no bodyweight yet)
+  const rated = [...d.lifts.filter(l => l.standard), ...d.lifts.filter(l => l.rough)], other = d.lifts.filter(l => !l.standard && !l.rough);
   document.getElementById('stLifts').innerHTML = !any ? '<p class="muted">No lifts yet.</p>' : (!rated.length
-    ? '<p class="muted">None of your logged lifts has a standard yet. Ratings use squat, front squat, deadlift, bench, incline bench, overhead press, push press, barbell row, pull-ups, dips and power clean.</p>'
+    ? '<p class="muted">None of your logged lifts can be rated yet.</p>'
     : `<table class="st-table">
     <thead><tr><th>Rated lift</th><th>Best set</th><th>Est. 1RM</th><th>× BW</th><th>Level</th><th>Next level</th></tr></thead><tbody>
-    ${rated.map(l => `<tr><td>${grEsc(l.name)}</td><td>${grEsc(l.best_set)}<div class="muted" style="font-size:0.72rem;">${grDate(l.date)}</div></td>
+    ${rated.map(l => `<tr${l.rough ? ' class="st-rough-row"' : ''}><td>${grEsc(l.name)}${l.rough ? ' <span class="chip st-rough-chip" title="Approximate standard: machines, dumbbells and cables vary between gyms">rough</span>' : ''}</td><td>${grEsc(l.best_set)}<div class="muted" style="font-size:0.72rem;">${grDate(l.date)}</div></td>
       <td>${l.e1rm} kg</td><td>${l.ratio ?? '—'}</td>
       <td>${l.level ? `<span style="color:${ST_LEVEL_COLORS[l.level]};font-weight:600;">${l.level}</span>` : '<span class="muted">not rated</span>'}</td>
       <td>${l.next ? `${l.next.level} at ${l.next.e1rm} kg <span class="muted">(+${l.next.gap})</span>` : (l.level === 'Elite' ? 'Top level' : '—')}</td></tr>`).join('')}
     </tbody></table>`)
-    + (other.length ? `<details class="st-other"><summary>${other.length} other lifts — logged, not rated (no reliable standard)</summary>
+    + (other.length ? `<details class="st-other"><summary>${other.length} other lifts — logged, not rated (no standard)</summary>
       <table class="st-table"><thead><tr><th>Lift</th><th>Best set</th><th>Est. 1RM</th></tr></thead><tbody>
       ${other.map(l => `<tr><td>${grEsc(l.name)}</td><td>${grEsc(l.best_set)} <span class="muted" style="font-size:0.72rem;">${grDate(l.date)}</span></td><td>${l.bodyweight_lift ? '—' : l.e1rm + ' kg'}</td></tr>`).join('')}
       </tbody></table></details>` : '');

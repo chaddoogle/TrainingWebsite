@@ -1,14 +1,17 @@
 """
 Strength: lift log, estimated 1-rep maxes, muscle-group ratings, Apple Notes import.
 
-Only lifts with established strength standards are rated (the barbell and
-bodyweight lifts Symmetric Strength covers, see STANDARD_LIFTS); machine, cable
-and dumbbell lifts are logged but left out of the ratings, because their
-numbers vary too much between gyms and machines. Ratings compare your best
-estimated 1RM for each standard lift (last 120 days) with approximate
-bodyweight-ratio standards for men: Beginner → Novice → Intermediate → Advanced → Elite,
-scored 20 / 40 / 60 / 80 / 100. A muscle group's score is the average of the
-lifts that train it, weighted by how much each lift works it.
+Lifts with established strength standards (the barbell and bodyweight lifts
+Symmetric Strength covers, see STANDARD_LIFTS) give the main ratings. Machine,
+cable, dumbbell and isolation lifts carry rough standards: they are rated too,
+flagged "rough", and count at ROUGH_WEIGHT in muscle-group scores, so a real
+standard lift dominates whenever one trains that muscle. Lifts with no standard
+at all (e.g. hanging leg raises) are logged only. Ratings compare your best
+estimated 1RM for each lift (last 120 days) with approximate bodyweight-ratio
+standards for men: Beginner → Novice → Intermediate → Advanced → Elite, scored
+20 / 40 / 60 / 80 / 100. A muscle group's score is the average of the lifts that
+train it, weighted by how much each lift works it; a group is "rough" when most
+of that weight comes from rough lifts.
 
 Estimated 1RM: Epley, weight × (1 + reps / 30), using up to 12 reps. For
 bodyweight lifts (pull-ups, dips) the load is bodyweight + any added weight.
@@ -119,9 +122,10 @@ LIFTS = {
               {"traps": 1, "forearms": .3}),
 }
 
-# Lifts with established bodyweight standards; only these feed the ratings.
+# Lifts with established bodyweight standards. Every other lift with standards in LIFTS is "rough".
 STANDARD_LIFTS = {"squat", "front_squat", "deadlift", "bench", "incline_bench", "ohp", "push_press",
                   "row", "pullup", "dip", "power_clean"}
+ROUGH_WEIGHT = 0.5   # how much a rough lift counts in a muscle-group score vs a standard lift
 
 MUSCLES = {
     "chest": "Chest", "shoulders": "Shoulders", "triceps": "Triceps", "biceps": "Biceps", "forearms": "Forearms",
@@ -742,8 +746,9 @@ def ratings(days=120):
             lifts[key] = {"key": key, "name": name, "e1rm": round(est, 1), "best_set": best,
                           "date": s["date"], "bodyweight_lift": is_bw}
     for key, x in lifts.items():
-        stds = LIFTS[key][3] if key in STANDARD_LIFTS else None
+        stds = LIFTS[key][3]
         x["standard"] = key in STANDARD_LIFTS
+        x["rough"] = bool(stds) and not x["standard"]
         if bw and stds:
             x["ratio"] = round(x["e1rm"] / bw, 2)
             x["score"] = _score(x["ratio"], stds)
@@ -756,15 +761,20 @@ def ratings(days=120):
 
     groups = {}
     for m, label in MUSCLES.items():
-        contrib = [(x["score"], LIFTS[k][4][m]) for k, x in lifts.items() if m in LIFTS[k][4] and "score" in x]
+        # (score, weight, is_rough) for each rated lift that works this muscle
+        contrib = [(x["score"], LIFTS[k][4][m] * (ROUGH_WEIGHT if x["rough"] else 1), x["rough"])
+                   for k, x in lifts.items() if m in LIFTS[k][4] and "score" in x]
+        total = sum(w for _, w, _ in contrib)
         # Only rate a group when rated lifts work it meaningfully (e.g. squats alone don't rate your core)
-        if contrib and sum(w for _, w in contrib) >= 0.5:
-            total = sum(w for _, w in contrib)
-            score = round(sum(s * w for s, w in contrib) / total)
+        if contrib and total >= 0.5:
+            score = round(sum(s * w for s, w, _ in contrib) / total)
+            rough_share = sum(w for _, w, r in contrib if r) / total
             groups[m] = {"key": m, "name": label, "score": score, "level": level_for(score),
-                         "lifts": [LIFTS[k][0] for k in lifts if m in LIFTS[k][4] and "score" in lifts[k]]}
+                         "rough": rough_share > 0.5,
+                         "lifts": [LIFTS[k][0] + (" (rough)" if lifts[k]["rough"] else "")
+                                   for k in lifts if m in LIFTS[k][4] and "score" in lifts[k]]}
         else:
-            groups[m] = {"key": m, "name": label, "score": None, "level": "No data", "lifts": []}
+            groups[m] = {"key": m, "name": label, "score": None, "level": "No data", "rough": False, "lifts": []}
     rated = [g for g in groups.values() if g["score"] is not None]
     overall = round(sum(g["score"] for g in rated) / len(rated)) if rated else None
     weakest = sorted(rated, key=lambda g: g["score"])[:3]
