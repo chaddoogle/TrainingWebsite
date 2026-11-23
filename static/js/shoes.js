@@ -63,7 +63,7 @@ function grCutout(img) {
         // (gradients; soft grey shadows up to quite dark)
         // ...but never into something clearly brighter than the background (white soles, highlights)
         const brighter = (px[q * 4] + px[q * 4 + 1] + px[q * 4 + 2]) / 3 - (bg[0] + bg[1] + bg[2]) / 3 > 14
-                         && (px[q * 4] + px[q * 4 + 1] + px[q * 4 + 2]) > (px[p * 4] + px[p * 4 + 1] + px[p * 4 + 2]) + 6;
+                         && (px[q * 4] + px[q * 4 + 1] + px[q * 4 + 2]) > (px[p * 4] + px[p * 4 + 1] + px[p * 4 + 2]) + 12;
         if (brighter) continue;
         if (db < 30 || (s < 9 && (db < 70 || (grey(q) && db < 120)))) { isBg[q] = 1; stack.push(q); }
       }
@@ -71,6 +71,49 @@ function grCutout(img) {
     // the photo had no real background (e.g. a close-up): leave it alone
     let bgCount = 0; for (let p = 0; p < N; p++) bgCount += isBg[p];
     if (bgCount < N * 0.08) return;
+
+    // 2b. the shadow under the shoe: greyish, darker than the background (but not as dark
+    // as a black sole), in the lower half of the shoe, reached through smooth steps only
+    let sy0 = h, sy1 = -1;
+    for (let p = 0; p < N; p++) if (!isBg[p]) { const y = (p / w) | 0; if (y < sy0) sy0 = y; if (y > sy1) sy1 = y; }
+    const midY = (sy0 + sy1) / 2, bgLum = (bg[0] + bg[1] + bg[2]) / 3;
+    const lum = p => (px[p * 4] + px[p * 4 + 1] + px[p * 4 + 2]) / 3;
+    const isShadow = p => ((p / w) | 0) >= midY && Math.max(px[p * 4], px[p * 4 + 1], px[p * 4 + 2])
+      - Math.min(px[p * 4], px[p * 4 + 1], px[p * 4 + 2]) < 30 && lum(p) >= 60 && lum(p) < bgLum + 3;
+    for (let p = 0; p < N; p++) if (isBg[p]) stack.push(p);
+    while (stack.length) {
+      const p = stack.pop(), x = p % w, y = (p / w) | 0;
+      for (const q of [x > 0 ? p - 1 : -1, x < w - 1 ? p + 1 : -1, y > 0 ? p - w : -1, y < h - 1 ? p + w : -1]) {
+        if (q < 0 || isBg[q] || !isShadow(q) || step(p, q) > 26) continue;
+        isBg[q] = 1; stack.push(q);
+      }
+    }
+
+    // 2b'. peel background-coloured pixels off the outline (JPEG fringe), two layers deep
+    for (let pass = 0; pass < 2; pass++) {
+      const peel = [];
+      for (let p = 0; p < N; p++) {
+        if (isBg[p] || dBg(p) >= 40) continue;
+        const x = p % w, y = (p / w) | 0;
+        if ((x > 0 && isBg[p - 1]) || (x < w - 1 && isBg[p + 1]) || (y > 0 && isBg[p - w]) || (y < h - 1 && isBg[p + w])) peel.push(p);
+      }
+      peel.forEach(p => { isBg[p] = 1; });
+    }
+
+    // 2c. keep only the shoe: drop specks and scraps not joined to the main shape
+    const comp = new Int32Array(N).fill(-1), sizes = [];
+    for (let s0 = 0; s0 < N; s0++) {
+      if (isBg[s0] || comp[s0] >= 0) continue;
+      const id = sizes.length; let n = 0; comp[s0] = id; stack.push(s0);
+      while (stack.length) {
+        const p = stack.pop(), x = p % w, y = (p / w) | 0; n++;
+        for (const q of [x > 0 ? p - 1 : -1, x < w - 1 ? p + 1 : -1, y > 0 ? p - w : -1, y < h - 1 ? p + w : -1])
+          if (q >= 0 && !isBg[q] && comp[q] < 0) { comp[q] = id; stack.push(q); }
+      }
+      sizes.push(n);
+    }
+    const biggest = Math.max(0, ...sizes);
+    for (let p = 0; p < N; p++) if (!isBg[p] && sizes[comp[p]] < biggest * 0.02) isBg[p] = 1;
 
     // 3. alpha + feathered, de-haloed edge
     const alpha = new Uint8ClampedArray(N);
@@ -80,9 +123,18 @@ function grCutout(img) {
       const x = p % w, y = (p / w) | 0;
       const edge = (x > 0 && isBg[p - 1]) || (x < w - 1 && isBg[p + 1]) || (y > 0 && isBg[p - w]) || (y < h - 1 && isBg[p + w]);
       if (!edge) continue;
-      const a = Math.min(1, Math.max(0.15, dBg(p) / 90));
+      const a = Math.min(1, Math.max(0.2, dBg(p) / 90));
       alpha[p] = Math.round(a * 255);
-      for (let ch = 0; ch < 3; ch++) px[p * 4 + ch] = Math.max(0, Math.min(255, (px[p * 4 + ch] - (1 - a) * bg[ch]) / a));
+      // colour from the solid shoe pixels around it (no background tint, no amplified noise)
+      let n = 0, r = 0, g = 0, b = 0;
+      for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+        const xx = x + dx, yy = y + dy, q = yy * w + xx;
+        if (xx < 0 || yy < 0 || xx >= w || yy >= h || isBg[q]) continue;
+        const qe = (xx > 0 && isBg[q - 1]) || (xx < w - 1 && isBg[q + 1]) || (yy > 0 && isBg[q - w]) || (yy < h - 1 && isBg[q + w]);
+        if (qe) continue;
+        n++; r += px[q * 4]; g += px[q * 4 + 1]; b += px[q * 4 + 2];
+      }
+      if (n) { px[p * 4] = r / n; px[p * 4 + 1] = g / n; px[p * 4 + 2] = b / n; }
     }
     // bounding box of the shoe
     let x0 = w, y0 = h, x1 = -1, y1 = -1;
