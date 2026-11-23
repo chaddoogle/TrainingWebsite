@@ -6,8 +6,10 @@ Keep race / fight events in step with Outlook.
                   "interclub", "marathon", "half marathon", "… race", …).
                   If you delete one in Outlook it disappears from the app.
   App → Outlook   Events added in the app (and the London Marathon) are added
-                  to Outlook as all-day events if they aren't there already.
-                  Renaming / moving / deleting in the app updates Outlook.
+                  to Outlook as all-day events once. Renaming / moving / deleting
+                  in the app updates Outlook. If you then delete that Outlook
+                  event, the app takes that as "it's off" and deletes the event
+                  too — it is never added back.
 
 Deleting an imported event in the app hides it from the app; the Outlook
 event is left alone.
@@ -108,17 +110,19 @@ def sync_events(force=False):
         db.set_event_outlook(new_id, ev["id"], ev.get("_account_id"), source="outlook")
         summary["imported"] += 1
 
-    # Imported events whose Outlook event was deleted → remove from the app
-    for e in app_events:
-        if e.get("source") == "outlook" and e.get("outlook_event_id") and e["outlook_event_id"] not in all_ids:
-            db.delete_event(e["id"])
-            summary["removed"] += 1
+    # Events whose Outlook event you deleted → remove from the app (imported or not).
+    # Safety: if Outlook came back empty (outage / account change), delete nothing this time.
+    linked = [e for e in app_events if e.get("outlook_event_id")]
+    if oevents or not linked:
+        horizon = (today + timedelta(days=LOOKAHEAD_DAYS)).isoformat()
+        for e in linked:
+            if e["outlook_event_id"] not in all_ids and e["event_date"] <= horizon:
+                db.delete_event(e["id"])
+                summary["removed"] += 1
 
-    # App → Outlook: add anything Outlook doesn't have (or no longer has)
+    # App → Outlook: add app events that have never been in Outlook
     for e in db.get_events(include_past=False):
-        if e.get("source") == "outlook":
-            continue
-        if e.get("outlook_event_id") and e["outlook_event_id"] in all_ids:
+        if e.get("source") == "outlook" or e.get("outlook_event_id"):
             continue
         try:
             created = outlook.create_all_day_event(outlook_title(e), e["event_date"], e.get("notes") or "")
