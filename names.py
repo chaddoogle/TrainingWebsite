@@ -90,7 +90,8 @@ def sync(full=False):
     conn = db.get_db()
     clubs = [dict(r) for r in conn.execute(
         """SELECT id, strava_id, name, date, outlook_event_id, club_run FROM activities
-           WHERE outlook_synced = 'locked' AND strava_id IS NOT NULL ORDER BY date DESC LIMIT ?""", (limit,))]
+           WHERE (club_run IS NOT NULL OR outlook_synced = 'locked') AND strava_id IS NOT NULL
+           ORDER BY date DESC LIMIT ?""", (limit,))]
     conn.close()
     try:
         _club_titles(clubs)

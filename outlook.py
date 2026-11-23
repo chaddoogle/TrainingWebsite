@@ -409,12 +409,14 @@ def is_run_event(ev):
 
 
 def is_run_title(subject):
-    return bool(RUN_PATTERN.search(subject or ""))
+    # "✅ …" events are completed runs the app wrote (e.g. "✅ 5k with Muay Thai – 5.1 km")
+    return (subject or "").startswith("✅") or bool(RUN_PATTERN.search(subject or ""))
 
 
 def is_club_run(ev):
-    """A run in a session calendar (e.g. "Muay Thai Run 5k"): counts as a run,
-    but the event is never changed by the app."""
+    """A run in a session calendar (e.g. "Muay Thai Run 5k"): counts as a run. When you
+    do it, the event is replaced with the actual run like any planned run (if that
+    calendar is read-only, the run is added to your main calendar instead)."""
     return is_locked_calendar(ev.get("_calendar")) and is_run_title(ev.get("subject"))
 
 
@@ -481,7 +483,7 @@ def sync_activity_to_event(act):
     If the event was deleted in Outlook, the link is dropped."""
     if not act.get("outlook_event_id"):
         return False
-    if act.get("outlook_synced") == "locked":     # linked to a club run — leave the event alone
+    if act.get("outlook_synced") == "locked":     # old-style club-run link: reconcile_activity upgrades it
         return False
     try:
         write_actual_run(act, act["outlook_event_id"], act["outlook_account_id"])
@@ -528,6 +530,27 @@ def _completed_event_near(act, exclude_ids):
 MATCH_WINDOW_MIN = 120
 
 
+def _replace_club_run(act, event_id, account_id, fallback_start, linked):
+    """Write the actual run into a club-run event. If that calendar is read-only
+    (e.g. a subscribed club calendar), add the run to your main calendar instead."""
+    try:
+        write_actual_run(act, event_id, account_id, fallback_start=fallback_start)
+        db.link_activity_event(act["id"], event_id, account_id, _sync_key(act))
+        linked.add(event_id)
+        return
+    except requests.HTTPError as e:
+        code = e.response.status_code if e.response is not None else None
+        if code not in (401, 403, 404, 405):
+            raise
+        print(f"[outlook] club run event can't be edited ({code}); adding the run to your main calendar")
+    title, body = activity_event_content(act)
+    created = create_event(title, act["date"], (act.get("start_time") or "07:00")[:5],
+                           max(1, round((act.get("duration_sec") or 60) / 60)), body)
+    db.link_activity_event(act["id"], created["id"], created["_account_id"], None)
+    linked.add(created["id"])
+    sync_activity_to_event(db.get_activity(act["id"]))
+
+
 def reconcile_activity(act, linked=None, create_missing=True):
     """Bring one run's calendar event up to date. Returns "updated", "replaced",
     "added" or None.
@@ -544,6 +567,14 @@ def reconcile_activity(act, linked=None, create_missing=True):
             db.unlink_activity_event(act["id"])
             linked.discard(act["outlook_event_id"])
             act = {**act, "outlook_event_id": None, "outlook_synced": None}
+    if act.get("outlook_event_id") and act.get("outlook_synced") == "locked" and create_missing:
+        # Club run linked the old way (event left untouched): note which club run it was, then replace it
+        if not act.get("club_run"):
+            ev = next((e for e in _events_on(act["date"]) if e["id"] == act["outlook_event_id"]), None)
+            if ev:
+                db.set_activity_club_run(act["id"], ev.get("subject") or "")
+        _replace_club_run(act, act["outlook_event_id"], act["outlook_account_id"], None, linked)
+        return "replaced"
     if act.get("outlook_event_id"):
         if act.get("outlook_synced") != _sync_key(act) and sync_activity_to_event(act):
             return "updated"
@@ -559,11 +590,10 @@ def reconcile_activity(act, linked=None, create_missing=True):
     if planned:
         ev = planned[0]
         if is_club_run(ev):
-            # Club run: link the run to it (so it counts as done) but don't touch the event
-            db.link_activity_event(act["id"], ev["id"], ev["_account_id"], "locked")
+            # Club run (e.g. "Muay Thai Run 5k"): remember which, then replace it like any planned run
             db.set_activity_club_run(act["id"], ev.get("subject") or "")
-            linked.add(ev["id"])
-            return "linked"
+            _replace_club_run(act, ev["id"], ev["_account_id"], ev["start"]["dateTime"], linked)
+            return "replaced"
         write_actual_run(act, ev["id"], ev["_account_id"], fallback_start=ev["start"]["dateTime"])
         db.link_activity_event(act["id"], ev["id"], ev["_account_id"], _sync_key(act))
         linked.add(ev["id"])
