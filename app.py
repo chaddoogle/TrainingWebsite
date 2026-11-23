@@ -387,7 +387,28 @@ def api_predictions():
     now = predict.estimates({name: metres}).get(name)
     board = {b["name"]: b for b in run_detail.pbs()["pbs"]}
     pb = (board.get(name) or {}).get("best")
+    # an upcoming race at this distance → its goal time, like the marathon tracker
+    import plan
+    event = goal = None
+    for ev in sorted(db.get_events(include_past=False), key=lambda e: e["event_date"]):
+        if ev["event_type"] == "race" and ev["event_date"] >= _date_cls.today().isoformat() \
+                and abs(plan.race_distance(ev) - metres / 1000) / (metres / 1000) < 0.03:
+            weeks = (_date_cls.fromisoformat(ev["event_date"][:10]) - _date_cls.today()).days // 7
+            event = {"name": ev["name"], "date": ev["event_date"][:10], "weeks_to_go": weeks}
+            gs = plan.goal_seconds(ev)
+            goal = gs and {"seconds": gs}
+            break
+    notes = []
+    if now:
+        vals = [s["seconds"] for s in now["sources"]]
+        if len(vals) > 1 and max(vals) - min(vals) > now["seconds"] * 0.05:
+            notes.append(f"The sources disagree by {predict._hms(max(vals) - min(vals))} — the estimate is Garmin's; "
+                         "the others are there to compare against.")
+        if not any(s.get("key") == "races" for s in now["sources"]):
+            notes.append("No race or time trial in the last 12 weeks. A parkrun or race at full effort is the best check "
+                         "on Garmin's number: add it under Marathon, or call the run \"parkrun\" or \"race\" on Strava.")
     return jsonify({"ok": True, "distances": names, "distance": name, "metres": metres, "now": now,
+                    "event": event, "goal": goal, "notes": notes,
                     "history": predict.history(name, metres, weeks=int(request.args.get("weeks", 26))),
                     "pb": pb and {"seconds": pb["elapsed_sec"], "date": pb["date"], "run": pb["run_name"], "run_id": pb["run_id"]}})
 

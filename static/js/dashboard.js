@@ -694,7 +694,7 @@ function mtGap(g) {
 }
 function showNoMarathon(card) {
   const pc = document.getElementById('predCard');
-  if (pc) { pc.style.display = ''; document.getElementById('predSources').innerHTML = '<p class="muted">Not enough evidence for a marathon estimate yet.</p>'; }
+  if (pc) { pc.style.display = ''; document.getElementById('predGrid').innerHTML = '<p class="muted">Not enough evidence for a marathon estimate yet.</p>'; }
 }
 
 async function loadMarathon() {

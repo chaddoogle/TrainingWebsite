@@ -67,6 +67,12 @@ def _races(end):
     return [r for r in out if (end - date.fromisoformat(r[0])).days <= WINDOW_DAYS]
 
 
+def _hms(sec):
+    sec = int(round(sec))
+    h, m, s = sec // 3600, sec % 3600 // 60, sec % 60
+    return f"{h}:{m:02d}:{s:02d}" if h else f"{m}:{s:02d}"
+
+
 def _dated(setting, end, max_age):
     """The latest entry on or before `end` (within max_age days) from a {date: value} history."""
     try:
@@ -135,8 +141,15 @@ def estimates(metres_by_name, end=None):
             t = _garmin_curve(gpts, km)
             if t:
                 exact = any(abs(d - km) < 0.1 for d, _ in gpts)
-                out[name] = {"seconds": round(t), "sources": [{"label": "Garmin race predictor" + ("" if exact else " (along its curve)"),
-                                                               "seconds": round(t), "weight": 100}]}
+                srcs = [{"key": "garmin", "label": "Garmin race predictor", "seconds": round(t), "weight": 100,
+                         "from": "Garmin, from your VO2max" + ("" if exact else " (along its curve between its own predictions)")}]
+                kinds = {"garmin": round(t)}
+                if km < 42:          # the other evidence, shown for comparison only
+                    ref = _blend({name: metres}, end).get(name)
+                    if ref:
+                        srcs += [{**s, "weight": 0, "from": s["from"] + " · for reference only"} for s in ref["sources"]]
+                        kinds.update({k: v for k, v in ref["kinds"].items() if k != "garmin"})
+                out[name] = {"seconds": round(t), "sources": srcs, "kinds": kinds}
         return out
     return _blend(metres_by_name, end)
 
@@ -163,8 +176,9 @@ def _blend(metres_by_name, end):
             best, srcs, _ = marathon.estimate(end)
             if best:
                 tot = sum(s["weight"] for s in srcs) or 1
-                out[name] = {"seconds": round(best),
-                             "sources": [{"label": s["label"], "seconds": round(s["seconds"]), "weight": round(s["weight"] / tot * 100)}
+                out[name] = {"seconds": round(best), "kinds": {},
+                             "sources": [{"key": s.get("key", ""), "label": s["label"], "seconds": round(s["seconds"]),
+                                          "from": s.get("from", ""), "weight": round(s["weight"] / tot * 100)}
                                          for s in sorted(srcs, key=lambda s: -s["weight"])]}
             continue
         srcs = []
@@ -173,25 +187,34 @@ def _blend(metres_by_name, end):
             w = 2.5 * _closeness(d, km) * _age_factor(e["date"], end)
             if w < 0.15:
                 continue
-            srcs.append({"label": f"Best {e['name']} ({e['date'][5:]})" if abs(d - km) > 0.05 else f"Your best {e['name']} lately",
-                         "seconds": _scale(e["sec"], d, km, k), "weight": w})
+            same = abs(d - km) <= 0.05
+            srcs.append({"key": "efforts", "label": f"Your best {e['name']} lately" if same else f"Best {e['name']} ({e['date'][5:]})",
+                         "seconds": _scale(e["sec"], d, km, k), "weight": w,
+                         "from": f"best {e['name']} inside a run: {_hms(e['sec'])} on {e['date']}"
+                                 + ("" if same else f", scaled with your fade {k:.3f}")})
         for day, d, t, rname in races:
             w = 3 * _closeness(d, km) * _age_factor(day, end)
             if w >= 0.15:
-                srcs.append({"label": f"{rname} ({d:g} km, {day[5:]})", "seconds": _scale(t, d, km, k), "weight": w})
+                srcs.append({"key": "races", "label": f"{rname} ({d:g} km)", "seconds": _scale(t, d, km, k), "weight": w,
+                             "from": f"{_hms(t)} on {day}" + ("" if abs(d - km) < 0.05 else f", scaled with your fade {k:.3f}")})
         g = _garmin_at(gpts, km)
         if g:
-            srcs.append({"label": "Garmin race predictor", "seconds": g, "weight": 2.0})
+            srcs.append({"key": "garmin", "label": "Garmin race predictor", "seconds": g, "weight": 2.0, "from": "Garmin, from your VO2max"})
         if lt:
             hour_km = 3600 / lt                      # distance you'd cover in an hour at LT pace
             t = 3600 * (km / hour_km) ** k
             w = 1.2 * _closeness(hour_km, km)
             if w >= 0.15:
-                srcs.append({"label": "Lactate threshold (Garmin)", "seconds": t, "weight": w})
+                srcs.append({"key": "lt", "label": "Lactate threshold (Garmin)", "seconds": t, "weight": w,
+                             "from": f"threshold pace {int(lt // 60)}:{int(round(lt % 60)):02d} /km ≈ what you could hold for an hour"})
         if not srcs:
             continue
         tot = sum(s["weight"] for s in srcs)
-        out[name] = {"seconds": round(sum(s["seconds"] * s["weight"] for s in srcs) / tot),
+        kinds = {}
+        for key in {s["key"] for s in srcs}:
+            ks = [s for s in srcs if s["key"] == key]
+            kinds[key] = round(sum(s["seconds"] * s["weight"] for s in ks) / sum(s["weight"] for s in ks))
+        out[name] = {"kinds": kinds, "seconds": round(sum(s["seconds"] * s["weight"] for s in srcs) / tot),
                      "sources": [{**s, "seconds": round(s["seconds"]), "weight": round(s["weight"] / tot * 100)}
                                  for s in sorted(srcs, key=lambda s: -s["weight"])]}
     return out
@@ -204,5 +227,5 @@ def history(name, metres, weeks=26):
     for w in range(weeks - 1, -1, -1):
         end = today - timedelta(weeks=w)
         e = estimates({name: metres}, end).get(name)
-        out.append({"date": end.isoformat(), "seconds": e["seconds"] if e else None})
+        out.append({"date": end.isoformat(), "seconds": e["seconds"] if e else None, **((e or {}).get("kinds") or {})})
     return out
