@@ -668,7 +668,17 @@ button.sleep-col, button.bal-col { background: none; border: none; padding: 0; f
 .shoe-grid.style-cutout .shoe-photo, .shoe-grid.style-glow .shoe-photo { background: transparent; }
 .run-shoe-icon .shoe-photo[data-cut] { background: transparent; }
 /* C: soft glow in the shoe's colour behind the cut-out */
-.shoe-grid.style-glow .shoe-pic { background: radial-gradient(circle at 50% 60%, color-mix(in srgb, var(--shoe-c1) 55%, transparent) 0%, transparent 70%); }
+/* C: a glow in the shape of the shoe (drop-shadow follows the cut-out's outline),
+   in the shoe's most vivid colour (picked from the photo, else its first colour) */
+.shoe-grid.style-glow .shoe-pic { overflow: visible; }
+.shoe-grid.style-glow .shoe-photo[data-cut] {
+  filter: drop-shadow(0 0 3px color-mix(in srgb, var(--glow, var(--shoe-c1)) 85%, transparent))
+          drop-shadow(0 0 10px color-mix(in srgb, var(--glow, var(--shoe-c1)) 55%, transparent));
+}
+.shoe-grid.style-glow .shoe-icon {
+  filter: drop-shadow(0 0 3px color-mix(in srgb, var(--shoe-c1) 85%, transparent))
+          drop-shadow(0 0 10px color-mix(in srgb, var(--shoe-c1) 55%, transparent));
+}
 /* B: the whole tile white */
 .shoe-grid.style-white .shoe-tile { background: #fff; color: #111; }
 .shoe-grid.style-white .shoe-name { color: #111; }

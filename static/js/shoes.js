@@ -32,7 +32,7 @@ function grCutout(img) {
   const style = (GR_SHOES_INFO && GR_SHOES_INFO.style) || 'glow';
   const clear = ['cutout', 'glow'].includes(style);
   const key = `${img.dataset.src}|${clear}`;
-  if (GR_CUTOUTS[key]) { img.dataset.cut = 1; img.src = GR_CUTOUTS[key]; return; }
+  if (GR_CUTOUTS[key]) { grApplyCut(img, GR_CUTOUTS[key]); return; }
   try {
     const w = Math.min(img.naturalWidth, 600), h = Math.round(img.naturalHeight * w / img.naturalWidth);
     if (!w || !h) return;
@@ -144,6 +144,19 @@ function grCutout(img) {
     }
     if (x1 < 0) return;
     for (let p = 0; p < N; p++) px[p * 4 + 3] = alpha[p];
+    // glow colour: the most common vivid colour on the shoe (hue buckets of saturated, bright pixels)
+    const buckets = {};
+    for (let p = 0; p < N; p += 2) {
+      if (alpha[p] < 250) continue;
+      const r = px[p * 4], g = px[p * 4 + 1], b = px[p * 4 + 2], mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+      if (mx < 110 || mx - mn < 70) continue;
+      let hue = mx === r ? (g - b) / (mx - mn) : mx === g ? 2 + (b - r) / (mx - mn) : 4 + (r - g) / (mx - mn);
+      const k = Math.round(((hue * 60 + 360) % 360) / 30) % 12;
+      const bk = buckets[k] ||= {n: 0, r: 0, g: 0, b: 0};
+      bk.n++; bk.r += r; bk.g += g; bk.b += b;
+    }
+    const top = Object.values(buckets).sort((a, b) => b.n - a.n)[0];
+    const glow = top && top.n > 30 ? `rgb(${Math.round(top.r / top.n)}, ${Math.round(top.g / top.n)}, ${Math.round(top.b / top.n)})` : '';
     ctx.putImageData(d, 0, 0);
 
     // 4. trim + centre on a square (white behind it for looks B and D)
@@ -152,9 +165,15 @@ function grCutout(img) {
     const o = out.getContext('2d');
     if (!clear) { o.fillStyle = '#fff'; o.fillRect(0, 0, side, side); }
     o.drawImage(c, x0, y0, bw, bh, Math.round((side - bw) / 2), Math.round((side - bh) / 2), bw, bh);
-    GR_CUTOUTS[key] = out.toDataURL('image/png');
-    img.dataset.cut = 1; img.src = GR_CUTOUTS[key];
+    GR_CUTOUTS[key] = {src: out.toDataURL('image/png'), glow};
+    grApplyCut(img, GR_CUTOUTS[key]);
   } catch (e) { /* leave the original photo */ }
+}
+
+function grApplyCut(img, cut) {
+  img.dataset.cut = 1;
+  img.src = cut.src;
+  if (cut.glow) img.style.setProperty('--glow', cut.glow);
 }
 
 async function setShoeStyle(style) {
