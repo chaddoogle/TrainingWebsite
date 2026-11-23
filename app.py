@@ -103,7 +103,7 @@ def dashboard():
 
 
 # ── Top-level sections (templates/section.html + templates/panels/<tab>.html) ──
-RUNNING_TABS = [("runs", "&#127939; Runs"), ("overview", "&#128200; Overview"), ("marathon", "&#127937; Marathon"),
+RUNNING_TABS = [("runs", "&#127939; Runs"), ("overview", "&#128200; Overview"), ("predictions", "&#127919; Predictions"),
                 ("pbs", "&#127942; PBs"), ("review", "&#128197; Weekly review")]
 
 
@@ -127,7 +127,7 @@ def calendar():
 def running():
     """Tabs: runs (+ shoes), overview (stats, charts, PRs, balance), marathon, PBs, weekly review."""
     return render_template("section.html", title="Running", tabs=RUNNING_TABS,
-                           scripts=["app.js", "dashboard.js", "review.js", "pbs.js", "activities.js", "shoes.js"])
+                           scripts=["app.js", "dashboard.js", "review.js", "pbs.js", "predictions.js", "activities.js", "shoes.js"])
 
 
 @app.route("/martial-arts")
@@ -373,6 +373,23 @@ def api_run_detail(activity_id):
         return jsonify({"ok": True, **run_detail.detail(activity_id, refresh=bool(request.args.get("refresh")))})
     except run_detail.RateLimited as e:
         return jsonify({"ok": False, "error": str(e)})
+
+
+@app.route("/api/predictions")
+def api_predictions():
+    """One distance: today's estimate with its sources, the weekly history and your PB."""
+    import predict
+    names = [n for n in run_detail.PB_DISTANCES if run_detail.PB_METRES[n] >= 1000]
+    name = request.args.get("distance") or "Marathon"
+    if name not in names:
+        raise ValueError("Unknown distance")
+    metres = run_detail.PB_METRES[name]
+    now = predict.estimates({name: metres}).get(name)
+    board = {b["name"]: b for b in run_detail.pbs()["pbs"]}
+    pb = (board.get(name) or {}).get("best")
+    return jsonify({"ok": True, "distances": names, "distance": name, "metres": metres, "now": now,
+                    "history": predict.history(name, metres, weeks=int(request.args.get("weeks", 26))),
+                    "pb": pb and {"seconds": pb["elapsed_sec"], "date": pb["date"], "run": pb["run_name"], "run_id": pb["run_id"]}})
 
 
 @app.route("/api/pbs")

@@ -11,7 +11,10 @@ Race-time estimates for each PB distance, each worked out on its own evidence
     most for distances that take ~40–90 minutes.
   - The marathon keeps its own full estimate (marathon.estimate()).
 
-estimates(metres_by_name) → {name: {"seconds": s, "sources": [{"label", "seconds", "weight"}]}}
+estimates(metres_by_name, end=None) → {name: {"seconds": s, "sources": [{"label", "seconds", "weight"}]}}
+as of `end` (default today): only evidence from the 12 weeks before it; Garmin's prediction and
+threshold pace from their dated histories (kept since this feature was added).
+history(name, metres, weeks) → weekly estimates for the Predictions chart.
 """
 
 import json
@@ -37,40 +40,54 @@ def _closeness(d_from, d_to):
     return math.exp(-abs(math.log(d_to / d_from)) * 1.3)
 
 
-def _age_factor(day):
-    age_w = (date.today() - date.fromisoformat(day)).days / 7
+def _age_factor(day, end):
+    age_w = (end - date.fromisoformat(day)).days / 7
     return max(0.35, 1 - age_w / 12)
 
 
-def _efforts():
-    since = (date.today() - timedelta(days=WINDOW_DAYS)).isoformat()
+def _efforts(end):
+    since = (end - timedelta(days=WINDOW_DAYS)).isoformat()
     conn = db.get_db()
     try:
         rows = [dict(r) for r in conn.execute(
             """SELECT b.name, b.distance_m, MIN(b.elapsed_sec) AS sec, b.date FROM best_efforts b
-               WHERE b.date >= ? AND b.distance_m >= 1000 GROUP BY b.name""", (since,))]
+               WHERE b.date >= ? AND b.date <= ? AND b.distance_m >= 1000 GROUP BY b.name""", (since, end.isoformat()))]
     except Exception:
         rows = []
     conn.close()
     return rows
 
 
-def _races():
+def _races(end):
     import marathon
-    end = date.today()
     out = [(r["date"], r["distance_km"], r["time_sec"], r.get("name") or "Race")
-           for r in marathon.get_results(days=WINDOW_DAYS)]
+           for r in marathon.get_results(days=(date.today() - end).days + WINDOW_DAYS) if r["date"] <= end.isoformat()]
     out += [(r["date"], r["distance_km"], r["duration_sec"], r["name"]) for r in marathon._runs(end)
             if marathon._is_race_name(r.get("name")) and r["distance_km"] >= 3]
     return [r for r in out if (end - date.fromisoformat(r[0])).days <= WINDOW_DAYS]
 
 
-def _garmin():
+def _dated(setting, end, max_age):
+    """The latest entry on or before `end` (within max_age days) from a {date: value} history."""
     try:
-        g = json.loads(db.get_setting("garmin_race_predictions", "") or "null") or {}
+        hist = json.loads(db.get_setting(setting) or "{}")
     except ValueError:
-        return []
-    if not g or (date.today() - date.fromisoformat(g["date"][:10])).days > 21:
+        return None
+    keys = [k for k in hist if k <= end.isoformat() and (end - date.fromisoformat(k)).days <= max_age]
+    return hist[max(keys)] if keys else None
+
+
+def _garmin(end):
+    g = None
+    if end == date.today():
+        try:
+            g = json.loads(db.get_setting("garmin_race_predictions", "") or "null") or {}
+        except ValueError:
+            g = None
+        if g and (date.today() - date.fromisoformat(g["date"][:10])).days > 21:
+            g = None
+    g = g or _dated("garmin_race_predictions_history", end, 21)
+    if not g:
         return []
     pts = [(5.0, g.get("5k")), (10.0, g.get("10k")), (21.0975, g.get("half")), (42.195, g.get("marathon"))]
     return [(d, float(t)) for d, t in pts if t]
@@ -92,24 +109,27 @@ def _garmin_at(pts, km):
     return None    # outside Garmin's range: the other sources cover it
 
 
-def estimates(metres_by_name):
+def estimates(metres_by_name, end=None):
     import marathon
+    end = end or date.today()
     k = marathon.personal_fade()
-    efforts, races, gpts = _efforts(), _races(), _garmin()
+    efforts, races, gpts = _efforts(end), _races(end), _garmin(end)
     lt = None
-    try:
-        import fitness
-        snap = fitness.latest(max_age_days=30)
-        lt = snap and (snap.get("lactate") or {}).get("pace")
-    except Exception:
-        pass
+    if end == date.today():
+        try:
+            import fitness
+            snap = fitness.latest(max_age_days=30)
+            lt = snap and (snap.get("lactate") or {}).get("pace")
+        except Exception:
+            pass
+    lt = lt or _dated("garmin_lt_history", end, 30)
     out = {}
     for name, metres in metres_by_name.items():
         km = metres / 1000
         if km < 1:
             continue                     # sprints: the formulas don't hold
         if km >= 42:
-            best, srcs, _ = marathon.estimate()
+            best, srcs, _ = marathon.estimate(end)
             if best:
                 tot = sum(s["weight"] for s in srcs) or 1
                 out[name] = {"seconds": round(best),
@@ -119,13 +139,13 @@ def estimates(metres_by_name):
         srcs = []
         for e in efforts:
             d = e["distance_m"] / 1000
-            w = 2.5 * _closeness(d, km) * _age_factor(e["date"])
+            w = 2.5 * _closeness(d, km) * _age_factor(e["date"], end)
             if w < 0.15:
                 continue
             srcs.append({"label": f"Best {e['name']} ({e['date'][5:]})" if abs(d - km) > 0.05 else f"Your best {e['name']} lately",
                          "seconds": _scale(e["sec"], d, km, k), "weight": w})
         for day, d, t, rname in races:
-            w = 3 * _closeness(d, km) * _age_factor(day)
+            w = 3 * _closeness(d, km) * _age_factor(day, end)
             if w >= 0.15:
                 srcs.append({"label": f"{rname} ({d:g} km, {day[5:]})", "seconds": _scale(t, d, km, k), "weight": w})
         g = _garmin_at(gpts, km)
@@ -143,4 +163,15 @@ def estimates(metres_by_name):
         out[name] = {"seconds": round(sum(s["seconds"] * s["weight"] for s in srcs) / tot),
                      "sources": [{**s, "seconds": round(s["seconds"]), "weight": round(s["weight"] / tot * 100)}
                                  for s in sorted(srcs, key=lambda s: -s["weight"])]}
+    return out
+
+
+def history(name, metres, weeks=26):
+    """Estimate at the end of each of the last `weeks` weeks (oldest first)."""
+    today = date.today()
+    out = []
+    for w in range(weeks - 1, -1, -1):
+        end = today - timedelta(weeks=w)
+        e = estimates({name: metres}, end).get(name)
+        out.append({"date": end.isoformat(), "seconds": e["seconds"] if e else None})
     return out

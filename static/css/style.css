@@ -746,3 +746,11 @@ button.sleep-col, button.bal-col { background: none; border: none; padding: 0; f
 .shoe-line .eyebrow { margin-right: 0.3rem; }
 .shoe-line-why { font-size: 0.78rem; margin-left: 1.4rem; }
 .pb-in-reach { color: #22c55e; }
+
+/* Running → Predictions */
+.pred-distances { display: flex; gap: 0.35rem; flex-wrap: wrap; margin-bottom: 1rem; }
+.pred-top { display: flex; gap: 2.5rem; flex-wrap: wrap; margin-bottom: 0.8rem; }
+.pred-big { font-size: 2.2rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.pred-pb { color: #f59e0b; }
+#predSources .run-table td:nth-child(4) { width: 30%; }
+#predSources .run-table td:last-child { width: 3.5rem; }

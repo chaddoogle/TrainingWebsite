@@ -682,10 +682,17 @@ function mtGap(g) {
   const col = css.getPropertyValue(g > 0 ? '--warning' : '--success').trim();
   return `<strong style="color:${col}">${g > 0 ? '+' + g + ' min' : Math.abs(g) + ' min under'}</strong>`;
 }
+function showNoMarathon(card) {
+  const pc = document.getElementById('predCard');
+  if (pc) { pc.style.display = ''; document.getElementById('predSources').innerHTML = '<p class="muted">Not enough evidence for a marathon estimate yet.</p>'; }
+}
+
 async function loadMarathon() {
   const d = await (await fetch('/api/marathon')).json();
   const card = document.getElementById('marathonCard');
-  if (!d.ok || (!d.event && !d.best)) { card.style.display = 'none'; return; }
+  // On Running → Predictions the card only shows while "Marathon" is the chosen distance
+  const chosen = typeof PRED_DIST !== 'undefined' && PRED_DIST ? PRED_DIST : 'Marathon';
+  if (!d.ok || (!d.event && !d.best) || chosen !== 'Marathon') { card.style.display = 'none'; if (chosen === 'Marathon' && !d.best) showNoMarathon(card); return; }
   card.style.display = '';
   const css = getComputedStyle(document.documentElement), v = n => css.getPropertyValue(n).trim();
   document.getElementById('mtSub').textContent = d.event

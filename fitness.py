@@ -123,6 +123,14 @@ def sync():
         snap["hill"] = {"score": _first(hs, "overallScore", "hillScore")}
 
     db.set_setting("garmin_fitness", json.dumps(snap))
+    if (snap.get("lactate") or {}).get("pace"):     # dated history for Running → Predictions
+        try:
+            lh = json.loads(db.get_setting("garmin_lt_history") or "{}")
+        except ValueError:
+            lh = {}
+        lh[today] = snap["lactate"]["pace"]
+        cutoff = (date.today() - timedelta(days=400)).isoformat()
+        db.set_setting("garmin_lt_history", json.dumps({k: v for k, v in sorted(lh.items()) if k >= cutoff}))
     if snap.get("vo2max"):
         try:
             hist = json.loads(db.get_setting("garmin_vo2_history") or "{}")

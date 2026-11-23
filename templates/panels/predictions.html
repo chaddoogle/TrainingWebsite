@@ -1,0 +1,16 @@
+<div class="pred-distances" id="predDistances"></div>
+
+<!-- Any distance except the marathon -->
+<section class="card" id="predCard" style="display:none;">
+  <div class="card-header-row"><h2 class="card-title" id="predTitle">&#127919; Prediction</h2><span class="muted" id="predSub" style="font-size:0.82rem;"></span></div>
+  <div class="pred-top">
+    <div><span class="metric-label">Estimate now</span><div class="pred-big" id="predNow">—</div><div class="muted" id="predPace"></div></div>
+    <div><span class="metric-label">Your PB</span><div class="pred-big pred-pb" id="predPb">—</div><div class="muted" id="predPbSub"></div></div>
+  </div>
+  <div class="mt-chart"><canvas id="predChart"></canvas></div>
+  <h3 class="eyebrow" style="margin-top:1rem;">What it's based on</h3>
+  <div id="predSources"></div>
+</section>
+
+<!-- The marathon keeps its full tracker (goal race, Strava's prediction, race results) -->
+{% include "panels/_marathon_card.html" %}

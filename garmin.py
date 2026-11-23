@@ -89,9 +89,17 @@ def sync_race_predictions():
     marathon = data.get("timeMarathon")
     if not marathon:
         return None
-    db.set_setting("garmin_race_predictions", json.dumps({
-        "date": data.get("calendarDate") or date.today().isoformat(), "marathon": int(marathon),
-        "half": data.get("timeHalfMarathon"), "10k": data.get("time10K"), "5k": data.get("time5K")}))
+    snap = {"date": data.get("calendarDate") or date.today().isoformat(), "marathon": int(marathon),
+            "half": data.get("timeHalfMarathon"), "10k": data.get("time10K"), "5k": data.get("time5K")}
+    db.set_setting("garmin_race_predictions", json.dumps(snap))
+    # Dated history, so Running → Predictions can chart how each prediction has changed
+    try:
+        hist = json.loads(db.get_setting("garmin_race_predictions_history") or "{}")
+    except ValueError:
+        hist = {}
+    hist[snap["date"][:10]] = {k: snap[k] for k in ("5k", "10k", "half", "marathon")}
+    cutoff = (date.today() - timedelta(days=400)).isoformat()
+    db.set_setting("garmin_race_predictions_history", json.dumps({k: v for k, v in sorted(hist.items()) if k >= cutoff}))
     return int(marathon)
 
 
