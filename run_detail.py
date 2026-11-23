@@ -305,17 +305,18 @@ def pbs():
         est = predict.estimates(PB_METRES)
     except Exception as e:
         print(f"[pbs] estimates: {e}")
-        est = {}
+        est = None               # couldn't work them out: show every distance rather than none
     board = []
     for name in PB_DISTANCES:
         mine = [r for r in rows if r["name"] == name]
-        if not mine:
+        if not mine or (est is not None and name not in est):    # no prediction at all → leave it out
             continue
         best = mine[0]
         recent = next((r for r in mine if r["date"] >= year_ago), None)
         board.append({"name": name, "metres": PB_METRES.get(name), "best": best, "year_best": recent,
                       "count": len(mine), "estimate": (est.get(name) or {}).get("seconds"),
                       "estimate_sources": (est.get(name) or {}).get("sources", [])})
+    est = est or {}
     # Distances you haven't run a best effort at yet still get an estimate
     for name in PB_DISTANCES:
         if name in est and not any(b["name"] == name for b in board):

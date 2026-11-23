@@ -407,12 +407,18 @@ def api_run_detail(activity_id):
 def api_predictions():
     """One distance: today's estimate with its sources, the weekly history and your PB."""
     import predict
-    names = [n for n in run_detail.PB_DISTANCES if run_detail.PB_METRES[n] >= 1000]
-    name = request.args.get("distance") or "Marathon"
-    if name not in names:
+    if (request.args.get("distance") or "Marathon") not in run_detail.PB_METRES:
         raise ValueError("Unknown distance")
+    # Only distances that have a prediction at all
+    est = predict.estimates({n: run_detail.PB_METRES[n] for n in run_detail.PB_DISTANCES})
+    names = [n for n in run_detail.PB_DISTANCES if n in est]
+    if not names:
+        return jsonify({"ok": False, "error": "No distance has a prediction yet: connect Garmin, or add a race or parkrun."})
+    name = request.args.get("distance") or "Marathon"
+    if name not in names:            # e.g. a remembered distance that no longer has one
+        name = "Marathon" if "Marathon" in names else names[0]
     metres = run_detail.PB_METRES[name]
-    now = predict.estimates({name: metres}).get(name)
+    now = est.get(name)
     board = {b["name"]: b for b in run_detail.pbs()["pbs"]}
     pb = (board.get(name) or {}).get("best")
     # an upcoming race at this distance → its goal time, like the marathon tracker

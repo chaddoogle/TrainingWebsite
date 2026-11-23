@@ -2,10 +2,10 @@
 Race-time estimates for each PB distance, each worked out on its own evidence
 (not from the marathon estimate):
 
-  - Best efforts (Strava) in the last 12 weeks at that distance — the strongest signal —
-    and at other distances, scaled with your personal fade (Riegel exponent); the further
-    the distance, the less it counts. Older efforts count less.
-  - Races / time trials (entered, or runs named like a race / parkrun), scaled the same way.
+  - Races / time trials (entered, or runs named like a race / parkrun) in the last 12 weeks,
+    scaled to other distances with your personal fade (Riegel exponent); the further the
+    distance, the less it counts. Older races count less.
+    (Best efforts inside training runs are not used.)
   - Garmin's race predictor (5K, 10K, half, marathon), interpolated for distances between.
   - Lactate threshold pace (Garmin) ≈ the pace you could hold for about an hour, so it counts
     most for distances that take ~40–90 minutes.
@@ -43,19 +43,6 @@ def _closeness(d_from, d_to):
 def _age_factor(day, end):
     age_w = (end - date.fromisoformat(day)).days / 7
     return max(0.35, 1 - age_w / 12)
-
-
-def _efforts(end):
-    since = (end - timedelta(days=WINDOW_DAYS)).isoformat()
-    conn = db.get_db()
-    try:
-        rows = [dict(r) for r in conn.execute(
-            """SELECT b.name, b.distance_m, MIN(b.elapsed_sec) AS sec, b.date FROM best_efforts b
-               WHERE b.date >= ? AND b.date <= ? AND b.distance_m >= 1000 GROUP BY b.name""", (since, end.isoformat()))]
-    except Exception:
-        rows = []
-    conn.close()
-    return rows
 
 
 def _races(end):
@@ -157,7 +144,7 @@ def estimates(metres_by_name, end=None):
 def _blend(metres_by_name, end):
     import marathon
     k = marathon.personal_fade()
-    efforts, races, gpts = _efforts(end), _races(end), []
+    races, gpts = _races(end), []
     lt = None
     if end == date.today():
         try:
@@ -182,16 +169,6 @@ def _blend(metres_by_name, end):
                                          for s in sorted(srcs, key=lambda s: -s["weight"])]}
             continue
         srcs = []
-        for e in efforts:
-            d = e["distance_m"] / 1000
-            w = 2.5 * _closeness(d, km) * _age_factor(e["date"], end)
-            if w < 0.15:
-                continue
-            same = abs(d - km) <= 0.05
-            srcs.append({"key": "efforts", "label": f"Your best {e['name']} lately" if same else f"Best {e['name']} ({e['date'][5:]})",
-                         "seconds": _scale(e["sec"], d, km, k), "weight": w,
-                         "from": f"best {e['name']} inside a run: {_hms(e['sec'])} on {e['date']}"
-                                 + ("" if same else f", scaled with your fade {k:.3f}")})
         for day, d, t, rname in races:
             w = 3 * _closeness(d, km) * _age_factor(day, end)
             if w >= 0.15:
