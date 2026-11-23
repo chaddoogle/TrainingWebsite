@@ -1,0 +1,41 @@
+{% if not outlook_connected %}
+<div class="card" style="text-align:center; padding:3rem 2rem;">
+  <div style="font-size:3rem; margin-bottom:1rem;">&#128197;</div>
+  <h2 style="margin-bottom:0.5rem;">Connect Outlook Calendar</h2>
+  <p style="color:var(--text-muted); margin-bottom:1.5rem;">Link your Microsoft account to view events, push runs to calendar, and schedule workouts.</p>
+  <a href="/auth/outlook" class="btn btn-primary">Connect with Outlook</a>
+  <p style="color:var(--text-muted); font-size:0.8rem; margin-top:1rem;">Or <a href="/settings" style="color:var(--accent);">go to Settings</a>.</p>
+</div>
+{% else %}
+<div class="card" style="padding:1rem;">
+  <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:0.75rem; flex-wrap:wrap; gap:0.5rem;">
+    <div style="display:flex; align-items:center; gap:0.5rem;">
+      <button class="btn btn-ghost" style="padding:0.3rem 0.6rem; font-size:1rem;" onclick="shiftWeek(-1)">&#8249;</button>
+      <span id="weekLabel" style="font-weight:600; font-size:1rem; min-width:160px; text-align:center;"></span>
+      <button class="btn btn-ghost" style="padding:0.3rem 0.6rem; font-size:1rem;" onclick="shiftWeek(1)">&#8250;</button>
+    </div>
+    <button class="btn btn-ghost" style="padding:0.3rem 0.75rem; font-size:0.85rem;" onclick="goToToday()">Today</button>
+  </div>
+  <div id="calLegend" style="display:flex; gap:1rem; flex-wrap:wrap; margin-bottom:0.75rem; font-size:0.78rem;"></div>
+
+  <!-- CSS Grid calendar — 52px time-label col + 7 equal day cols -->
+  <div style="border:1px solid var(--border); border-radius:8px; overflow:hidden;">
+    <!-- Day headers -->
+    <div id="dayHeadersGrid" style="display:grid; grid-template-columns:52px repeat(7,1fr); border-bottom:2px solid var(--border); background:var(--surface);">
+      <div></div><!-- corner -->
+    </div>
+    <!-- All-day row -->
+    <div id="allDayGrid" style="display:grid; grid-template-columns:52px repeat(7,1fr); min-height:28px; border-bottom:1px solid var(--border); background:var(--surface);">
+      <div style="font-size:0.68rem; color:var(--text-muted); padding:4px 4px 0; text-align:right; white-space:nowrap;">all day</div>
+    </div>
+    <!-- Scrollable time grid — scrollbar-gutter keeps header columns aligned -->
+    <div id="calScrollArea" style="overflow-y:auto; max-height:560px; scrollbar-gutter:stable;">
+      <div id="calTimeGrid" style="display:grid; grid-template-columns:52px repeat(7,1fr);"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Run-session overlay (positioned next to the clicked run event) -->
+<div id="runOverlay" style="display:none; position:fixed; z-index:1000; width:280px; background:var(--surface); border:1px solid var(--border); border-radius:10px; box-shadow:0 10px 30px rgba(0,0,0,0.45); padding:0.85rem;"></div>
+
+{% endif %}

@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}{{ title }} — George Runs{% endblock %}
+
+{% block content %}
+{# One top-level section (Calendar, Running, Martial arts, Strength, Events): its tabs are
+   panels from templates/panels/<key>.html; common.js switches them (?tab=<key> opens one). #}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">{{ title }}</h1>
+    {% if subtitle %}<p class="page-subtitle">{{ subtitle }}</p>{% endif %}
+  </div>
+  <div style="display:flex; gap:0.75rem; align-items:center; flex-wrap:wrap;">
+    {% if tabs|length > 1 %}
+    <div class="tab-switcher page-tabs">
+      {% for key, label in tabs %}<button class="tab-btn{% if loop.first %} active{% endif %}" data-tab="{{ key }}">{{ label|safe }}</button>
+      {% endfor %}
+    </div>
+    {% endif %}
+{% include "panels/_sync.html" %}
+  </div>
+</div>
+
+{% for key, label in tabs %}
+<div id="tab-{{ key }}" class="tab-panel"{% if not loop.first %} style="display:none;"{% endif %}>
+{% include "panels/" ~ key ~ ".html" %}
+</div><!-- /tab-{{ key }} -->
+{% endfor %}
+{% endblock %}
+
+{% block scripts %}
+{% for s in scripts %}<script src="{{ url_for('static', filename='js/' ~ s) }}"></script>
+{% endfor %}
+{% endblock %}

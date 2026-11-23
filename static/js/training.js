@@ -3,8 +3,16 @@
 // TAB SWITCHING
 // ════════════════════════════════════════════════════════════════
 
-const TAB_PANELS = ['calendar','activities','martial','strength','events'];
+// Panels on this page (Calendar, Martial arts and Strength are now separate pages)
+const TAB_PANELS = ['calendar','activities','martial','strength','events'].filter(t => document.getElementById(`tab-${t}`));
 let activeTab = 'calendar';
+
+// Single-section pages: load whatever's on the page
+document.addEventListener('DOMContentLoaded', () => {
+  if (document.getElementById('mainTabSwitcher')) return;
+  if (document.getElementById('sessionsCard')) { loadSessions(); loadAttendance(); }
+  if (document.getElementById('tab-strength') && typeof loadStrength === 'function') loadStrength();
+});
 
 function switchMainTab(tab) {
   TAB_PANELS.forEach(t => {

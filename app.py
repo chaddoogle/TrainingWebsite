@@ -102,21 +102,9 @@ def dashboard():
     )
 
 
-@app.route("/training")
-def training():
-    """Tabs: calendar, runs, martial arts, strength, races & fights."""
-    _sync_events()
-    return render_template(
-        "training.html",
-        outlook_connected=outlook.is_connected(),
-        upcoming_events=db.get_events(include_past=False),
-    )
-
-
-@app.route("/progress")
-def progress():
-    """Tabs: overview (stats, charts, PRs, balance, recent runs), marathon, weekly review."""
-    return render_template("progress.html")
+# ── Top-level sections (templates/section.html + templates/panels/<tab>.html) ──
+RUNNING_TABS = [("runs", "&#127939; Runs"), ("overview", "&#128200; Overview"), ("marathon", "&#127937; Marathon"),
+                ("pbs", "&#127942; PBs"), ("review", "&#128197; Weekly review")]
 
 
 @app.route("/body")
@@ -125,27 +113,43 @@ def body():
     return render_template("body.html", garmin_connected=garmin.is_connected())
 
 
-# Legacy redirects
-@app.route("/activities")
-def activities():
-    return redirect(url_for("training") + "?tab=activities")
-
-@app.route("/suggestions")
-def suggestions_page():
-    return redirect(url_for("dashboard"))   # today's suggestion lives on Today
-
-@app.route("/health")
-def health():
-    return redirect(url_for("body") + "#healthSection")
-
 @app.route("/calendar")
 def calendar():
-    return redirect(url_for("training") + "?tab=calendar")
+    """Week view of runs, classes and events (Outlook)."""
+    _sync_events()
+    connected = outlook.is_connected()
+    return render_template("section.html", title="Calendar", tabs=[("calendar", "Calendar")],
+                           outlook_connected=connected,
+                           scripts=["training.js"] + (["training-calendar.js"] if connected else []))
 
 
-@app.route("/review")
-def review_page():
-    return redirect(url_for("progress") + "?tab=review")
+@app.route("/running")
+def running():
+    """Tabs: runs (+ shoes), overview (stats, charts, PRs, balance), marathon, PBs, weekly review."""
+    return render_template("section.html", title="Running", tabs=RUNNING_TABS,
+                           scripts=["app.js", "dashboard.js", "review.js", "pbs.js", "activities.js", "shoes.js"])
+
+
+@app.route("/martial-arts")
+def martial_arts():
+    """Weekly attendance and the session tracker for Muay Thai and kickboxing."""
+    return render_template("section.html", title="Martial arts", tabs=[("martial", "Martial arts")],
+                           scripts=["training.js"])
+
+
+@app.route("/strength")
+def strength_page():
+    """Lift log, import and the muscle map."""
+    return render_template("section.html", title="Strength", tabs=[("strength", "Strength")],
+                           scripts=["training.js", "strength.js"])
+
+
+@app.route("/events")
+def events_page():
+    """Fights and races (two-way with Outlook)."""
+    _sync_events()
+    return render_template("section.html", title="Events", tabs=[("events", "Fights & races")],
+                           upcoming_events=db.get_events(include_past=False), scripts=["events.js"])
 
 
 @app.route("/api/review")
@@ -359,7 +363,7 @@ def api_set_semesters():
 def run_page(activity_id):
     act = db.get_activity(activity_id)
     if not act:
-        return redirect(url_for("training") + "?tab=activities")
+        return redirect(url_for("running"))
     return render_template("run.html", act=act)
 
 

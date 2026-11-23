@@ -1,0 +1,11 @@
+<section class="card" id="pbCard">
+  <div class="card-header-row" style="display:flex; justify-content:space-between; align-items:center; gap:0.75rem; flex-wrap:wrap;">
+    <h2 class="card-title" style="margin:0;">&#127942; Personal bests</h2>
+    <div style="display:flex; gap:0.5rem; align-items:center;">
+      <span class="muted" id="pbScanNote" style="font-size:0.8rem;"></span>
+      <button class="btn btn-secondary btn-sm" id="pbScanBtn" onclick="scanPBs()">Scan history</button>
+    </div>
+  </div>
+  <p class="why-line">Your fastest time at each distance <em>inside</em> any run (Strava's best efforts), all-time and in the last 12 months.</p>
+  <div id="pbBoard"><div class="loading-text">Loading…</div></div>
+</section>

@@ -81,7 +81,7 @@ async function loadTodayPlan() {
     <p class="plan-desc">${grEsc(s.description)}</p>
     ${whyLine(s.why)}
     ${wearBlock(data.clothing, true)}${shoeLine(data.shoe)}
-    <a href="/training?tab=calendar" class="btn btn-ghost btn-sm">Plan it on the calendar →</a>`;
+    <a href="/calendar" class="btn btn-ghost btn-sm">Plan it on the calendar →</a>`;
 }
 
 // ── Week strip + day detail ─────────────────────────────────────────────────
@@ -270,7 +270,7 @@ async function renderDayDetail(dateStr) {
         ${gymTimeLine(st.gym_time)}
         <ul class="st-plan-list">${st.exercises.map(e => `<li><strong>${grEsc(e.name)}</strong> — ${grEsc(e.dose)}</li>`).join('')}</ul>
         <p class="plan-desc" style="margin:0.3rem 0 0;">${grEsc(st.description)}</p>${whyLine(st.why)}
-        <a href="/training?tab=strength" class="btn btn-ghost btn-sm">Log it in Strength →</a></div></div>`;
+        <a href="/strength" class="btn btn-ghost btn-sm">Log it in Strength →</a></div></div>`;
   }
   if (!isPast && d.plan_rest && !d.plan && !d.plan_strength) {
     html += `<div class="day-section"><div class="eyebrow">Plan for this day</div><p class="muted day-none">Rest day.</p></div>`;
