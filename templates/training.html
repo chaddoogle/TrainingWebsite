@@ -81,6 +81,19 @@
   <button class="btn btn-primary" onclick="toggleAddForm()">+ Add Run</button>
 </div>
 
+<!-- Shoes -->
+<section class="card" id="shoesCard">
+  <div class="card-head-row" style="display:flex; justify-content:space-between; align-items:center; gap:0.75rem; flex-wrap:wrap;">
+    <h2 class="card-title" style="margin:0;">&#128095; Shoes</h2>
+    <div style="display:flex; gap:0.5rem; align-items:center;">
+      <label class="muted" style="font-size:0.82rem;"><input type="checkbox" id="shoesShowRetired" onchange="renderShoes()"> show retired</label>
+      <button class="btn btn-secondary btn-sm" id="shoesSyncBtn" onclick="syncShoes()">Refresh from Strava &amp; Garmin</button>
+    </div>
+  </div>
+  <div id="shoesNotice"></div>
+  <div id="shoesList" class="shoe-grid"><p class="muted">Loading…</p></div>
+</section>
+
 <div class="card" id="addForm" style="display:none;">
   <h2 class="card-title">Log a Run Manually</h2>
   <form id="addActivityForm" onsubmit="submitActivity(event)">
@@ -334,6 +347,7 @@
 <script src="{{ url_for('static', filename='js/activities.js') }}"></script>
 <script src="{{ url_for('static', filename='js/training.js') }}"></script>
 <script src="{{ url_for('static', filename='js/events.js') }}"></script>
+<script src="{{ url_for('static', filename='js/shoes.js') }}"></script>
 <script src="{{ url_for('static', filename='js/strength.js') }}"></script>
 {% if outlook_connected %}
 <script src="{{ url_for('static', filename='js/training-calendar.js') }}"></script>

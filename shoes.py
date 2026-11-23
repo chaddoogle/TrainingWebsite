@@ -1,0 +1,424 @@
+"""
+Running shoes: one list across Strava and Garmin, mileage per pair, and changing
+which shoe a run used — on Strava and Garmin at once — from the website.
+
+- `shoes` table: one row per physical pair, linked to its Strava gear id and/or
+  Garmin gear UUID (matched by name on sync; pair them by hand in the Shoes card
+  if the names differ), plus your colours, a photo and a retire-at distance.
+- activities.strava_gear_id / garmin_gear_uuid: which shoe each run used, as each
+  service has it (Strava from the activity list, Garmin from each shoe's activities).
+- Changing a run's shoe needs the Strava "activity:write" permission (reconnect
+  Strava once) and uses garminconnect's (unofficial) gear link/unlink calls.
+- Photos live in shoe_photos/ (git-ignored): uploaded, or fetched once from a
+  pasted image link (e.g. the brand's product photo for your colourway).
+"""
+
+import os
+import re
+import time
+import requests
+
+import database as db
+
+PHOTO_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "shoe_photos")
+PHOTO_TYPES = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif", "image/avif": "avif"}
+MAX_PHOTO = 8 * 1024 * 1024
+DEFAULT_RETIRE_KM = 700
+
+
+def init_table():
+    conn = db.get_db()
+    conn.executescript("""
+        CREATE TABLE IF NOT EXISTS shoes (
+            id              INTEGER PRIMARY KEY AUTOINCREMENT,
+            name            TEXT NOT NULL,
+            strava_gear_id  TEXT UNIQUE,
+            garmin_uuid     TEXT UNIQUE,
+            strava_name     TEXT,
+            garmin_name     TEXT,
+            strava_km       REAL,
+            garmin_km       REAL,
+            retired         INTEGER DEFAULT 0,
+            color1          TEXT DEFAULT '#3b82f6',
+            color2          TEXT DEFAULT '#f8fafc',
+            photo           TEXT,
+            retire_km       INTEGER DEFAULT 700
+        );
+    """)
+    for sql in ("ALTER TABLE activities ADD COLUMN strava_gear_id TEXT",
+                "ALTER TABLE activities ADD COLUMN garmin_gear_uuid TEXT"):
+        try:
+            conn.execute(sql)
+        except Exception:
+            pass
+    conn.commit()
+    conn.close()
+
+
+def _norm(name):
+    return re.sub(r"[^a-z0-9]", "", (name or "").lower())
+
+
+# ── Strava ───────────────────────────────────────────────────────────────────
+
+def strava_can_write():
+    scope = db.get_setting("strava_scope", "") or ""
+    return "activity:write" in scope
+
+
+def _strava_token():
+    import strava
+    return strava._refresh_token_if_needed()
+
+
+def _strava_shoes():
+    """[{id, name, km, retired}] from your Strava profile, plus any shoe seen on a run."""
+    import strava
+    tok = _strava_token()
+    if not tok:
+        return []
+    h = {"Authorization": f"Bearer {tok}"}
+    out = {}
+    try:
+        r = requests.get(f"{strava.STRAVA_API_BASE}/athlete", headers=h, timeout=15)
+        r.raise_for_status()
+        for s in r.json().get("shoes") or []:
+            out[s["id"]] = {"id": s["id"], "name": s.get("name") or s.get("nickname") or "Shoe",
+                            "km": round((s.get("distance") or 0) / 1000, 1), "retired": bool(s.get("retired"))}
+    except Exception as e:
+        print(f"[shoes] strava athlete: {e}")
+    conn = db.get_db()
+    seen = [r[0] for r in conn.execute("SELECT DISTINCT strava_gear_id FROM activities WHERE strava_gear_id IS NOT NULL")]
+    conn.close()
+    for gid in seen:
+        if gid in out or not str(gid).startswith("g"):
+            continue
+        try:
+            r = requests.get(f"{strava.STRAVA_API_BASE}/gear/{gid}", headers=h, timeout=15)
+            r.raise_for_status()
+            g = r.json()
+            out[gid] = {"id": gid, "name": g.get("name") or "Shoe", "km": round((g.get("distance") or 0) / 1000, 1),
+                        "retired": bool(g.get("retired"))}
+        except Exception as e:
+            print(f"[shoes] strava gear {gid}: {e}")
+    return list(out.values())
+
+
+def _strava_set_gear(strava_id, gear_id):
+    import strava
+    tok = _strava_token()
+    r = requests.put(f"{strava.STRAVA_API_BASE}/activities/{strava_id}",
+                     headers={"Authorization": f"Bearer {tok}"}, json={"gear_id": gear_id or "none"}, timeout=15)
+    if r.status_code in (401, 403):
+        raise RuntimeError("Strava needs permission to edit runs — reconnect Strava in Settings")
+    r.raise_for_status()
+
+
+# ── Garmin ───────────────────────────────────────────────────────────────────
+
+_gc = {"client": None, "at": 0}
+
+
+def _garmin():
+    if not _gc["client"] or time.time() - _gc["at"] > 1800:
+        import garmin
+        _gc["client"] = garmin._get_client()
+        _gc["at"] = time.time()
+    return _gc["client"]
+
+
+def _garmin_profile_pk(c):
+    for attr in ("profile_id", "user_profile_pk"):
+        if getattr(c, attr, None):
+            return getattr(c, attr)
+    for fn in ("get_user_profile_base", "get_device_last_used"):
+        try:
+            d = getattr(c, fn)()
+            for k in ("userProfileNumber", "userProfilePK", "userProfilePk", "profileId", "id"):
+                if d.get(k):
+                    return d[k]
+        except Exception:
+            pass
+    raise RuntimeError("Couldn't find your Garmin profile id (try: pip install -U garminconnect)")
+
+
+def _garmin_shoes():
+    """[{uuid, name, km, retired, activity_ids}] — running shoes in Garmin Connect."""
+    import garmin
+    if not garmin.is_connected():
+        return []
+    c = _garmin()
+    gear = c.get_gear(_garmin_profile_pk(c)) or []
+    out = []
+    for g in gear:
+        if (g.get("gearTypeName") or "").lower() not in ("shoes", "running shoes", "shoe"):
+            continue
+        uuid = g.get("uuid")
+        name = g.get("displayName") or g.get("customMakeModel") or \
+            " ".join(x for x in (g.get("gearMakeName"), g.get("gearModelName")) if x and x != "Other") or "Shoe"
+        km = None
+        try:
+            km = round((c.get_gear_stats(uuid) or {}).get("totalDistance", 0) / 1000, 1)
+        except Exception:
+            pass
+        ids = []
+        try:
+            ids = [a.get("activityId") for a in (c.get_gear_activities(uuid) or []) if a.get("activityId")]
+        except Exception as e:
+            print(f"[shoes] garmin activities for {name}: {e}")
+        out.append({"uuid": uuid, "name": name, "km": km,
+                    "retired": (g.get("gearStatusName") or "").lower() == "retired", "activity_ids": ids})
+    return out
+
+
+def _garmin_set_gear(garmin_id, uuid):
+    c = _garmin()
+    if not hasattr(c, "add_gear_to_activity"):
+        raise RuntimeError("Your garminconnect is too old to change gear — run: pip install -U garminconnect")
+    current = []
+    try:
+        current = [g.get("uuid") for g in (c.get_activity_gear(garmin_id) or []) if g.get("uuid")]
+    except Exception:
+        pass
+    for old in current:
+        if old != uuid:
+            c.remove_gear_from_activity(old, garmin_id)
+    if uuid and uuid not in current:
+        c.add_gear_to_activity(uuid, garmin_id)
+
+
+# ── Sync + list ──────────────────────────────────────────────────────────────
+
+def sync():
+    """Refresh shoe lists from Strava and Garmin and which runs used which shoe."""
+    import strava
+    import garmin
+    out = {"strava": 0, "garmin": 0}
+    conn = db.get_db()
+    if strava.is_connected():
+        for s in _strava_shoes():
+            row = conn.execute("SELECT id FROM shoes WHERE strava_gear_id = ?", (s["id"],)).fetchone()
+            if not row:   # same name as a Garmin-only shoe → same pair
+                row = next((r for r in conn.execute("SELECT id, garmin_name FROM shoes WHERE strava_gear_id IS NULL")
+                            if _norm(r["garmin_name"]) == _norm(s["name"])), None)
+            if row:
+                conn.execute("UPDATE shoes SET strava_gear_id=?, strava_name=?, strava_km=?, "
+                             "retired=CASE WHEN ? THEN 1 ELSE retired END WHERE id=?",
+                             (s["id"], s["name"], s["km"], int(s["retired"]), row["id"]))
+            else:
+                conn.execute("INSERT INTO shoes (name, strava_gear_id, strava_name, strava_km, retired) VALUES (?,?,?,?,?)",
+                             (s["name"], s["id"], s["name"], s["km"], int(s["retired"])))
+            out["strava"] += 1
+    if garmin.is_connected():
+        for g in _garmin_shoes():
+            row = conn.execute("SELECT id FROM shoes WHERE garmin_uuid = ?", (g["uuid"],)).fetchone()
+            if not row:
+                row = next((r for r in conn.execute("SELECT id, strava_name FROM shoes WHERE garmin_uuid IS NULL")
+                            if _norm(r["strava_name"]) == _norm(g["name"])), None)
+            if row:
+                conn.execute("UPDATE shoes SET garmin_uuid=?, garmin_name=?, garmin_km=COALESCE(?, garmin_km) WHERE id=?",
+                             (g["uuid"], g["name"], g["km"], row["id"]))
+            else:
+                conn.execute("INSERT INTO shoes (name, garmin_uuid, garmin_name, garmin_km, retired) VALUES (?,?,?,?,?)",
+                             (g["name"], g["uuid"], g["name"], g["km"], int(g["retired"])))
+            if g["activity_ids"]:
+                conn.execute("UPDATE activities SET garmin_gear_uuid = NULL WHERE garmin_gear_uuid = ?", (g["uuid"],))
+                conn.executemany("UPDATE activities SET garmin_gear_uuid = ? WHERE garmin_id = ?",
+                                 [(g["uuid"], a) for a in g["activity_ids"]])
+            out["garmin"] += 1
+    conn.commit()
+    conn.close()
+    return out
+
+
+def list_shoes():
+    conn = db.get_db()
+    rows = [dict(r) for r in conn.execute("SELECT * FROM shoes ORDER BY retired, name")]
+    counts = {}
+    for r in conn.execute("""SELECT s.id, COUNT(a.id) n, MAX(a.date) last FROM shoes s JOIN activities a
+                             ON (a.strava_gear_id = s.strava_gear_id OR a.garmin_gear_uuid = s.garmin_uuid)
+                             GROUP BY s.id"""):
+        counts[r["id"]] = (r["n"], r["last"])
+    conn.close()
+    for s in rows:
+        s["km"] = max(s["strava_km"] or 0, s["garmin_km"] or 0)
+        s["runs"], s["last_used"] = counts.get(s["id"], (0, None))
+        s["photo_url"] = f"/shoe-photo/{s['photo']}" if s["photo"] else None
+        s["worn_out"] = bool(s["retire_km"] and s["km"] >= s["retire_km"])
+    return rows
+
+
+def shoe_for_run(act, shoes_by=None):
+    """The shoes row id a run used (as Strava or Garmin has it), or None."""
+    shoes_by = shoes_by or _index()
+    return shoes_by["strava"].get(act.get("strava_gear_id")) or shoes_by["garmin"].get(act.get("garmin_gear_uuid"))
+
+
+def _index():
+    conn = db.get_db()
+    rows = conn.execute("SELECT id, strava_gear_id, garmin_uuid FROM shoes").fetchall()
+    conn.close()
+    return {"strava": {r["strava_gear_id"]: r["id"] for r in rows if r["strava_gear_id"]},
+            "garmin": {r["garmin_uuid"]: r["id"] for r in rows if r["garmin_uuid"]}}
+
+
+def annotate(activities):
+    """Add shoe_id to each activity dict."""
+    idx = _index()
+    for a in activities:
+        a["shoe_id"] = shoe_for_run(a, idx)
+    return activities
+
+
+def set_run_shoe(activity_id, shoe_id):
+    """Change the shoe on a run in Strava and Garmin. Returns {strava: ..., garmin: ...} per service."""
+    conn = db.get_db()
+    a = conn.execute("SELECT * FROM activities WHERE id = ?", (activity_id,)).fetchone()
+    s = conn.execute("SELECT * FROM shoes WHERE id = ?", (shoe_id,)).fetchone() if shoe_id else None
+    conn.close()
+    if not a:
+        raise ValueError("Run not found")
+    if shoe_id and not s:
+        raise ValueError("Shoe not found")
+    res = {}
+    if a["strava_id"]:
+        if s and not s["strava_gear_id"]:
+            res["strava"] = "skipped — this shoe isn't on Strava (pair it in the Shoes card)"
+        elif not strava_can_write():
+            res["strava"] = "skipped — reconnect Strava in Settings to allow editing runs"
+        else:
+            try:
+                _strava_set_gear(a["strava_id"], s["strava_gear_id"] if s else None)
+                _set_col(activity_id, "strava_gear_id", s["strava_gear_id"] if s else None)
+                res["strava"] = "ok"
+            except Exception as e:
+                res["strava"] = f"failed — {e}"
+    if a["garmin_id"]:
+        if s and not s["garmin_uuid"]:
+            res["garmin"] = "skipped — this shoe isn't on Garmin (pair it in the Shoes card)"
+        else:
+            try:
+                _garmin_set_gear(a["garmin_id"], s["garmin_uuid"] if s else None)
+                _set_col(activity_id, "garmin_gear_uuid", s["garmin_uuid"] if s else None)
+                res["garmin"] = "ok"
+            except Exception as e:
+                res["garmin"] = f"failed — {e}"
+    if not res:
+        res["note"] = "This run isn't from Strava or Garmin, so there's nowhere to change it"
+    return res
+
+
+def _set_col(activity_id, col, val):
+    assert col in ("strava_gear_id", "garmin_gear_uuid")
+    conn = db.get_db()
+    conn.execute(f"UPDATE activities SET {col} = ? WHERE id = ?", (val, activity_id))
+    conn.commit()
+    conn.close()
+
+
+def update_shoe(shoe_id, data):
+    """Edit name / colours / retire distance / retired, or pair with another shoe row (merge)."""
+    conn = db.get_db()
+    s = conn.execute("SELECT * FROM shoes WHERE id = ?", (shoe_id,)).fetchone()
+    if not s:
+        conn.close()
+        raise ValueError("Shoe not found")
+    fields = {}
+    if "name" in data and str(data["name"]).strip():
+        fields["name"] = str(data["name"]).strip()[:80]
+    for k in ("color1", "color2"):
+        if k in data and re.fullmatch(r"#[0-9a-fA-F]{6}", str(data[k])):
+            fields[k] = data[k]
+    if "retire_km" in data:
+        fields["retire_km"] = max(100, min(3000, int(float(data["retire_km"]))))
+    if "retired" in data:
+        fields["retired"] = 1 if data["retired"] else 0
+    if fields:
+        conn.execute(f"UPDATE shoes SET {', '.join(f'{k} = ?' for k in fields)} WHERE id = ?", (*fields.values(), shoe_id))
+    if data.get("pair_with"):
+        o = conn.execute("SELECT * FROM shoes WHERE id = ?", (int(data["pair_with"]),)).fetchone()
+        if not o or o["id"] == shoe_id:
+            conn.close()
+            raise ValueError("Pick another shoe to pair with")
+        if (s["strava_gear_id"] and o["strava_gear_id"]) or (s["garmin_uuid"] and o["garmin_uuid"]):
+            conn.close()
+            raise ValueError("Both are on the same app — pair a Strava shoe with a Garmin shoe")
+        conn.execute("DELETE FROM shoes WHERE id = ?", (o["id"],))
+        conn.execute("""UPDATE shoes SET strava_gear_id = COALESCE(strava_gear_id, ?), strava_name = COALESCE(strava_name, ?),
+                        strava_km = COALESCE(strava_km, ?), garmin_uuid = COALESCE(garmin_uuid, ?),
+                        garmin_name = COALESCE(garmin_name, ?), garmin_km = COALESCE(garmin_km, ?),
+                        photo = COALESCE(photo, ?) WHERE id = ?""",
+                     (o["strava_gear_id"], o["strava_name"], o["strava_km"], o["garmin_uuid"], o["garmin_name"],
+                      o["garmin_km"], o["photo"], shoe_id))
+    if data.get("unpair"):
+        if not (s["strava_gear_id"] and s["garmin_uuid"]):
+            conn.close()
+            raise ValueError("This shoe isn't paired")
+        conn.execute("UPDATE shoes SET garmin_uuid = NULL, garmin_name = NULL, garmin_km = NULL WHERE id = ?", (shoe_id,))
+        conn.execute("INSERT INTO shoes (name, garmin_uuid, garmin_name, garmin_km) VALUES (?,?,?,?)",
+                     (s["garmin_name"] or s["name"], s["garmin_uuid"], s["garmin_name"], s["garmin_km"]))
+    conn.commit()
+    conn.close()
+
+
+# ── Photos ───────────────────────────────────────────────────────────────────
+
+def _save_photo(shoe_id, content, ctype):
+    ext = PHOTO_TYPES.get((ctype or "").split(";")[0].strip().lower())
+    if not ext:
+        raise ValueError("That isn't a JPEG, PNG, WebP, GIF or AVIF image")
+    if len(content) > MAX_PHOTO:
+        raise ValueError("Photo is over 8 MB")
+    os.makedirs(PHOTO_DIR, exist_ok=True)
+    conn = db.get_db()
+    old = conn.execute("SELECT photo FROM shoes WHERE id = ?", (shoe_id,)).fetchone()
+    if not old:
+        conn.close()
+        raise ValueError("Shoe not found")
+    name = f"shoe{shoe_id}_{int(time.time())}.{ext}"
+    with open(os.path.join(PHOTO_DIR, name), "wb") as f:
+        f.write(content)
+    conn.execute("UPDATE shoes SET photo = ? WHERE id = ?", (name, shoe_id))
+    conn.commit()
+    conn.close()
+    if old["photo"]:
+        try:
+            os.remove(os.path.join(PHOTO_DIR, old["photo"]))
+        except OSError:
+            pass
+    return name
+
+
+def photo_from_upload(shoe_id, file_storage):
+    return _save_photo(shoe_id, file_storage.read(MAX_PHOTO + 1), file_storage.mimetype)
+
+
+def photo_from_url(shoe_id, url):
+    """Fetch a product photo from a link you pasted and keep a copy here."""
+    url = (url or "").strip()
+    if not re.match(r"^https?://", url):
+        raise ValueError("Paste a link starting with http:// or https://")
+    r = requests.get(url, timeout=20, stream=True, headers={"User-Agent": "Mozilla/5.0 (George Runs shoe photo)"})
+    r.raise_for_status()
+    ctype = r.headers.get("Content-Type", "")
+    if "image/" not in ctype:
+        raise ValueError("That link is a web page, not an image — right-click the photo and copy the image address")
+    content = b""
+    for chunk in r.iter_content(64 * 1024):
+        content += chunk
+        if len(content) > MAX_PHOTO:
+            raise ValueError("Photo is over 8 MB")
+    return _save_photo(shoe_id, content, ctype)
+
+
+def remove_photo(shoe_id):
+    conn = db.get_db()
+    row = conn.execute("SELECT photo FROM shoes WHERE id = ?", (shoe_id,)).fetchone()
+    conn.execute("UPDATE shoes SET photo = NULL WHERE id = ?", (shoe_id,))
+    conn.commit()
+    conn.close()
+    if row and row["photo"]:
+        try:
+            os.remove(os.path.join(PHOTO_DIR, row["photo"]))
+        except OSError:
+            pass

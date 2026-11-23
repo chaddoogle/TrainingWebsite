@@ -616,3 +616,35 @@ button.sleep-col, button.bal-col { background: none; border: none; padding: 0; f
 /* Week card: total load + time exercising */
 .week-totals { font-size: 0.85rem; margin-top: 0.25rem; }
 .week-headline .week-totals strong { font-size: 0.95rem; }
+
+/* Shoes */
+.shoe-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 0.75rem; margin-top: 0.75rem; }
+.shoe-tile { background: var(--surface-2); border-radius: 12px; padding: 0.8rem 0.9rem; border: 1px solid transparent; }
+.shoe-tile.is-worn { border-color: rgba(239, 68, 68, 0.5); }
+.shoe-tile.is-retired { opacity: 0.6; }
+.shoe-top { display: flex; gap: 0.8rem; align-items: center; }
+.shoe-pic { width: 72px; height: 72px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.shoe-photo { object-fit: contain; border-radius: 8px; background: #fff; }
+.shoe-main { flex: 1; min-width: 0; }
+.shoe-name { width: 100%; background: transparent; border: 1px solid transparent; border-radius: 6px; color: var(--text); font-weight: 600; font-size: 0.98rem; padding: 0.1rem 0.25rem; margin-left: -0.25rem; }
+.shoe-name:hover, .shoe-name:focus { border-color: var(--border); outline: none; }
+.shoe-km { font-size: 0.85rem; color: var(--text-muted); margin-top: 0.15rem; }
+.shoe-km strong { color: var(--text); }
+.shoe-bar { height: 5px; background: var(--border); border-radius: 3px; margin: 0.35rem 0; overflow: hidden; }
+.shoe-bar div { height: 100%; background: var(--accent, #3b82f6); }
+.shoe-tile.is-worn .shoe-bar div { background: #ef4444; }
+.shoe-where { font-size: 0.75rem; }
+.shoe-edit { margin-top: 0.55rem; font-size: 0.85rem; }
+.shoe-edit summary { cursor: pointer; color: var(--text-muted); }
+.shoe-fields { display: flex; flex-direction: column; gap: 0.5rem; margin-top: 0.5rem; }
+.shoe-field { display: flex; flex-direction: column; gap: 0.2rem; color: var(--text-muted); font-size: 0.8rem; }
+.shoe-field.inline { flex-direction: row; align-items: center; gap: 0.4rem; }
+.shoe-field input[type=url], .shoe-field select, .shoe-field input[type=number] { background: var(--surface); border: 1px solid var(--border); color: var(--text); border-radius: 6px; padding: 0.3rem 0.45rem; }
+.shoe-field input[type=color] { width: 2rem; height: 1.6rem; padding: 0; border: 1px solid var(--border); border-radius: 4px; background: none; }
+.shoe-field-row { display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap; }
+.is-bad { color: #ef4444 !important; }
+.run-shoe { display: flex; align-items: center; gap: 0.45rem; margin-top: 0.65rem; padding-top: 0.55rem; border-top: 1px solid var(--border); font-size: 0.85rem; }
+.run-shoe-icon { display: flex; align-items: center; }
+.run-shoe-icon .shoe-photo { border-radius: 4px; }
+.run-shoe-select { background: transparent; border: 1px solid var(--border); color: var(--text); border-radius: 6px; padding: 0.2rem 0.4rem; font-size: 0.85rem; max-width: 15rem; }
+.run-shoe-msg { font-size: 0.78rem; }

@@ -16,7 +16,8 @@ def get_auth_url():
         f"&redirect_uri={config.STRAVA_REDIRECT_URI}"
         f"&response_type=code"
         f"&approval_prompt=auto"
-        f"&scope=activity:read_all"
+        # activity:write lets the Shoes feature change which shoe a run used; profile:read_all lists your shoes
+        f"&scope=read,activity:read_all,activity:write,profile:read_all"
     )
     return f"{STRAVA_AUTH_URL}?{params}"
 
@@ -73,7 +74,7 @@ def is_connected():
 
 
 def disconnect():
-    for key in ("access_token", "refresh_token", "expires_at", "athlete_name", "athlete_id"):
+    for key in ("access_token", "refresh_token", "expires_at", "athlete_name", "athlete_id", "strava_scope"):
         db.delete_setting(key)
 
 
@@ -86,6 +87,7 @@ def sync_activities():
     headers = {"Authorization": f"Bearer {token}"}
     added = 0
     page = 1
+    gear = []   # (gear_id, strava_id): which shoe each run used, for the Shoes feature
 
     while True:
         resp = requests.get(
@@ -126,10 +128,19 @@ def sync_activities():
             })
             if inserted:
                 added += 1
+            gear.append((a.get("gear_id"), a["id"]))
 
         if len(activities) < 100:
             break
         page += 1
+
+    try:
+        conn = db.get_db()
+        conn.executemany("UPDATE activities SET strava_gear_id = ? WHERE strava_id = ?", gear)
+        conn.commit()
+        conn.close()
+    except Exception as e:
+        print(f"[strava] gear: {e}")
 
     # Refresh cached HR zones on every sync
     try:

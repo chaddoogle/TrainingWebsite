@@ -40,7 +40,7 @@ function grRunCard(a) {
     metrics.push([a.relative_effort_source ? 'Effort (Garmin)' : 'Rel. Effort', `${a.relative_effort}`]);
   const when = [grDate(a.date, {weekday: 'long', day: 'numeric', month: 'short'}), a.start_time,
                 a.elevation_m ? `${Math.round(a.elevation_m)} m elev` : null].filter(Boolean).join(' · ');
-  return `<div class="run-card">
+  return `<div class="run-card" data-activity="${a.id}">
     <div class="run-card-head">
       <div class="run-avatar">🏃</div>
       <div class="run-card-titles">
@@ -52,6 +52,7 @@ function grRunCard(a) {
     <div class="run-metrics">
       ${metrics.map(([l, v]) => `<div class="metric"><span class="metric-label">${l}</span><span class="metric-value">${v}</span></div>`).join('')}
     </div>
+    ${typeof grShoePicker === 'function' && (a.strava_id || a.garmin_id) ? grShoePicker(a) : ''}
   </div>`;
 }
 

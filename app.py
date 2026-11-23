@@ -22,6 +22,7 @@ import marathon
 import review
 import weather
 import gym_sync
+import shoes
 
 import traceback
 from datetime import date as _date_cls
@@ -70,6 +71,7 @@ def _json_body():
 db.init_db()
 strength.init_table()
 marathon.init_table()
+shoes.init_table()
 db.seed_defaults()
 db.seed_goal_time()
 app.jinja_env.globals['guess_kind'] = db.guess_session_kind
@@ -207,6 +209,7 @@ def auth_strava_callback():
         return redirect(url_for("settings"))
 
     try:
+        db.set_setting("strava_scope", request.args.get("scope", ""))
         athlete = strava.exchange_code(code)
         name = f"{athlete.get('firstname', '')} {athlete.get('lastname', '')}".strip()
         flash(f"Connected to Strava as {name}! Click 'Sync Activities' to import your runs.", "success")
@@ -319,8 +322,53 @@ def api_activities():
             load, src = rd.run_load(r)
             if src != "estimate":
                 r["relative_effort"], r["relative_effort_source"] = load, src
+    shoes.annotate(rows)
     total = db.get_activity_count(activity_type=activity_type)
     return jsonify({"activities": rows, "total": total})
+
+
+# ── Shoes ─────────────────────────────────────────────────────────────────────
+@app.route("/api/shoes")
+def api_shoes():
+    return jsonify({"ok": True, "shoes": shoes.list_shoes(), "strava_can_write": shoes.strava_can_write(),
+                    "strava": strava.is_connected(), "garmin": garmin.is_connected()})
+
+
+@app.route("/api/shoes/sync", methods=["POST"])
+def api_shoes_sync():
+    return jsonify({"ok": True, **shoes.sync(), "shoes": shoes.list_shoes()})
+
+
+@app.route("/api/shoes/<int:shoe_id>", methods=["PATCH"])
+def api_shoe_update(shoe_id):
+    shoes.update_shoe(shoe_id, _json_body())
+    return jsonify({"ok": True, "shoes": shoes.list_shoes()})
+
+
+@app.route("/api/shoes/<int:shoe_id>/photo", methods=["POST", "DELETE"])
+def api_shoe_photo(shoe_id):
+    if request.method == "DELETE":
+        shoes.remove_photo(shoe_id)
+    elif request.files.get("photo"):
+        shoes.photo_from_upload(shoe_id, request.files["photo"])
+    else:
+        shoes.photo_from_url(shoe_id, _json_body().get("url"))
+    return jsonify({"ok": True, "shoes": shoes.list_shoes()})
+
+
+@app.route("/shoe-photo/<path:name>")
+def shoe_photo(name):
+    from flask import send_from_directory
+    return send_from_directory(shoes.PHOTO_DIR, name, max_age=86400)
+
+
+@app.route("/api/activities/<int:activity_id>/shoe", methods=["POST"])
+def api_activity_shoe(activity_id):
+    shoe_id = _json_body().get("shoe_id")
+    res = shoes.set_run_shoe(activity_id, int(shoe_id) if shoe_id else None)
+    ok = any(v == "ok" for v in res.values())
+    return jsonify({"ok": ok, "results": res,
+                    "error": None if ok else "; ".join(f"{k}: {v}" for k, v in res.items())})
 
 
 @app.route("/api/activities/add", methods=["POST"])
@@ -1226,6 +1274,8 @@ def _sync_steps(apps):
         steps += [{"id": "outlook_schedule", "label": "Outlook weekly schedule"},
                   {"id": "outlook_events", "label": "Fights & races"},
                   {"id": "outlook_sessions", "label": "Muay Thai / gym sessions"}]
+    if ({"strava", "garmin"} & set(apps)) and (strava.is_connected() or garmin.is_connected()):
+        steps.append({"id": "shoes", "label": "Shoes"})
     if outlook.is_connected() and ({"strava", "garmin", "outlook"} & set(apps)):
         steps.append({"id": "outlook_runs", "label": "Runs into your calendar"})
         if gym_sync.enabled():
@@ -1267,6 +1317,8 @@ def api_sync_step(step):
         if step == "outlook_sessions":
             sess.sync_sessions()
             return jsonify({"ok": True})
+        if step == "shoes":
+            return jsonify({"ok": True, "shoes": shoes.sync()})
         if step == "outlook_gym":
             r = gym_sync.sync()
             if r.get("errors"):
