@@ -8,7 +8,7 @@ let GR_SHOE_ONLY = null;       // Runs list: only runs in this shoe (click a sho
 const GR_SHOE_STYLES = {cutout: 'A · Cut-out', white: 'B · White card', glow: 'C · Cut-out + glow', banner: 'D · Photo banner'};
 
 function grShoeIcon(s, size = 44) {
-  if (s && s.photo_url) return `<img class="shoe-photo" src="${grEsc(s.photo_url)}" data-src="${grEsc(s.photo_url)}" alt="" style="width:${size}px;height:${size}px;" onload="grCutout(this)">`;
+  if (s && s.photo_url) return `<img class="shoe-photo${s.keep_bg ? ' keep-bg' : ''}" src="${grEsc(s.photo_url)}" data-src="${grEsc(s.photo_url)}" alt="" style="width:${size}px;height:${size}px;"${s.keep_bg ? '' : ' onload="grCutout(this)"'}>`;
   const c1 = (s && s.color1) || '#64748b', c2 = (s && s.color2) || '#e2e8f0';
   return `<svg class="shoe-icon" viewBox="0 0 64 40" width="${size}" height="${Math.round(size * 0.62)}" aria-hidden="true">
     <path d="M4 30 C4 22 8 18 14 16 L24 8 C27 6 30 7 31 10 L33 15 C40 16 50 19 56 23 C60 25 61 28 60 31 Z" fill="${c1}"/>
@@ -17,10 +17,15 @@ function grShoeIcon(s, size = 44) {
   </svg>`;
 }
 
-// ── Tidy product photos: trim to the shoe (so every pair looks the same size) and,
-// in looks A and C, remove the white background ────────────────────────────────
-// Flood-fills from the edges: near-white pixels connected to the border are the
-// background (soft edge for off-white); white inside the shoe stays.
+// ── Tidy product photos: remove the background and trim to the shoe ───────────
+// 1. Read the background colour from the photo's border (median), so grey studio
+//    backgrounds work as well as white ones.
+// 2. Flood-fill from the border: a pixel is background if it's close to that colour,
+//    or a smooth step (gradient / soft shadow) from background next to it — the fill
+//    stops where the colour jumps, i.e. at the shoe's edge.
+// 3. Feather the edge: border pixels of the shoe get partial alpha with the
+//    background colour taken back out, so there's no light halo on the dark card.
+// 4. Trim to the shoe and centre it on a square, so every pair shows at the same size.
 const GR_CUTOUTS = {};
 function grCutout(img) {
   if (img.dataset.cut) return;
@@ -32,33 +37,64 @@ function grCutout(img) {
     const w = Math.min(img.naturalWidth, 600), h = Math.round(img.naturalHeight * w / img.naturalWidth);
     if (!w || !h) return;
     const c = document.createElement('canvas'); c.width = w; c.height = h;
-    const ctx = c.getContext('2d'); ctx.drawImage(img, 0, 0, w, h);
-    const d = ctx.getImageData(0, 0, w, h), px = d.data;
-    const light = i => Math.min(px[i], px[i + 1], px[i + 2]);
-    const bg = new Uint8Array(w * h), seen = new Uint8Array(w * h), stack = [];
-    for (let x = 0; x < w; x++) stack.push(x, (h - 1) * w + x);
-    for (let y = 0; y < h; y++) stack.push(y * w, y * w + w - 1);
+    const ctx = c.getContext('2d', {willReadFrequently: true}); ctx.drawImage(img, 0, 0, w, h);
+    const d = ctx.getImageData(0, 0, w, h), px = d.data, N = w * h;
+
+    // 1. background colour = median of the border
+    const border = [];
+    for (let x = 0; x < w; x++) border.push(x, (h - 1) * w + x);
+    for (let y = 1; y < h - 1; y++) border.push(y * w, y * w + w - 1);
+    const med = ch => { const v = border.map(p => px[p * 4 + ch]).sort((a, b) => a - b); return v[v.length >> 1]; };
+    const bg = [med(0), med(1), med(2)];
+    const dBg = p => Math.hypot(px[p * 4] - bg[0], px[p * 4 + 1] - bg[1], px[p * 4 + 2] - bg[2]);
+    const step = (p, q) => Math.hypot(px[p * 4] - px[q * 4], px[p * 4 + 1] - px[q * 4 + 1], px[p * 4 + 2] - px[q * 4 + 2]);
+    const grey = p => Math.max(px[p * 4], px[p * 4 + 1], px[p * 4 + 2]) - Math.min(px[p * 4], px[p * 4 + 1], px[p * 4 + 2]) < 22;
+
+    // 2. flood fill
+    const isBg = new Uint8Array(N), stack = [];
+    for (const p of border) if (dBg(p) < 45) { isBg[p] = 1; stack.push(p); }
     while (stack.length) {
-      const p = stack.pop();
-      if (seen[p]) continue;
-      seen[p] = 1;
-      const v = light(p * 4);
-      if (v < 236) continue;                                   // reached the shoe
-      // Only near-pure white is background; off-white (e.g. a white sole touching it) fades, not vanishes
-      if (v >= 250) bg[p] = 1;
-      if (clear) px[p * 4 + 3] = v >= 250 ? 0 : Math.round((250 - v) / 14 * 255);
-      const x = p % w, y = (p / w) | 0;
-      if (x > 0) stack.push(p - 1); if (x < w - 1) stack.push(p + 1);
-      if (y > 0) stack.push(p - w); if (y < h - 1) stack.push(p + w);
+      const p = stack.pop(), x = p % w, y = (p / w) | 0;
+      const nb = [x > 0 ? p - 1 : -1, x < w - 1 ? p + 1 : -1, y > 0 ? p - w : -1, y < h - 1 ? p + w : -1];
+      for (const q of nb) {
+        if (q < 0 || isBg[q]) continue;
+        const db = dBg(q), s = step(p, q);
+        // close to the background colour, or a gentle step from background
+        // (gradients; soft grey shadows up to quite dark)
+        // ...but never into something clearly brighter than the background (white soles, highlights)
+        const brighter = (px[q * 4] + px[q * 4 + 1] + px[q * 4 + 2]) / 3 - (bg[0] + bg[1] + bg[2]) / 3 > 14
+                         && (px[q * 4] + px[q * 4 + 1] + px[q * 4 + 2]) > (px[p * 4] + px[p * 4 + 1] + px[p * 4 + 2]) + 6;
+        if (brighter) continue;
+        if (db < 30 || (s < 9 && (db < 70 || (grey(q) && db < 120)))) { isBg[q] = 1; stack.push(q); }
+      }
     }
-    // Bounding box of the shoe
+    // the photo had no real background (e.g. a close-up): leave it alone
+    let bgCount = 0; for (let p = 0; p < N; p++) bgCount += isBg[p];
+    if (bgCount < N * 0.08) return;
+
+    // 3. alpha + feathered, de-haloed edge
+    const alpha = new Uint8ClampedArray(N);
+    for (let p = 0; p < N; p++) alpha[p] = isBg[p] ? 0 : 255;
+    for (let p = 0; p < N; p++) {
+      if (isBg[p]) continue;
+      const x = p % w, y = (p / w) | 0;
+      const edge = (x > 0 && isBg[p - 1]) || (x < w - 1 && isBg[p + 1]) || (y > 0 && isBg[p - w]) || (y < h - 1 && isBg[p + w]);
+      if (!edge) continue;
+      const a = Math.min(1, Math.max(0.15, dBg(p) / 90));
+      alpha[p] = Math.round(a * 255);
+      for (let ch = 0; ch < 3; ch++) px[p * 4 + ch] = Math.max(0, Math.min(255, (px[p * 4 + ch] - (1 - a) * bg[ch]) / a));
+    }
+    // bounding box of the shoe
     let x0 = w, y0 = h, x1 = -1, y1 = -1;
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      if (!bg[y * w + x]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    for (let p = 0; p < N; p++) if (alpha[p] > 40) {
+      const x = p % w, y = (p / w) | 0;
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
     }
     if (x1 < 0) return;
+    for (let p = 0; p < N; p++) px[p * 4 + 3] = alpha[p];
     ctx.putImageData(d, 0, 0);
-    // Square canvas, shoe centred and filling ~92 % of the width/height
+
+    // 4. trim + centre on a square (white behind it for looks B and D)
     const bw = x1 - x0 + 1, bh = y1 - y0 + 1, side = Math.round(Math.max(bw, bh) / 0.92);
     const out = document.createElement('canvas'); out.width = out.height = side;
     const o = out.getContext('2d');
@@ -229,6 +265,7 @@ function shoeTile(s) {
         <div class="shoe-field-row">
           <label class="shoe-field inline">Retire at <input type="number" min="100" max="3000" step="50" value="${s.retire_km}" onchange="shoePatch(${s.id}, {retire_km: +this.value})" style="width:5.5rem;"> km</label>
           <label class="shoe-field inline"><input type="checkbox" ${s.retired ? 'checked' : ''} onchange="shoePatch(${s.id}, {retired: this.checked})"> Retired</label>
+          ${s.photo_url ? `<label class="shoe-field inline" title="Untick if the cut-out looks wrong for this photo"><input type="checkbox" ${s.keep_bg ? '' : 'checked'} onchange="shoePatch(${s.id}, {keep_bg: !this.checked})"> Remove background</label>` : ''}
         </div>
         ${pair}
         <div class="shoe-msg muted" id="shoeMsg${s.id}"></div>

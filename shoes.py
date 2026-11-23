@@ -47,7 +47,8 @@ def init_table():
     """)
     for sql in ("ALTER TABLE activities ADD COLUMN strava_gear_id TEXT",
                 "ALTER TABLE activities ADD COLUMN garmin_gear_uuid TEXT",
-                "ALTER TABLE activities ADD COLUMN shoe_other INTEGER DEFAULT 0"):   # wore something not in the list
+                "ALTER TABLE activities ADD COLUMN shoe_other INTEGER DEFAULT 0",
+                "ALTER TABLE shoes ADD COLUMN keep_bg INTEGER DEFAULT 0"):   # 1 = show the photo as it is   # wore something not in the list
         try:
             conn.execute(sql)
         except Exception:
@@ -513,6 +514,8 @@ def update_shoe(shoe_id, data):
         fields["retire_km"] = max(100, min(3000, int(float(data["retire_km"]))))
     if "retired" in data:
         fields["retired"] = 1 if data["retired"] else 0
+    if "keep_bg" in data:
+        fields["keep_bg"] = 1 if data["keep_bg"] else 0
     if fields:
         conn.execute(f"UPDATE shoes SET {', '.join(f'{k} = ?' for k in fields)} WHERE id = ?", (*fields.values(), shoe_id))
     if data.get("pair_with"):
