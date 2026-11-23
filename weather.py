@@ -132,7 +132,7 @@ KIT = {  # key: label
     "gloves": "Running gloves", "hat": "Woolly hat", "buff": "Buff / neck warmer", "cap": "Cap",
     "sunglasses": "Sunglasses", "hivis": "Hi-vis / reflective kit", "headtorch": "Head torch",
 }
-DEFAULT_KIT = ["tshirt", "rain_jacket", "shorts", "gloves", "hat"]   # George's kit, Nov 2026
+DEFAULT_KIT = ["tshirt", "rain_jacket", "shorts", "gloves", "hat"]   # starter kit until you tick yours in Settings
 
 
 def kit():

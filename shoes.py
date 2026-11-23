@@ -58,7 +58,7 @@ def init_table():
     conn.close()
 
 
-# George's pairs: icon colours until a photo is added (only applied while the colours are still the defaults)
+# Known colourways: icon colours until a photo is added (only applied while the colours are still the defaults)
 MY_COLOURWAYS = [
     ("novablast", "#1c2541", "#22d3c5"),   # ASICS Novablast 6 — Midnight / Energy Aqua
     ("ghost",     "#1e2a47", "#c4f03a"),   # Brooks Ghost 17 — Peacoat / Lime / Blue

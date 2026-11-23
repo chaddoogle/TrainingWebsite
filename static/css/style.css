@@ -202,7 +202,15 @@ tr:hover td { background: var(--surface-2); }
 .pagination button:hover, .pagination button.active { border-color: var(--accent); color: var(--accent); }
 
 /* ── Misc ──────────────────────────────────────────────────────────────────── */
-.loading-text { color: var(--text-muted); font-size: 0.9rem; padding: 1rem 0; }
+/* "Loading…" placeholders render as a shimmering skeleton until the card's data replaces them */
+.loading-text {
+  color: transparent; font-size: 0.9rem; user-select: none; min-height: 3.4rem; margin: 0.4rem 0;
+  border-radius: 8px;
+  background: linear-gradient(90deg, var(--surface-2) 25%, var(--border) 50%, var(--surface-2) 75%);
+  background-size: 200% 100%; animation: gr-shimmer 1.3s ease-in-out infinite;
+}
+@keyframes gr-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+@media (prefers-reduced-motion: reduce) { .loading-text { animation: none; } }
 .empty-state { text-align: center; padding: 3rem 1rem; color: var(--text-muted); }
 .pr-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 1rem; }
 .pr-item { background: var(--surface-2); border-radius: 8px; padding: 1rem; }

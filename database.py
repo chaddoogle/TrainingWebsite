@@ -1,5 +1,23 @@
 import sqlite3
+import contextvars
 import config
+
+# Per-request cache of user_settings reads. app.py switches it on for GET requests;
+# a page's calculations read the same few settings hundreds of times, and a
+# connection per read piles up under concurrent requests. Writes keep it current.
+_settings_cache = contextvars.ContextVar("settings_cache", default=None)
+_MISSING = object()
+
+
+def begin_settings_cache():
+    return _settings_cache.set({})
+
+
+def end_settings_cache(token):
+    try:
+        _settings_cache.reset(token)
+    except ValueError:      # ended in another context (streamed response)
+        _settings_cache.set(None)
 
 
 def get_db():
@@ -414,9 +432,15 @@ def get_session_manual_stats():
 # ── Settings helpers ──────────────────────────────────────────────────────────
 
 def get_setting(key, default=None):
+    cache = _settings_cache.get()
+    if cache is not None and key in cache:
+        value = cache[key]
+        return default if value is _MISSING else value
     conn = get_db()
     row = conn.execute("SELECT value FROM user_settings WHERE key = ?", (key,)).fetchone()
     conn.close()
+    if cache is not None:
+        cache[key] = row["value"] if row else _MISSING
     return row["value"] if row else default
 
 
@@ -429,6 +453,9 @@ def set_setting(key, value):
     )
     conn.commit()
     conn.close()
+    cache = _settings_cache.get()
+    if cache is not None:
+        cache.pop(key, None)   # re-read, so the stored (SQLite-coerced) value is returned
 
 
 def delete_setting(key):
@@ -436,6 +463,9 @@ def delete_setting(key):
     conn.execute("DELETE FROM user_settings WHERE key = ?", (key,))
     conn.commit()
     conn.close()
+    cache = _settings_cache.get()
+    if cache is not None:
+        cache[key] = _MISSING
 
 
 # ── Activity helpers ──────────────────────────────────────────────────────────
@@ -938,35 +968,6 @@ def get_wellness_range(start_date, end_date):
     ).fetchall()
     conn.close()
     return [dict(r) for r in rows]
-
-
-# ── One-off data seeds ──────────────────────────────────────────────────────────
-
-def seed_defaults():
-    """Add the London Marathon (Sun 25 Apr 2027) once, unless it's already there.
-    It's pushed to Outlook on the next events sync if Outlook doesn't have it."""
-    if get_setting("seeded_london_marathon_2027"):
-        return
-    conn = get_db()
-    exists = conn.execute(
-        "SELECT id FROM events WHERE LOWER(name) LIKE '%london marathon%' AND event_date LIKE '2027-04-2%'"
-    ).fetchone()
-    conn.close()
-    if not exists:
-        upsert_event("London Marathon", "2027-04-25", "race", 10, "Marathon · 42.2 km")
-    set_setting("seeded_london_marathon_2027", "1")
-
-
-def seed_goal_time():
-    """London Marathon goal: 3:36 (set once; editable on the Dashboard)."""
-    if get_setting("seeded_lm_goal_336"):
-        return
-    conn = get_db()
-    conn.execute("UPDATE events SET goal_time = '3:36:00' WHERE LOWER(name) LIKE '%london marathon%' "
-                 "AND (goal_time IS NULL OR goal_time = '')")
-    conn.commit()
-    conn.close()
-    set_setting("seeded_lm_goal_336", "1")
 
 
 def set_event_goal_time(event_id, goal):

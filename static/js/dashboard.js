@@ -127,7 +127,7 @@ async function loadWeek() {
     + Object.entries(w.session_counts || {}).filter(([k, n]) => n || k === 'muaythai')
         .map(([k, n]) => ` · <strong>${n}</strong> ${w.kinds[k].label}`).join('')
     + (w.totals ? `<div class="week-totals muted">Total load <strong>${w.totals.load.total}</strong>`
-        + ` (runs ${w.totals.load.running} · classes &amp; gym ${w.totals.load.martial_arts_and_gym})`
+        + ` (runs ${w.totals.load.running} · ${grEsc(w.totals.load_label || 'classes & gym')} ${w.totals.load.martial_arts_and_gym})`
         + ` · <strong>${grHours(w.totals.time.total_min)}</strong> exercising</div>` : '');
   document.getElementById('weekProgress').style.width = Math.min(100, w.runs_done / w.run_target * 100) + '%';
   const pb = document.getElementById('planBar');
@@ -155,7 +155,8 @@ async function loadWeek() {
       + d.planned.map(p => `<span class="pill pill-plan${past ? ' pill-missed' : ''}">○ ${grEsc(p.time)} run</span>`).join('')
       + (d.uni || []).map(u => `<span class="pill pill-uni">${u.kind === 'exam' ? '📚' : '📝'} ${grEsc(u.kind === 'exam' ? 'Exam' : 'Due')}</span>`).join('')
       + (!past && d.plan && !d.plan.club && !d.runs.length ? `<span class="pill pill-program"${d.plan_clothing ? ` title="${grEsc('Wear: ' + d.plan_clothing.summary)}"` : ''}>◇ ${grEsc(shortType(d.plan.type))} ${d.plan.distance_km} km${d.plan_clothing ? ` · ${Math.round(d.plan_clothing.feels)}°` : ''}</span>` : '')
-      + (!past && d.plan_strength ? `<span class="pill pill-program pill-strength">🏋️ Gym ${d.plan_strength.kind}${d.plan_strength.gym_time && d.plan_strength.gym_time.time ? ' ' + grEsc(d.plan_strength.gym_time.time) : ''}</span>` : '');
+      + (!past && d.plan_strength ? `<span class="pill pill-program pill-strength">🏋️ Gym ${d.plan_strength.kind}${d.plan_strength.gym_time && d.plan_strength.gym_time.time ? ' ' + grEsc(d.plan_strength.gym_time.time) : ''}</span>` : '')
+      + (typeof grSportPills === 'function' ? grSportPills(d, past) : '');   // sport plugin (e.g. sports/triathlon/static/tri.js)
     const empty = !pills ? `<span class="day-empty">${past ? 'Rest' : ''}</span>` : '';
     return `<button class="day-cell${isToday ? ' is-today' : ''}${d.date === selectedDay ? ' is-selected' : ''}" onclick="selectDay('${d.date}')">
       <div class="day-name">${grDate(d.date, {weekday: 'short'})}<span>${Number(d.date.slice(8))}</span></div>
@@ -282,7 +283,8 @@ async function renderDayDetail(dateStr) {
         <p class="plan-desc" style="margin:0.3rem 0 0;">${grEsc(st.description)}</p>${whyLine(st.why)}
         <a href="/strength" class="btn btn-ghost btn-sm">Log it in Strength →</a></div></div>`;
   }
-  if (!isPast && d.plan_rest && !d.plan && !d.plan_strength) {
+  if (typeof grSportDetail === 'function') html += grSportDetail(d, isPast);   // sport plugin (e.g. sports/triathlon/static/tri.js)
+  if (!isPast && d.plan_rest && !d.plan && !d.plan_strength && !(d.plan_sport || []).length) {
     html += `<div class="day-section"><div class="eyebrow">Plan for this day</div><p class="muted day-none">Rest day.</p></div>`;
   }
   if (!isPast) html += `<div class="day-section"><div class="eyebrow">Suggested ${isToday ? 'today' : 'for this day'}</div><div id="daySug" class="muted">Loading…</div></div>`;
@@ -327,9 +329,11 @@ async function saveDaySession(dateStr, idx, fields) {
 // ── Sessions to log banner ──────────────────────────────────────
 let pendingSessions = [];
 async function loadPending() {
-  const data = await (await fetch('/api/sessions/pending')).json();
+  const [data, inj] = await Promise.all([
+    fetch('/api/sessions/pending').then(r => r.json()),
+    fetch('/api/injuries').then(r => r.json()),
+  ]);
   pendingSessions = data.pending || [];
-  const inj = await (await fetch('/api/injuries')).json();
   const checks = (inj.injuries || []).filter(x => x.needs_check);
   const card = document.getElementById('pendingCard');
   if (!pendingSessions.length && !checks.length) { card.style.display = 'none'; return; }

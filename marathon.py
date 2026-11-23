@@ -17,7 +17,7 @@ Sources (each converted to a marathon time, then blended by how much it's worth)
 Durability. Until your long runs reach ~30 km, the sources built from your own
 runs are slowed by 0.25 % per km short (up to 4 %): that's where an under-trained
 marathon loses its time, in the last 10 km. Garmin's and Strava's predictions are
-used as they come. Calibrated against George's Garmin (3:46:27) and Strava
+used as they come. Calibrated against the author's Garmin (3:46:27) and Strava
 (4:15:06) marathon predictions, Nov 2026.
 
 Converting to the marathon. Up to the half, times scale as T2 = T1 × (D2/D1)^k.

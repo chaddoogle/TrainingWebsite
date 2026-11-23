@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Today — George Runs{% endblock %}
+{% block title %}Today — {{ app_name }}{% endblock %}
 
 {% block content %}
 <div class="page-header">
@@ -78,4 +78,6 @@
 {% block scripts %}
 <script src="{{ url_for('static', filename='js/app.js') }}"></script>
 <script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
+{% for s in sport_today_scripts %}<script src="{{ url_for('sport.static', filename=s) }}"></script>
+{% endfor %}
 {% endblock %}

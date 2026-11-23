@@ -1,10 +1,11 @@
+{%- set needs_charts = request.path in ('/', '/running', '/body') or request.path.startswith('/run/') -%}
 <!DOCTYPE html>
 <html lang="en" data-theme="">
 <!-- theme is set immediately by inline script to avoid flash -->
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>{% block title %}George Runs{% endblock %}</title>
+  <title>{% block title %}{{ app_name }}{% endblock %}</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
   <script>
     // Apply saved theme immediately to prevent flash
@@ -13,7 +14,7 @@
       document.documentElement.setAttribute('data-theme', t);
     })();
   </script>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  {% if needs_charts %}<link rel="preconnect" href="https://cdn.jsdelivr.net" />{% endif %}
   <script src="{{ url_for('static', filename='js/common.js') }}"></script>
 </head>
 <body>
@@ -27,13 +28,15 @@
       <path d="M22.5 10.5A8 8 0 1 0 24 17h-6.5l-2-3.5-2.5 6-1.5-2.5H8.5" fill="none" stroke="url(#gr-grad)"
             stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
     </svg>
-    <span class="brand-name">George <span>Runs</span></span>
+    <span class="brand-name">{{ brand_first }}{% if brand_first %} {% endif %}<span>{{ brand_last }}</span></span>
   </a>
   <ul class="nav-links">
     <li><a href="/" class="nav-link {% if request.path == '/' %}active{% endif %}">Today</a></li>
     <li><a href="/calendar" class="nav-link {% if request.path == '/calendar' %}active{% endif %}">Calendar</a></li>
     <li><a href="/running" class="nav-link {% if request.path == '/running' %}active{% endif %}">Running</a></li>
-    <li><a href="/martial-arts" class="nav-link {% if request.path == '/martial-arts' %}active{% endif %}">Martial arts</a></li>
+    {% for href, label in sport_nav %}{# the sport plugin's pages (sports/<name>/__init__.py NAV) #}
+    <li><a href="{{ href }}" class="nav-link {% if request.path == href %}active{% endif %}">{{ label }}</a></li>
+    {% endfor %}
     <li><a href="/strength" class="nav-link {% if request.path == '/strength' %}active{% endif %}">Strength</a></li>
     <li><a href="/events" class="nav-link {% if request.path == '/events' %}active{% endif %}">Events</a></li>
     <li><a href="/body" class="nav-link {% if request.path == '/body' %}active{% endif %}">Body</a></li>
@@ -85,6 +88,10 @@
     });
   })();
 </script>
+{# Chart.js only on pages that draw charts, at the end of <body> so it never blocks the first paint #}
+{% if needs_charts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+{% endif %}
 {% block scripts %}{% endblock %}
 </body>
 </html>

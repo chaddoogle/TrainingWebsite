@@ -41,13 +41,20 @@ def _totals(mon, runs, sessions, lift_days, loads):
             martial_min += mins
     est = [d for d in lift_days if rng(d) and d not in gym_days]
     gym_min += LIFT_SESSION_MIN * len(est)
+    sport_min = sum(x["sport"]["minutes"] for d, x in loads.items() if rng(d) and x.get("sport"))   # plugin's own training
     run_load = sum(x["run"] for d, x in loads.items() if rng(d))
     other_load = sum(x["mt"] for d, x in loads.items() if rng(d))
-    return {
+    import sports
+    out = {
         "load": {"running": round(run_load), "martial_arts_and_gym": round(other_load), "total": round(run_load + other_load)},
-        "time": {"total_min": round(run_min + martial_min + gym_min), "running_min": round(run_min),
+        "time": {"total_min": round(run_min + martial_min + gym_min + sport_min), "running_min": round(run_min),
                  "martial_min": round(martial_min), "gym_min": round(gym_min), "gym_estimated": bool(est)},
     }
+    out["load_label"] = sports.get("LOAD_LABEL", "classes & gym")
+    if sport_min:
+        out["time"]["sport_min"] = round(sport_min)
+        out["time"]["sport_label"] = sports.get("TIME_LABEL", "other training")
+    return out
 
 
 def week_totals(mon):
@@ -135,7 +142,7 @@ def weeks(n=12):
             "hard_runs": len(hard), "easy_runs": len(easy),
             "hard_km": round(sum(r["distance_km"] for r in hard), 1),
             "easy_avg_hr": round(mean(easy_hr)) if easy_hr else None, "z2_top": z2_top,
-            "load": tot["load"], "time": tot["time"],
+            "load": tot["load"], "time": tot["time"], "load_label": tot["load_label"],
             "sessions": len(attended), "sessions_hard": hard_mt,
             "session_rating": round(mean(ratings), 1) if ratings else None,
             "strength_days": len([d for d in lift_days if rng(d)]),

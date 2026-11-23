@@ -102,8 +102,13 @@ def sync_activities():
             break
 
         for a in activities:
-            # Only import runs (type == 'Run')
+            # Runs go in activities; anything else is offered to the sport plugin (e.g. triathlon swims/rides)
             if a.get("type") not in ("Run", "TrailRun", "VirtualRun"):
+                try:
+                    import sports
+                    sports.hook("store_strava", a)
+                except Exception as e:
+                    print(f"[sports] strava: {e}")
                 continue
 
             distance_km = round(a.get("distance", 0) / 1000, 2)

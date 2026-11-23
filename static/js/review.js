@@ -16,7 +16,7 @@ function rvCard(w) {
     <div class="card-header-row"><h2 class="card-title" style="margin:0;">${title}</h2>
     </div>
     <div class="rv-stats">
-      ${rvStat('Total load', `${w.load.total}`, `runs ${w.load.running} · classes &amp; gym ${w.load.martial_arts_and_gym}${w.chronic_load ? ` · <span title="Median of the ${w.usual_weeks} weeks with exercise in the 6 before this one (weeks off are ignored)">usual ${w.chronic_load}</span>` : ''}`)}
+      ${rvStat('Total load', `${w.load.total}`, `runs ${w.load.running} · ${grEsc(w.load_label || 'classes & gym')} ${w.load.martial_arts_and_gym}${w.chronic_load ? ` · <span title="Median of the ${w.usual_weeks} weeks with exercise in the 6 before this one (weeks off are ignored)">usual ${w.chronic_load}</span>` : ''}`)}
       ${rvStat('Time exercising', grHours(w.time.total_min), rvTimeSplit(w.time))}
       ${rvStat('Running', `${w.km} km`, `${w.runs} run${w.runs === 1 ? '' : 's'}${chg ? ' · ' + chg : ''}`)}
       ${rvStat('Hard / easy', `${w.hard_runs} / ${w.easy_runs}`, `${w.hard_km} km hard${w.easy_avg_hr ? ` · easy avg ${w.easy_avg_hr} bpm` : ''}`)}
@@ -32,7 +32,7 @@ function rvCard(w) {
 }
 
 function rvTimeSplit(t) {
-  return [['running', t.running_min], ['martial arts', t.martial_min], [`gym${t.gym_estimated ? ' (est.)' : ''}`, t.gym_min]]
+  return [['running', t.running_min], ...(t.sport_min ? [[grEsc(t.sport_label), t.sport_min]] : []), ['martial arts', t.martial_min], [`gym${t.gym_estimated ? ' (est.)' : ''}`, t.gym_min]]
     .filter(([, m]) => m).map(([l, m]) => `${l} ${grHours(m)}`).join(' · ') || 'nothing logged';
 }
 

@@ -26,24 +26,27 @@ import outlook
 LOOKAHEAD_DAYS = 400
 THROTTLE_SEC = 20 * 60
 
-FIGHT_RE = re.compile(r"\b(fight|fights|fight night|bout|interclub|inter-club|smoker)\b", re.I)
 RACE_RE = re.compile(r"\b(marathon|half[- ]marathon|ultra|race|relay|triathlon)\b", re.I)
-ICONS = {"race": "🏁", "fight": "🥊"}
+def _icons():
+    import sports
+    return {"race": "🏁", **{v: icon for v, _, icon in sports.get("EVENT_TYPES", [])}}
 
 
 def classify(subject):
     subject = subject or ""
     if subject.startswith("✅"):
         return None
-    if FIGHT_RE.search(subject):
-        return "fight"
+    import sports
+    kind = sports.hook("classify_event", subject)     # e.g. "fight" (martial) or "triathlon"
+    if kind:
+        return kind
     if RACE_RE.search(subject) and "parkrun" not in subject.lower():
         return "race"
     return None
 
 
 def _clean(subject):
-    return re.sub(r"^[\s🏁🥊]+", "", subject or "").strip()
+    return re.sub(r"^[\s🏁🥊🏊📌]+", "", subject or "").strip()
 
 
 def _same_name(a, b):
@@ -64,7 +67,7 @@ def ignore(outlook_event_id):
 
 
 def outlook_title(ev):
-    return f"{ICONS.get(ev['event_type'], '📌')} {ev['name']}"
+    return f"{_icons().get(ev['event_type'], '📌')} {ev['name']}"
 
 
 def sync_events(force=False):

@@ -8,7 +8,7 @@ let GR_SHOE_ONLY = null;       // Runs list: only runs in this shoe (click a sho
 const GR_SHOE_STYLES = {cutout: 'A · Cut-out', white: 'B · White card', glow: 'C · Cut-out + glow', banner: 'D · Photo banner'};
 
 function grShoeIcon(s, size = 44) {
-  if (s && s.photo_url) return `<img class="shoe-photo${s.keep_bg ? ' keep-bg' : ''}" src="${grEsc(s.photo_url)}" data-src="${grEsc(s.photo_url)}" alt="" style="width:${size}px;height:${size}px;"${s.keep_bg ? '' : ' onload="grCutout(this)"'}>`;
+  if (s && s.photo_url) return `<img loading="lazy" decoding="async" class="shoe-photo${s.keep_bg ? ' keep-bg' : ''}" src="${grEsc(s.photo_url)}" data-src="${grEsc(s.photo_url)}" alt="" style="width:${size}px;height:${size}px;"${s.keep_bg ? '' : ' onload="grCutout(this)"'}>`;
   const c1 = (s && s.color1) || '#64748b', c2 = (s && s.color2) || '#e2e8f0';
   return `<svg class="shoe-icon" viewBox="0 0 64 40" width="${size}" height="${Math.round(size * 0.62)}" aria-hidden="true">
     <path d="M4 30 C4 22 8 18 14 16 L24 8 C27 6 30 7 31 10 L33 15 C40 16 50 19 56 23 C60 25 61 28 60 31 Z" fill="${c1}"/>

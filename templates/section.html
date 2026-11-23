@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}{{ title }} — George Runs{% endblock %}
+{% block title %}{{ title }} — {{ app_name }}{% endblock %}
 
 {% block content %}
 {# One top-level section (Calendar, Running, Martial arts, Strength, Events): its tabs are
@@ -28,6 +28,7 @@
 {% endblock %}
 
 {% block scripts %}
-{% for s in scripts %}<script src="{{ url_for('static', filename='js/' ~ s) }}"></script>
+{# "sport:x.js" = a file in the sport plugin's static/ folder #}
+{% for s in scripts %}<script src="{{ url_for('sport.static', filename=s[6:]) if s.startswith('sport:') else url_for('static', filename='js/' ~ s) }}"></script>
 {% endfor %}
 {% endblock %}

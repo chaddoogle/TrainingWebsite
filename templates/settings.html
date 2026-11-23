@@ -1,9 +1,19 @@
 {% extends "base.html" %}
-{% block title %}Settings — George Runs{% endblock %}
+{% block title %}Settings — {{ app_name }}{% endblock %}
 
 {% block content %}
 <div class="page-header">
   <h1 class="page-title">Settings</h1>
+</div>
+
+<!-- App name -->
+<div class="card">
+  <h2 class="card-title">&#127939; App name</h2>
+  <p style="color:var(--text-muted); margin-bottom:0.8rem;">Shown in the nav bar and the browser tab.</p>
+  <div style="display:flex; gap:0.5rem; flex-wrap:wrap; align-items:center;">
+    <input id="appName" value="{{ app_name }}" placeholder="My Runs" maxlength="40" class="form-input" style="max-width:16rem;">
+    <button class="btn btn-primary btn-sm" onclick="setAppName()">Save</button>
+  </div>
 </div>
 
 <!-- Strava Connection -->
@@ -12,12 +22,12 @@
 
   {% if not credentials_set %}
   <div class="alert alert-warning">
-    <strong>Setup required:</strong> Open <code>config.py</code> and fill in your Strava Client ID and Client Secret.
+    <strong>Setup required:</strong> Put your Strava Client ID and Client Secret in <code>.env</code>, then restart the app.
     <ol style="margin-top:0.75rem; padding-left:1.5rem;">
       <li>Go to <strong>strava.com/settings/api</strong></li>
       <li>Create an app (name anything, website: localhost)</li>
       <li>Set "Authorization Callback Domain" to: <code>localhost</code></li>
-      <li>Copy <em>Client ID</em> and <em>Client Secret</em> into <code>config.py</code></li>
+      <li>Copy <em>Client ID</em> and <em>Client Secret</em> into <code>.env</code> as <code>STRAVA_CLIENT_ID</code> / <code>STRAVA_CLIENT_SECRET</code></li>
       <li>Restart the app, then come back here</li>
     </ol>
   </div>
@@ -205,17 +215,7 @@
   </div>
 </div>
 
-<!-- Classes vs runs -->
-<div class="card">
-  <h2 class="card-title">&#129354; Muay Thai &amp; kickboxing vs runs</h2>
-  <p style="color:var(--text-muted); margin-bottom:0.8rem;">How much a class counts towards your training load and readiness compared with a run. Lower it if classes take less out of you than the app assumes; this also decides whether a highly rated class counts as a hard day.</p>
-  <div style="display:flex; gap:0.75rem; align-items:center; flex-wrap:wrap;">
-    <input type="range" id="classLoad" min="20" max="150" step="10" value="{{ class_load_pct }}" oninput="showClassLoad()" onchange="saveClassLoad()" style="width:16rem;">
-    <strong id="classLoadPct">{{ class_load_pct }}%</strong>
-    <span id="classLoadMsg" class="muted" style="font-size:0.85rem;"></span>
-  </div>
-  <p id="classLoadEx" class="muted" style="font-size:0.85rem; margin:0.5rem 0 0;"></p>
-</div>
+{% if sport_settings_template %}{% include sport_settings_template %}{% endif %}
 
 <!-- Weather -->
 <div class="card">
@@ -246,10 +246,12 @@
 <!-- About -->
 <div class="card">
   <h2 class="card-title">About</h2>
-  <p style="color:var(--text-muted);">George Runs v1.0 — A personal running tracker with Strava integration.</p>
+  <p style="color:var(--text-muted);">{{ app_name }} — a personal running tracker with Strava integration.</p>
 </div>
 {% endblock %}
 
 {% block scripts %}
 <script src="{{ url_for('static', filename='js/settings.js') }}"></script>
+{% for s in sport_settings_scripts %}<script src="{{ url_for('sport.static', filename=s) }}"></script>
+{% endfor %}
 {% endblock %}

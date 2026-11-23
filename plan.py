@@ -36,6 +36,10 @@ import strength_plan
 # ── Events ────────────────────────────────────────────────────────────────────
 
 def race_distance(ev):
+    import sports
+    km = sports.hook("race_distance", ev)      # e.g. a triathlon's run leg
+    if km:
+        return km
     text = f"{ev.get('name', '')} {ev.get('notes', '')}".lower()
     if "half" in text:
         return 21.1
@@ -48,7 +52,9 @@ def race_distance(ev):
 def target_event(today=None):
     today = today or date.today()
     events = [e for e in db.get_events(include_past=False) if e["event_date"] >= today.isoformat()]
-    races = [e for e in events if e["event_type"] == "race"]
+    import sports
+    race_types = ("race",) + tuple(sports.get("RACE_TYPES", ()))
+    races = [e for e in events if e["event_type"] in race_types]
     if not races:
         return None
     races.sort(key=lambda e: (-int(e["priority"] or 0), e["event_date"]))
@@ -304,7 +310,8 @@ def week_plan(any_day=None):
     if not p:
         return None
 
-    runs_per_week = int(db.get_setting("runs_per_week", "5") or 5)
+    import sports
+    runs_per_week = int(db.get_setting("runs_per_week", str(sports.get("RUNS_PER_WEEK", 5))) or 5)
     st = training_style.current()
     this_monday = _monday(today)
     k = (monday - this_monday).days // 7
@@ -322,6 +329,9 @@ def week_plan(any_day=None):
             event = None
     if event:
         vols, longs = _progression(p, dist, total, st)
+        scaled = sports.hook("scale_run", vols, longs, event)   # e.g. less running in a triathlon build
+        if scaled:
+            vols, longs = scaled
         vol, long_km = vols[min(k, len(vols) - 1)], longs[min(k, len(longs) - 1)]
         phase, phase_label = _phase(weeks_left, total)
         summary.update(event=event["name"], event_id=event["id"], event_date=event["event_date"], distance_km=dist,
@@ -341,6 +351,13 @@ def week_plan(any_day=None):
         gs = goal_seconds(event)
         pred = predicted_seconds(p, dist)
         summary.update(predicted_time=_fmt_hms(pred), predicted_pace=sug._fmt_pace(pred / dist))
+        whole = sports.hook("predict_event", event)   # a multi-sport race: the goal is the whole race
+        if whole:
+            summary.update(event_label=whole["label"], predicted_time=_fmt_hms(whole["total_sec"]), predicted_pace="")
+            if gs:
+                summary.update(goal_time=_fmt_hms(gs), goal_pace=whole["label"],
+                               goal_gap_min=round((whole["total_sec"] - gs) / 60, 1))
+            gs = None
         if gs:
             p = {**p, "goal_mp": gs / dist}
             summary.update(goal_time=_fmt_hms(gs), goal_pace=sug._fmt_pace(gs / dist),
@@ -423,7 +440,10 @@ def week_plan(any_day=None):
         n_easy = min(n_easy, 3)          # keep the legs fresh / let a niggle settle
     summary["target_km"], summary["long_km"] = vol, long_km   # long_km cleared below if no long run
     cluster = st["same_day_hard_ok"]
-    layout = _layout(free_days, sessions, long_needed, quality_needed, n_easy,
+    # The sport plugin's own sessions (e.g. swims and rides) — hard ones shape the run layout like hard classes
+    blocked = {d for d, v in fight_days.items() if v in ("rest", "race")}
+    sport_sessions = sports.hook("plan_week", monday, event, phase, blocked) or []
+    layout = _layout(free_days, sessions + [{"date": t["date"], "hard": t["hard"]} for t in sport_sessions], long_needed, quality_needed, n_easy,
                      club_days=[d for d in club_runs if d in free_days], avoid_hard=avoid_hard, cluster=cluster)
     mp_km = (mp_block_km(weeks_left, long_km, phase)
              if dist == 42.2 and st["hard_runs"] >= 2 and long_needed and not summary.get("fight_conditioning")
@@ -452,6 +472,7 @@ def week_plan(any_day=None):
         if fd == "race" and phase == "race":
             w = {"type": f"🏁 {summary.get('event')}", "icon": "🏁", "distance_km": dist,
                  "description": "Race day. Start steady, fuel early, enjoy it.", "target_pace": "", "pace_sec_km": None}
+            w["description"] = sports.hook("race_day_text", event) or w["description"]
         elif fd == "rest":
             w = None
         elif role == "club":
@@ -495,8 +516,9 @@ def week_plan(any_day=None):
         if w:
             w["from_plan"] = True
             w["priority"] = -1
-        out_days.append({"date": d, "workout": w, "rest": fd in ("rest",) or (not w and not role),
-                         "sessions": [s for s in sessions if s["date"] == d]})
+        sport_today = [t for t in sport_sessions if t["date"] == d]
+        out_days.append({"date": d, "workout": w, "rest": fd in ("rest",) or (not w and not role and not sport_today),
+                         "sessions": [s for s in sessions if s["date"] == d], "sport": sport_today})
     # Strength: 1–2 a week, same hard-days-hard rule
     fight_weeks_out = min(((_monday(date.fromisoformat(f["event_date"])) - monday).days // 7 for f in fights), default=None)
     try:

@@ -10,7 +10,8 @@ async function saveEvent() {
   const date = document.getElementById('evDate').value;
   const type = document.getElementById('evType').value;
   const priority = parseInt(document.getElementById('evPriority').value) || 5;
-  const notes = document.getElementById('evNotes').value.trim();
+  let notes = document.getElementById('evNotes').value.trim();
+  if (typeof grSportEventNotes === 'function') notes = grSportEventNotes(type, notes);   // the sport plugin's extra fields
   if (!name || !date) { alert('Name and date are required.'); return; }
   const res = await fetch('/api/events', {
     method: 'POST',
@@ -29,3 +30,4 @@ async function deleteEvent(id) {
   document.getElementById(`ev_${id}`)?.remove();
   if (!document.querySelector('.event-row')) window.location.reload();
 }
+

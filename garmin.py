@@ -75,6 +75,11 @@ def sync_activities():
         conn.close()
     except Exception as e:
         print(f"[garmin] names: {e}")
+    try:                        # the sport plugin's own activities (e.g. triathlon swims and rides)
+        import sports
+        added += sports.hook("after_garmin_sync", default=0) or 0
+    except Exception as e:
+        print(f"[sports] garmin: {e}")
     return added
 
 

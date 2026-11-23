@@ -1,7 +1,11 @@
 import re
+import copy
 import time
+import threading
 import requests
+from concurrent.futures import ThreadPoolExecutor
 import config
+import compute_lock
 import database as db
 from urllib.parse import urlencode
 from datetime import datetime, timedelta, timezone
@@ -155,41 +159,110 @@ def get_events(days_ahead=14):
     )
 
 
+# ── Event cache ───────────────────────────────────────────────────────────────
+# Pages ask Graph for the same week several times in one load (Today: suggestions,
+# week, pending sessions…). Results are kept for EVENTS_TTL seconds per date range
+# and set of enabled calendars; concurrent requests for a range share one fetch.
+# Any write to Graph from this app, and the start of each sync step, clears it.
+
+EVENTS_TTL = 60
+_events_cache = {}          # key -> (stored_at, events)
+_events_locks = {}          # key -> Lock, so one thread fetches while others wait
+_cache_lock = threading.Lock()
+_cache_gen = 0              # bumped on clear, so a fetch begun before a write isn't stored
+_tls = threading.local()
+
+
+def _http():
+    """A per-thread requests.Session, so Graph calls reuse their HTTPS connection."""
+    sess = getattr(_tls, "session", None)
+    if sess is None:
+        sess = _tls.session = requests.Session()
+    return sess
+
+
+def clear_events_cache():
+    global _cache_gen
+    with _cache_lock:
+        _cache_gen += 1
+        _events_cache.clear()
+
+
+def _write(fn, *args, **kwargs):
+    """Run a Graph write (POST/PATCH/DELETE), then drop cached event lists."""
+    try:
+        return fn(*args, **kwargs)
+    finally:
+        clear_events_cache()
+
+
 def get_events_in_range(start_date_str, end_date_str):
     """Return events between two YYYY-MM-DD dates across all enabled accounts/calendars."""
+    # Mostly network and lock waits: let other API requests compute meanwhile.
+    with compute_lock.released():
+        return _events_in_range(start_date_str, end_date_str)
+
+
+def _events_in_range(start_date_str, end_date_str):
     accounts = db.get_outlook_accounts()
     if not accounts:
         return []
-
-    all_events = []
+    sources = []   # (account, calendar or None)
     for acc in accounts:
         if not acc["enabled"]:
             continue
-        token = _get_token(acc["id"])
-        if not token:
-            continue
         calendars = db.get_outlook_calendars(acc["id"], enabled_only=True)
-        if not calendars:
-            events = _fetch_events(token, None, start_date_str + "T00:00:00Z", end_date_str + "T00:00:00Z")
-            for ev in events:
-                ev["_account"] = acc["display_name"] or acc["email"]
-                ev["_account_id"] = acc["id"]
-                ev["_calendar"] = ""
-            all_events.extend(events)
-        else:
-            for cal in calendars:
-                try:
-                    events = _fetch_events(token, cal["calendar_id"],
-                                           start_date_str + "T00:00:00Z",
-                                           end_date_str + "T00:00:00Z")
-                    for ev in events:
-                        ev["_account"] = acc["display_name"] or acc["email"]
-                        ev["_account_id"] = acc["id"]
-                        ev["_calendar"] = cal["calendar_name"]
-                    all_events.extend(events)
-                except Exception:
-                    pass
+        sources.extend([(acc, cal) for cal in calendars] if calendars else [(acc, None)])
+    key = (start_date_str, end_date_str,
+           tuple((acc["id"], cal["calendar_id"] if cal else None) for acc, cal in sources))
 
+    with _cache_lock:
+        lock = _events_locks.setdefault(key, threading.Lock())
+    with lock:
+        with _cache_lock:
+            hit = _events_cache.get(key)
+            gen = _cache_gen
+        if hit and time.time() - hit[0] < EVENTS_TTL:
+            return copy.deepcopy(hit[1])
+        events = _fetch_sources(sources, start_date_str, end_date_str)
+        with _cache_lock:
+            if gen == _cache_gen:
+                _events_cache[key] = (time.time(), events)
+        return copy.deepcopy(events)
+
+
+def _fetch_sources(sources, start_date_str, end_date_str):
+    tokens = {}
+    for acc, _ in sources:
+        if acc["id"] not in tokens:
+            tokens[acc["id"]] = _get_token(acc["id"])
+    start, end = start_date_str + "T00:00:00Z", end_date_str + "T00:00:00Z"
+
+    def one(src):
+        acc, cal = src
+        token = tokens.get(acc["id"])
+        if not token:
+            return []
+        if cal is None:   # account with no calendar list: errors propagate, as before
+            events = _fetch_events(token, None, start, end)
+        else:
+            try:
+                events = _fetch_events(token, cal["calendar_id"], start, end)
+            except Exception:
+                return []
+        for ev in events:
+            ev["_account"] = acc["display_name"] or acc["email"]
+            ev["_account_id"] = acc["id"]
+            ev["_calendar"] = cal["calendar_name"] if cal else ""
+        return events
+
+    all_events = []
+    if len(sources) == 1:
+        all_events = one(sources[0])
+    elif sources:
+        with ThreadPoolExecutor(max_workers=min(8, len(sources))) as pool:
+            for events in pool.map(one, sources):
+                all_events.extend(events)
     all_events.sort(key=lambda e: (
         e.get("start", {}).get("dateTime") or e.get("start", {}).get("date") or ""
     ))
@@ -231,7 +304,7 @@ def _fetch_events(token, calendar_id, start_str, end_str):
     }
     events = []
     for _ in range(20):   # follow paging, up to 2,000 events
-        resp = requests.get(url, headers=headers, params=params, timeout=15)
+        resp = _http().get(url, headers=headers, params=params, timeout=15)
         resp.raise_for_status()
         data = resp.json()
         events.extend(data.get("value", []))
@@ -264,7 +337,7 @@ def create_event(title, date_str, time_str, duration_min, description="", catego
         "categories": [category],
     }
 
-    resp = requests.post(
+    resp = _write(requests.post,
         f"{GRAPH_BASE}/me/events",
         headers={
             "Authorization": f"Bearer {token}",
@@ -286,7 +359,7 @@ def create_all_day_event(title, date_str, description="", category="George Runs 
         raise RuntimeError("No Outlook accounts connected")
     token = _get_token(primary["id"])
     d = datetime.strptime(date_str, "%Y-%m-%d")
-    resp = requests.post(
+    resp = _write(requests.post,
         f"{GRAPH_BASE}/me/events",
         headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
         json={
@@ -309,7 +382,7 @@ def create_all_day_event(title, date_str, description="", category="George Runs 
 def update_all_day_event(event_id, account_id, title, date_str):
     token = _get_token(account_id)
     d = datetime.strptime(date_str, "%Y-%m-%d")
-    resp = requests.patch(
+    resp = _write(requests.patch,
         f"{GRAPH_BASE}/me/events/{event_id}",
         headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
         json={"subject": title,
@@ -359,7 +432,7 @@ def update_event(event_id, account_id, title, description="", start_str=None, du
         end_dt = start_dt + timedelta(minutes=max(int(duration_min), 5))
         body["start"] = {"dateTime": start_dt.strftime("%Y-%m-%dT%H:%M:%S"), "timeZone": LOCAL_TZ}
         body["end"] = {"dateTime": end_dt.strftime("%Y-%m-%dT%H:%M:%S"), "timeZone": LOCAL_TZ}
-    resp = requests.patch(
+    resp = _write(requests.patch,
         f"{GRAPH_BASE}/me/events/{event_id}",
         headers={
             "Authorization": f"Bearer {token}",
@@ -384,7 +457,7 @@ def delete_event(event_id, account_id=None):
     if not token:
         raise RuntimeError("Could not get token for account")
 
-    resp = requests.delete(
+    resp = _write(requests.delete,
         f"{GRAPH_BASE}/me/events/{event_id}",
         headers={"Authorization": f"Bearer {token}"},
         timeout=10,
@@ -469,7 +542,7 @@ def write_actual_run(act, event_id, account_id, fallback_start=None):
         end_dt = start_dt + timedelta(seconds=max(int(act.get("duration_sec") or 0), 60))
         payload["start"] = {"dateTime": start_dt.strftime("%Y-%m-%dT%H:%M:%S"), "timeZone": LOCAL_TZ}
         payload["end"] = {"dateTime": end_dt.strftime("%Y-%m-%dT%H:%M:%S"), "timeZone": LOCAL_TZ}
-    resp = requests.patch(
+    resp = _write(requests.patch,
         f"{GRAPH_BASE}/me/events/{event_id}",
         headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
         json=payload,

@@ -1,0 +1,12 @@
+{# Martial arts plugin: Settings card (included by templates/settings.html) #}
+<!-- Classes vs runs -->
+<div class="card">
+  <h2 class="card-title">&#129354; Muay Thai &amp; kickboxing vs runs</h2>
+  <p style="color:var(--text-muted); margin-bottom:0.8rem;">How much a class counts towards your training load and readiness compared with a run. Lower it if classes take less out of you than the app assumes; this also decides whether a highly rated class counts as a hard day.</p>
+  <div style="display:flex; gap:0.75rem; align-items:center; flex-wrap:wrap;">
+    <input type="range" id="classLoad" min="20" max="150" step="10" value="{{ class_load_pct }}" oninput="showClassLoad()" onchange="saveClassLoad()" style="width:16rem;">
+    <strong id="classLoadPct">{{ class_load_pct }}%</strong>
+    <span id="classLoadMsg" class="muted" style="font-size:0.85rem;"></span>
+  </div>
+  <p id="classLoadEx" class="muted" style="font-size:0.85rem; margin:0.5rem 0 0;"></p>
+</div>

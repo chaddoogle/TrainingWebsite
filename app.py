@@ -1,4 +1,4 @@
-from flask import Flask, render_template, redirect, request, jsonify, url_for, flash, session, Response, stream_with_context
+from flask import Flask, render_template, redirect, request, jsonify, url_for, flash, session, Response, stream_with_context, g
 import json
 import os
 try:
@@ -7,6 +7,7 @@ try:
 except ImportError:
     pass
 import config
+import compute_lock
 import database as db
 import strava
 import garmin
@@ -32,7 +33,44 @@ from datetime import date as _date_cls, timedelta
 from werkzeug.exceptions import HTTPException
 
 app = Flask(__name__)
+DEFAULT_APP_NAME = "My Runs"
 app.secret_key = config.SECRET_KEY
+# Static files are cached by the browser for a year; url_for adds ?v=<mtime>, so an
+# edited file gets a new URL and is fetched straight away.
+app.config["SEND_FILE_MAX_AGE_DEFAULT"] = 365 * 24 * 3600
+
+
+compute_lock.patch_requests()
+
+
+@app.before_request
+def _settings_cache_on():
+    if request.method in ("GET", "HEAD"):
+        g._settings_token = db.begin_settings_cache()
+        # One API read computes at a time (see compute_lock.py); sync status stays free.
+        if request.path.startswith("/api/") and not request.path.startswith("/api/sync"):
+            compute_lock.acquire()
+            g._compute_lock = True
+
+
+@app.teardown_request
+def _settings_cache_off(exc=None):
+    if g.pop("_compute_lock", False):
+        compute_lock.release()
+    token = g.pop("_settings_token", None)
+    if token is not None:
+        db.end_settings_cache(token)
+
+
+@app.url_defaults
+def _static_version(endpoint, values):
+    folder = app.static_folder if endpoint == "static" else (
+        app.blueprints["sport"].static_folder if endpoint == "sport.static" and "sport" in app.blueprints else None)
+    if folder and "filename" in values and "v" not in values:
+        try:
+            values["v"] = int(os.stat(os.path.join(folder, values["filename"])).st_mtime)
+        except OSError:
+            pass
 
 
 # ── API error handling ────────────────────────────────────────────────────────
@@ -76,10 +114,18 @@ strength.init_table()
 marathon.init_table()
 shoes.init_table()
 names.init_table()
+import sports
+sports.register(app)      # the sport plugin (sports/martial or sports/triathlon): its pages, API and tables
 run_detail.init_table()
-db.seed_defaults()
-db.seed_goal_time()
 app.jinja_env.globals['guess_kind'] = db.guess_session_kind
+
+
+@app.context_processor
+def _brand():
+    """App name shown in the nav and page titles (Settings → App name)."""
+    name = db.get_setting("app_name", "") or DEFAULT_APP_NAME
+    first, _, last = name.rpartition(" ")
+    return {"app_name": name, "brand_first": first, "brand_last": last, **sports.template_context()}
 
 
 # ── Page routes ────────────────────────────────────────────────────────────────
@@ -130,13 +176,6 @@ def running():
                            scripts=["app.js", "dashboard.js", "review.js", "pbs.js", "predictions.js", "activities.js", "shoes.js"])
 
 
-@app.route("/martial-arts")
-def martial_arts():
-    """Weekly attendance and the session tracker for Muay Thai and kickboxing."""
-    return render_template("section.html", title="Martial arts", tabs=[("martial", "Martial arts")],
-                           scripts=["training.js"])
-
-
 @app.route("/strength")
 def strength_page():
     """Lift log, import and the muscle map."""
@@ -148,8 +187,9 @@ def strength_page():
 def events_page():
     """Fights and races (two-way with Outlook)."""
     _sync_events()
-    return render_template("section.html", title="Events", tabs=[("events", "Fights & races")],
-                           upcoming_events=db.get_events(include_past=False), scripts=["events.js"])
+    return render_template("section.html", title="Events", tabs=[("events", sports.get("EVENTS_TITLE", "Races"))],
+                           upcoming_events=db.get_events(include_past=False),
+                           scripts=["events.js"] + ["sport:" + s for s in sports.get("EVENTS_SCRIPTS", [])])
 
 
 @app.route("/api/review")
@@ -163,10 +203,7 @@ def settings():
     connected = strava.is_connected()
     athlete_name = db.get_setting("athlete_name", "")
     goal = db.get_setting("goal_type", "general")
-    credentials_set = (
-        config.STRAVA_CLIENT_ID != "YOUR_CLIENT_ID_HERE"
-        and config.STRAVA_CLIENT_SECRET != "YOUR_CLIENT_SECRET_HERE"
-    )
+    credentials_set = bool(config.STRAVA_CLIENT_ID and config.STRAVA_CLIENT_SECRET)
     garmin_connected = garmin.is_connected()
 
     # Build outlook accounts list with their calendar prefs attached
@@ -184,7 +221,8 @@ def settings():
         weather_location=weather.location()["name"],
         kit_items=weather.KIT, kit_owned=weather.kit(), gym_to_outlook=gym_sync.enabled(),
         style=training_style.current_key(),
-        class_load_pct=round(rd.class_factor("muaythai") * 100),
+        sport_settings_template=sports.get("SETTINGS_TEMPLATE"), sport_settings_scripts=sports.get("SETTINGS_SCRIPTS", []),
+        **(sports.hook("settings_context") or {}),
         credentials_set=credentials_set,
         garmin_connected=garmin_connected,
         outlook_accounts=outlook_accounts,
@@ -195,8 +233,8 @@ def settings():
 
 @app.route("/auth/strava")
 def auth_strava():
-    if config.STRAVA_CLIENT_ID == "YOUR_CLIENT_ID_HERE":
-        flash("Please set your Strava Client ID and Secret in config.py first.", "error")
+    if not (config.STRAVA_CLIENT_ID and config.STRAVA_CLIENT_SECRET):
+        flash("Put your Strava Client ID and Secret in .env first (see README), then restart the app.", "error")
         return redirect(url_for("settings"))
     return redirect(strava.get_auth_url())
 
@@ -307,6 +345,7 @@ def _reconcile_calendar(remove_missed=False):
 
 @app.route("/api/sync", methods=["POST"])
 def api_sync():
+    outlook.clear_events_cache()   # sync reads Outlook fresh
     try:
         added = strava.sync_activities()
         # Only remove missed runs if Strava is the only run source (else Garmin may hold the run)
@@ -348,17 +387,6 @@ def api_activities():
 
 
 # ── Shoes ─────────────────────────────────────────────────────────────────────
-@app.route("/api/sessions/attendance")
-def api_sessions_attendance():
-    return jsonify({"ok": True, **sess.attendance_overview(request.args.get("range"))})
-
-
-@app.route("/api/settings/semesters", methods=["POST"])
-def api_set_semesters():
-    sess.set_semesters(_json_body().get("semesters") or [])
-    return jsonify({"ok": True, "semesters": sess.semesters()})
-
-
 @app.route("/run/<int:activity_id>")
 def run_page(activity_id):
     act = db.get_activity(activity_id)
@@ -711,17 +739,20 @@ def api_set_kit():
     return jsonify({"ok": True, "kit": weather.set_kit([str(k) for k in keys])})
 
 
-@app.route("/api/settings/class-load", methods=["POST"])
-def api_set_class_load():
-    pct = max(20, min(150, int(float(_json_body().get("pct")))))
-    db.set_setting("class_load_pct", str(pct))
-    return jsonify({"ok": True, "pct": pct})
-
-
 @app.route("/api/settings/gym-outlook", methods=["POST"])
 def api_set_gym_outlook():
     gym_sync.set_enabled(bool(_json_body().get("enabled")))
     return jsonify({"ok": True, "enabled": gym_sync.enabled()})
+
+
+@app.route("/api/settings/app-name", methods=["POST"])
+def api_set_app_name():
+    name = " ".join(str(_json_body().get("name") or "").split())[:40]
+    if name and name != DEFAULT_APP_NAME:
+        db.set_setting("app_name", name)
+    else:
+        db.delete_setting("app_name")
+    return jsonify({"ok": True, "name": name or DEFAULT_APP_NAME})
 
 
 @app.route("/api/settings/location", methods=["POST"])
@@ -866,6 +897,7 @@ def api_week():
                 d["plan"] = x.get("workout")
                 d["plan_rest"] = x.get("rest", False)
                 d["plan_strength"] = x.get("strength")
+                d["plan_sport"] = x.get("sport") or []   # the sport plugin's sessions (e.g. swims, rides)
                 if d["plan"] and d["date"] >= _date_cls.today().isoformat():
                     try:
                         d["plan_clothing"] = weather.clothing(_date_cls.fromisoformat(d["date"]), d["plan"])
@@ -1123,7 +1155,7 @@ def api_strength():
         by_day.setdefault(st["date"], []).append({**st, "name": names.get(st["lift_key"], st["lift_key"])})
     return jsonify({"ok": True, **strength.ratings(days), "muscles": strength.MUSCLES,
                     "levels": strength.LEVELS, "log": [{"date": d, "sets": v} for d, v in list(by_day.items())[:40]],
-                    "catalog": strength.lift_catalog(), "lifter_name": db.get_setting("lifter_name", "George")})
+                    "catalog": strength.lift_catalog(), "lifter_name": db.get_setting("lifter_name", "")})
 
 
 @app.route("/api/strength/import", methods=["POST"])
@@ -1402,10 +1434,10 @@ def api_calendar_delete_event(event_id):
 def _sync_steps(apps):
     steps = []
     if "strava" in apps and strava.is_connected():
-        steps.append({"id": "strava_activities", "label": "Strava runs"})
+        steps.append({"id": "strava_activities", "label": "Strava " + sports.get("SYNC_LABEL", "runs")})
         steps.append({"id": "treadmill", "label": "Treadmill runs (rename, copy to Garmin)"})
     if "garmin" in apps and garmin.is_connected():
-        steps += [{"id": "garmin_activities", "label": "Garmin runs"},
+        steps += [{"id": "garmin_activities", "label": "Garmin " + sports.get("SYNC_LABEL", "runs")},
                   {"id": "garmin_health", "label": "Garmin sleep, heart rate & weight"}]
     if "outlook" in apps and outlook.is_connected():
         steps += [{"id": "outlook_schedule", "label": "Outlook weekly schedule"},
@@ -1434,6 +1466,7 @@ def api_sync_steps():
 @app.route("/api/sync/step/<step>", methods=["POST"])
 def api_sync_step(step):
     data = request.get_json(silent=True) or {}
+    outlook.clear_events_cache()   # each sync step reads Outlook fresh
     try:
         if step == "strava_activities":
             return jsonify({"ok": True, "added": strava.sync_activities()})
@@ -1529,6 +1562,7 @@ def api_sync_boot():
 
 @app.route("/api/sync/all", methods=["POST"])
 def api_sync_all():
+    outlook.clear_events_cache()   # sync reads Outlook fresh
     result = {}
     if strava.is_connected():
         try:

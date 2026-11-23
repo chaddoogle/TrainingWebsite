@@ -30,21 +30,12 @@ WEIGHTS = {"sleep": 0.25, "energy": 0.20, "heart": 0.25, "load": 0.30, "garmin":
 HARD_GYM_RATING = 8    # gym only counts as hard (blocks hard runs next day) at 8/10+
 
 
-MARTIAL_KINDS = {"muaythai", "kickboxing"}
-
-
 def class_factor(kind):
-    """How much a Muay Thai / kickboxing session counts compared with a run
-    (Settings → "Classes vs runs", 20–150 %, default 100 %). Scales the session's
-    effort score and the rating used to decide whether it's a hard day."""
-    if kind not in MARTIAL_KINDS:
-        return 1.0
-    import database as db
-    try:
-        pct = float(db.get_setting("class_load_pct", "100") or 100)
-    except ValueError:
-        pct = 100
-    return max(0.2, min(1.5, pct / 100))
+    """How much a class of this kind counts compared with a run (1.0 = the same).
+    The sport plugin decides (martial: Settings → "Classes vs runs"). Scales the
+    session's effort score and the rating used to decide whether it's a hard day."""
+    import sports
+    return sports.hook("class_factor", kind, default=1.0)
 
 
 def is_hard_session(kind, re_score, rating, style=None):
@@ -213,6 +204,19 @@ def daily_loads(days=42):
             d["mt_hard"] = True
             if kind not in d["hard_kinds"]:
                 d["hard_kinds"].append(kind)
+    # The sport plugin's own training (e.g. triathlon swims and rides) counts like classes
+    try:
+        import sports
+        for d_str, x in (sports.hook("daily_loads", since) or {}).items():
+            d = loads.setdefault(d_str, {"run": 0, "mt": 0, "mt_hard": False, "hard_kinds": []})
+            d["mt"] += x["load"]
+            d["sport"] = x
+            for k in x.get("hard") or []:
+                d["mt_hard"] = True
+                if k not in d["hard_kinds"]:
+                    d["hard_kinds"].append(k)
+    except Exception as e:
+        print(f"[sports] loads: {e}")
     # Lifting days logged in the Strength tab, unless a gym session already covers that day
     try:
         import strength

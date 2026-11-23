@@ -10,7 +10,7 @@
     <div class="form-grid">
       <div class="form-group">
         <label>Name</label>
-        <input type="text" id="evName" placeholder="e.g. Fight Night, London Marathon" />
+        <input type="text" id="evName" placeholder="e.g. London Marathon" />
       </div>
       <div class="form-group">
         <label>Date</label>
@@ -20,8 +20,10 @@
         <label>Type</label>
         <select id="evType" style="background:var(--surface-2); border:1px solid var(--border); border-radius:6px; padding:0.5rem 0.75rem; color:var(--text); width:100%;">
           <option value="race">Race</option>
-          <option value="fight">Fight</option>
+          {% for value, label, icon in sport_event_types %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
         </select>
+      </div>
+      {% if sport_event_fields %}{% include sport_event_fields %}{% endif %}{# the sport plugin's extra fields #}
       </div>
       <div class="form-group">
         <label>Priority (1–10)</label>
@@ -30,7 +32,7 @@
     </div>
     <div class="form-group">
       <label>Notes (optional)</label>
-      <input type="text" id="evNotes" placeholder="e.g. 10K target pace, weight cut" />
+      <input type="text" id="evNotes" placeholder="e.g. target pace, kit to pack" />
     </div>
     <div class="form-actions">
       <button class="btn btn-primary" onclick="saveEvent()">Save Event</button>
@@ -44,7 +46,7 @@
       <div class="event-row" id="ev_{{ ev.id }}">
         <div class="event-urgency-bar" style="width:{{ [ev.urgency_score, 100]|min }}%"></div>
         <div style="display:flex; align-items:center; gap:0.75rem; padding:0.6rem 0.75rem; background:var(--surface-2); border-radius:8px; margin-bottom:0.4rem; flex-wrap:wrap; position:relative; overflow:hidden;">
-          <div style="flex-shrink:0; font-size:1.4rem;">{% if ev.event_type == 'fight' %}🥊{% else %}🏁{% endif %}</div>
+          <div style="flex-shrink:0; font-size:1.4rem;">{% set ns = namespace(icon='🏁') %}{% for value, label, icon in sport_event_types %}{% if ev.event_type == value %}{% set ns.icon = icon %}{% endif %}{% endfor %}{{ ns.icon }}</div>
           <div style="flex:1; min-width:160px;">
             <div style="font-weight:600;">{{ ev.name }}</div>
             <div style="font-size:0.8rem; color:var(--text-muted);">
@@ -60,7 +62,7 @@
       </div>
       {% endfor %}
     {% else %}
-      <p id="noEventsMsg" style="color:var(--text-muted); font-size:0.9rem;">No upcoming events. Add a fight or race to focus your training.</p>
+      <p id="noEventsMsg" style="color:var(--text-muted); font-size:0.9rem;">No upcoming events. Add a {% for v, label, i in sport_event_types %}{{ label|lower }} or {% endfor %}race to focus your training.</p>
     {% endif %}
   </div>
 </div>

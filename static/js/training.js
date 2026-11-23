@@ -10,7 +10,7 @@ let activeTab = 'calendar';
 // Single-section pages: load whatever's on the page
 document.addEventListener('DOMContentLoaded', () => {
   if (document.getElementById('mainTabSwitcher')) return;
-  if (document.getElementById('sessionsCard')) { loadSessions(); loadAttendance(); }
+  if (document.getElementById('sessionsCard')) { loadSessions(); if (typeof loadAttendance === 'function') loadAttendance(); }
   if (document.getElementById('tab-strength') && typeof loadStrength === 'function') loadStrength();
 });
 
@@ -22,7 +22,7 @@ function switchMainTab(tab) {
   activeTab = tab;
   history.replaceState(null,'',`?tab=${tab}`);
   if (tab === 'calendar' && typeof loadWeekView === 'function') loadWeekView();  // only defined when Outlook is connected
-  if (tab === 'martial') { loadSessions(); loadAttendance(); }
+  if (tab === 'martial') { loadSessions(); if (typeof loadAttendance === 'function') loadAttendance(); }
   if (tab === 'strength' && typeof loadStrength === 'function') loadStrength();
 }
 
@@ -163,49 +163,3 @@ async function clearRating(idx){
 }
 
 
-// ── Weekly attendance (Muay Thai & kickboxing) ────────────────────────────────
-let ATT_RANGE = null;
-async function loadAttendance(range) {
-  const el = document.getElementById('attBody');
-  if (!el) return;
-  if (range) ATT_RANGE = range;
-  let d;
-  try { d = await (await fetch(`/api/sessions/attendance${ATT_RANGE ? `?range=${ATT_RANGE}` : ''}`)).json(); }
-  catch (e) { el.innerHTML = '<p class="muted">Couldn\'t load attendance.</p>'; return; }
-  ATT_RANGE = d.range.key;
-  const fmt = iso => grDate(iso, {day: 'numeric', month: 'short'});
-  document.getElementById('attSub').innerHTML =
-    `<select class="att-range" onchange="loadAttendance(this.value)">${d.ranges.map(r =>
-      `<option value="${r.key}"${r.key === d.range.key ? ' selected' : ''}>${grEsc(r.label)}</option>`).join('')}</select>
-     <span>${fmt(d.range.start)} – ${fmt(d.range.end)}</span>
-     <a href="#" onclick="toggleSemesterEdit(); return false;">semester dates</a>`;
-  el.innerHTML = ['muaythai', 'kickboxing'].map(key => d.kinds[key]).filter(Boolean).map(k => {
-    const max = Math.max(3, ...k.per_week);
-    const bars = k.per_week.map((n, i) => `<div class="att-bar${i === k.per_week.length - 1 && k.this_week != null ? ' is-now' : ''}" title="w/c ${fmt(d.weeks[i])}: ${n} class${n === 1 ? '' : 'es'}">
-        <div style="height:${Math.round(n / max * 100)}%"></div><span>${n || ''}</span></div>`).join('');
-    return `<div class="att-kind">
-      <div class="att-head">${k.icon} <strong>${grEsc(k.label)}</strong></div>
-      <div class="att-big">${k.avg ?? '—'}<small> / week</small></div>
-      <div class="muted att-sub">last 4 weeks ${k.last4 ?? '—'}${k.this_week != null ? ` · this week ${k.this_week}` : ''} · ${k.total} class${k.total === 1 ? '' : 'es'} (${k.confirmed} confirmed)</div>
-      <div class="att-bars">${bars}</div>
-    </div>`;
-  }).join('') + `<div id="semEdit" class="att-sem" style="display:none;">${d.semesters.map((s, i) => `
-      <div class="att-sem-row"><input class="form-input" value="${grEsc(s.name)}" data-k="name" data-i="${i}">
-        <input class="form-input" type="date" value="${s.start}" data-k="start" data-i="${i}">
-        <input class="form-input" type="date" value="${s.end}" data-k="end" data-i="${i}"></div>`).join('')}
-      <button class="btn btn-primary btn-sm" onclick="saveSemesters()">Save dates</button> <span class="muted" id="semMsg"></span></div>`;
-}
-
-function toggleSemesterEdit() {
-  const e = document.getElementById('semEdit');
-  if (e) e.style.display = e.style.display === 'none' ? '' : 'none';
-}
-
-async function saveSemesters() {
-  const rows = {};
-  document.querySelectorAll('#semEdit [data-i]').forEach(inp => { (rows[inp.dataset.i] ||= {})[inp.dataset.k] = inp.value; });
-  const r = await (await fetch('/api/settings/semesters', {method: 'POST', headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({semesters: Object.values(rows)})})).json();
-  if (!r.ok) { document.getElementById('semMsg').textContent = r.error || 'Could not save'; return; }
-  loadAttendance();
-}

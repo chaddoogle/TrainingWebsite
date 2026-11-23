@@ -8,8 +8,15 @@ import os
 # 3. Set "Authorization Callback Domain" to: localhost
 # 4. Copy your Client ID and Client Secret below
 # ─────────────────────────────────────────────────────────────────────────────
-STRAVA_CLIENT_ID = int(os.environ.get("STRAVA_CLIENT_ID", "0"))
-STRAVA_CLIENT_SECRET = os.environ.get("STRAVA_CLIENT_SECRET", "")
+def _env(name):
+    """A credential from the environment / .env; the .env.example placeholders count as unset."""
+    v = os.environ.get(name, "").strip()
+    return "" if v.lower().startswith("your_") else v
+
+
+_id = _env("STRAVA_CLIENT_ID")
+STRAVA_CLIENT_ID = int(_id) if _id.isdigit() else 0
+STRAVA_CLIENT_SECRET = _env("STRAVA_CLIENT_SECRET")
 STRAVA_REDIRECT_URI = "http://localhost:5000/auth/strava/callback"
 
 # Flask secret key — change this to a random string in production
@@ -43,8 +50,8 @@ SECRET_KEY = _load_secret_key()
 # 3. Under Certificates & secrets, create a new client secret (copy the Value, not the ID)
 # 4. Required permissions: Calendars.ReadWrite, offline_access, User.Read
 # ─────────────────────────────────────────────────────────────────────────────
-OUTLOOK_CLIENT_ID = os.environ.get("OUTLOOK_CLIENT_ID", "")
-OUTLOOK_CLIENT_SECRET = os.environ.get("OUTLOOK_CLIENT_SECRET", "")
+OUTLOOK_CLIENT_ID = _env("OUTLOOK_CLIENT_ID")
+OUTLOOK_CLIENT_SECRET = _env("OUTLOOK_CLIENT_SECRET")
 OUTLOOK_REDIRECT_URI = "http://localhost:5000/auth/outlook/callback"
 
 # SQLite database path

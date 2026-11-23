@@ -447,7 +447,7 @@ def _parse_table_row(cols, default_unit, bodyweight):
 
 def _rejoin_cells(text):
     """Some copy routes put each table cell on its own line. If there's a table
-    header like that (Movement / Weight / Reps, or @Max / @George), glue each
+    header like that (Movement / Weight / Reps, or @Max / @Sam), glue each
     movement and the cells after it back into one tab-separated row."""
     lines = []
     for ln in text.splitlines():
@@ -487,13 +487,13 @@ def parse_text(text, default_date=None, default_unit="kg", person=None):
     """Parse free-form workout notes. Date lines set the date for the lines below
     them; lines starting with a known lift name become sets. Tables pasted from
     Notes work too: 'Movement / Weight / Reps' columns, or a shared table with a
-    column per person ('@Max  @George') — then only `person`'s column is read.
+    column per person ('@Max  @Sam') — then only `person`'s column is read.
     Returns (rows, skipped_lines)."""
     today = date.today()
     current = default_date or today
     rows, skipped = [], []
     person_col = person_idx = None
-    person = (person or db.get_setting("lifter_name", "George") or "").strip().lower()
+    person = (person or db.get_setting("lifter_name", "") or "").strip().lower()
     text = (text or "").replace("\u00a0", " ").replace("\u2028", "\n").replace("\r\n", "\n")
     for raw in _rejoin_cells(text).splitlines():
         line = raw.strip()
@@ -503,10 +503,10 @@ def parse_text(text, default_date=None, default_unit="kg", person=None):
             default_unit = "lb"
         elif re.search(r"weight\s*/\s*kg\b", line, re.I):
             default_unit = "kg"
-        # Shared table header: "@Max  @George" (tabs or not) → read George's column
+        # Shared table header: "@Max  @Sam" (tabs or not) → read your column (the first if no name is set)
         names = re.findall(r"@\s*([A-Za-z]+)", raw)
         if names and not re.search(r"\d", raw):
-            idx = next((i for i, n in enumerate(names) if person and n.lower().startswith(person)), None)
+            idx = next((i for i, n in enumerate(names) if n.lower().startswith(person)), None) if person else 0
             person_col = (idx + 1) if idx is not None else None
             person_idx = idx
             continue
