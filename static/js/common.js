@@ -44,7 +44,7 @@ function grRunCard(a) {
     <div class="run-card-head">
       <div class="run-avatar">🏃</div>
       <div class="run-card-titles">
-        <div class="run-title">${grEsc(a.name)}</div>
+        <div class="run-title">${a.id ? `<a href="/run/${a.id}" onclick="event.stopPropagation()" title="Splits, map, charts and weather">${grEsc(a.name)}</a>` : grEsc(a.name)}</div>
         <div class="run-sub">${when}</div>
       </div>
       <span class="badge badge-${grEsc(a.source)}">${grEsc(a.source)}</span>

@@ -25,6 +25,7 @@ import gym_sync
 import shoes
 import names
 import fitness
+import run_detail
 
 import traceback
 from datetime import date as _date_cls
@@ -75,6 +76,7 @@ strength.init_table()
 marathon.init_table()
 shoes.init_table()
 names.init_table()
+run_detail.init_table()
 db.seed_defaults()
 db.seed_goal_time()
 app.jinja_env.globals['guess_kind'] = db.guess_session_kind
@@ -357,6 +359,33 @@ def api_set_semesters():
     return jsonify({"ok": True, "semesters": sess.semesters()})
 
 
+@app.route("/run/<int:activity_id>")
+def run_page(activity_id):
+    act = db.get_activity(activity_id)
+    if not act:
+        return redirect(url_for("training") + "?tab=activities")
+    return render_template("run.html", act=act)
+
+
+@app.route("/api/runs/<int:activity_id>/detail")
+def api_run_detail(activity_id):
+    try:
+        return jsonify({"ok": True, **run_detail.detail(activity_id, refresh=bool(request.args.get("refresh")))})
+    except run_detail.RateLimited as e:
+        return jsonify({"ok": False, "error": str(e)})
+
+
+@app.route("/api/pbs")
+def api_pbs():
+    return jsonify({"ok": True, **run_detail.pbs()})
+
+
+@app.route("/api/pbs/scan", methods=["POST"])
+def api_pbs_scan():
+    r = run_detail.backfill(full=True)
+    return jsonify({"ok": True, **r, **run_detail.pbs()})
+
+
 @app.route("/api/fitness")
 def api_fitness():
     return jsonify({"ok": True, "fitness": fitness.latest(max_age_days=30), "vo2_history": fitness.vo2_history()})
@@ -509,7 +538,7 @@ def api_stats():
         "monthly": db.get_monthly_stats(6),
         "pace_trend": db.get_pace_trend(min(days, 90)),
         "prs": db.get_personal_records(),
-        "fiveK_trend": db.get_5k_times(),
+        "fiveK_trend": run_detail.five_k_trend() or db.get_5k_times(),
     })
 
 
@@ -1329,6 +1358,7 @@ def _sync_steps(apps):
             steps.append({"id": "outlook_gym", "label": "Gym sessions into your calendar"})
     if "strava" in apps and strava.is_connected():
         steps.append({"id": "names", "label": "Run names (club runs, Garmin follows Strava)"})
+        steps.append({"id": "pbs", "label": "Personal bests"})
     return steps
 
 
@@ -1367,6 +1397,8 @@ def api_sync_step(step):
         if step == "outlook_sessions":
             sess.sync_sessions()
             return jsonify({"ok": True})
+        if step == "pbs":
+            return jsonify({"ok": True, **run_detail.backfill(full=False)})
         if step == "names":
             r = names.sync()
             done = r["club_named"] + r["garmin_renamed"]

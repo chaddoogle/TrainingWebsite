@@ -184,6 +184,24 @@ def _from_races(end, weekly_km, runs):
             "from": f"{best[3]} · {best[1]:g} km in {_short(best[2])} on {_day(best[0])} ({best[4]})"}
 
 
+def _from_best_efforts(end, weekly_km):
+    """Your fastest 5K / 10K / half *inside* any run in the last 12 weeks (Strava best efforts)."""
+    if end != date.today():
+        return None
+    try:
+        import run_detail
+        efforts = run_detail.recent_best()
+    except Exception:
+        return None
+    km = {"5K": 5.0, "10K": 10.0, "Half-Marathon": 21.0975}
+    cands = [(e, km[e["name"]]) for e in efforts if e["name"] in km]
+    if not cands:
+        return None
+    e, d = min(cands, key=lambda c: to_marathon(c[0]["elapsed_sec"], c[1], weekly_km))
+    return {"key": "efforts", "label": "Best efforts (Strava)", "seconds": to_marathon(e["elapsed_sec"], d, weekly_km),
+            "weight": 1.5, "from": f"fastest {e['name']} inside a run: {_short(e['elapsed_sec'])} on {_day(e['date'])} ({e['run_name']})"}
+
+
 def _from_hard_runs(end, weekly_km, runs, hr):
     rest = (hr or {}).get("rest_hr") or 60
     mx = (hr or {}).get("max_hr")
@@ -293,7 +311,8 @@ def estimate(end=None):
         except Exception:
             lt = None
     srcs = [s for s in (_from_races(end, weekly, runs), _from_hard_runs(end, weekly, runs, hr),
-                        _from_garmin(end), _from_strava(end), _from_hr(end, runs, hr), lt) if s]
+                        _from_garmin(end), _from_strava(end), _from_hr(end, runs, hr), lt,
+                        _from_best_efforts(end, weekly)) if s]
     longest = max((r["distance_km"] for r in _runs(end, 42)), default=0)
     dur = durability_factor(longest)
     for s in srcs:

@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}{{ act.name }} — George Runs{% endblock %}
+
+{% block content %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<div class="page-header">
+  <div>
+    <a href="/training?tab=activities" class="muted" style="font-size:0.85rem;">&larr; Runs</a>
+    <h1 class="page-title" id="runTitle" data-run-id="{{ act.id }}">{{ act.name }}</h1>
+    <p class="page-subtitle" id="runSub"></p>
+  </div>
+  <div style="display:flex; gap:0.5rem; align-items:center;">
+    <span class="muted" id="runSource" style="font-size:0.8rem;"></span>
+    <button class="btn btn-secondary btn-sm" onclick="loadRun(true)" title="Fetch again from Strava / Garmin">&#8635; Refresh</button>
+  </div>
+</div>
+
+<div id="runError"></div>
+
+<section class="card">
+  <div id="runStats" class="run-stats"><div class="loading-text">Loading…</div></div>
+  <div id="runShoe"></div>
+</section>
+
+<div class="charts-grid run-top">
+  <section class="card" id="mapCard">
+    <h2 class="card-title">&#128506;&#65039; Route</h2>
+    <div id="runMap" class="run-map"><p class="muted">Loading…</p></div>
+  </section>
+  <section class="card">
+    <h2 class="card-title">&#127780;&#65039; Weather</h2>
+    <div id="runWeather"><p class="muted">Loading…</p></div>
+    <h2 class="card-title" style="margin-top:1.1rem;">&#127942; Best efforts</h2>
+    <div id="runEfforts"><p class="muted">Loading…</p></div>
+  </section>
+</div>
+
+<section class="card" id="chartsCard">
+  <h2 class="card-title">Pace, heart rate &amp; elevation</h2>
+  <div class="run-chart"><canvas id="runChart"></canvas></div>
+</section>
+
+<div class="charts-grid">
+  <section class="card">
+    <h2 class="card-title">Splits (per km)</h2>
+    <div id="runSplits"><p class="muted">Loading…</p></div>
+  </section>
+  <section class="card">
+    <h2 class="card-title">Laps</h2>
+    <div id="runLaps"><p class="muted">Loading…</p></div>
+  </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="{{ url_for('static', filename='js/shoes.js') }}"></script>
+<script src="{{ url_for('static', filename='js/run.js') }}"></script>
+{% endblock %}
