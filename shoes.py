@@ -377,7 +377,9 @@ def list_shoes():
         s["roles_list"] = roles_for(s)
         s["km"] = max(s["strava_km"] or 0, s["garmin_km"] or 0)
         s["runs"], s["last_used"] = counts.get(s["id"], (0, None))
-        s["photo_url"] = f"/shoe-photo/{s['photo']}" if s["photo"] else None
+        # only if the file is really there (shoe_photos/ isn't in git): otherwise the icon placeholder
+        s["photo_url"] = (f"/shoe-photo/{s['photo']}"
+                          if s["photo"] and os.path.isfile(os.path.join(PHOTO_DIR, s["photo"])) else None)
         s["worn_out"] = bool(s["retire_km"] and s["km"] >= s["retire_km"])
     return rows
 
