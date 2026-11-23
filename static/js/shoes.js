@@ -316,7 +316,8 @@ function shoeTile(s) {
     <div class="shoe-top">
       <div class="shoe-pic" onclick="showShoeRuns(${s.id})" title="Show the runs in this shoe">${grShoeIcon(s, 72)}</div>
       <div class="shoe-main">
-        <input class="shoe-name" value="${grEsc(s.name)}" onchange="shoePatch(${s.id}, {name: this.value})" title="Rename (only here, not on Strava/Garmin)">
+        ${s.model ? `<div class="shoe-model">${grEsc(s.model)}</div>` : ''}
+        <div class="shoe-nick">${grEsc(s.nick || s.name)}</div>
         <div class="shoe-km"><strong>${Math.round(s.km)}</strong> / ${s.retire_km} km · <a href="#" onclick="showShoeRuns(${s.id}); return false;" title="Show these runs">${s.runs} run${s.runs === 1 ? '' : 's'}</a>${s.last_used ? ` · last ${grDate(s.last_used, {day: 'numeric', month: 'short'})}` : ''}</div>
         <div class="shoe-bar"><div style="width:${pct}%"></div></div>
         <div class="muted shoe-where">${where || 'not linked'}${s.strava_gear_id && s.garmin_uuid && s.strava_name !== s.garmin_name ? ` · <a href="#" onclick="shoePatch(${s.id}, {unpair: true}); return false;">unpair</a>` : ''}
@@ -326,6 +327,7 @@ function shoeTile(s) {
     <details class="shoe-edit">
       <summary>Edit</summary>
       <div class="shoe-fields">
+        <label class="shoe-field">Name <input class="shoe-name-input" value="${grEsc(s.name)}" onchange="shoePatch(${s.id}, {name: this.value})" title="Only here, not on Strava/Garmin"></label>
         <label class="shoe-field">Photo link <input type="url" placeholder="Paste a product photo's image address" onchange="shoePhotoUrl(${s.id}, this)"></label>
         <div class="shoe-field-row">
           <label class="btn btn-secondary btn-sm">Upload photo<input type="file" accept="image/*" hidden onchange="shoePhotoFile(${s.id}, this)"></label>

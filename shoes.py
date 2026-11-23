@@ -372,11 +372,25 @@ def list_shoes():
         counts[r["id"]] = (r["n"], r["last"])
     conn.close()
     for s in rows:
+        s["nick"], s["model"] = _split_name(s)
         s["km"] = max(s["strava_km"] or 0, s["garmin_km"] or 0)
         s["runs"], s["last_used"] = counts.get(s["id"], (0, None))
         s["photo_url"] = f"/shoe-photo/{s['photo']}" if s["photo"] else None
         s["worn_out"] = bool(s["retire_km"] and s["km"] >= s["retire_km"])
     return rows
+
+
+def _split_name(s):
+    """("Toothless", "ASICS Novablast 6") from "ASICS Novablast 6 Toothless": the nickname is
+    the Garmin name when it's part of the full name (Strava puts brand, model and nickname
+    together). Without a separate nickname: (name, None)."""
+    name = (s.get("name") or "").strip()
+    nick = (s.get("garmin_name") or "").strip()
+    if nick and nick.lower() != name.lower() and nick.lower() in name.lower():
+        i = name.lower().index(nick.lower())
+        model = (name[:i] + name[i + len(nick):]).strip(" -·–")
+        return name[i:i + len(nick)], model or None
+    return name, None
 
 
 def shoe_for_run(act, shoes_by=None):

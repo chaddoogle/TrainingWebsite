@@ -736,3 +736,7 @@ button.sleep-col, button.bal-col { background: none; border: none; padding: 0; f
 .pb-run { font-size: 0.78rem; text-decoration: none; }
 .pb-run:hover { text-decoration: underline; }
 .shoe-photo.keep-bg { background: #fff; border-radius: 10px; }
+.shoe-model { font-size: 0.68rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.shoe-nick { font-size: 1.15rem; font-weight: 700; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.shoe-field .shoe-name-input { background: var(--surface); border: 1px solid var(--border); color: var(--text); border-radius: 6px; padding: 0.3rem 0.45rem; }
+.shoe-grid.style-white .shoe-nick { color: #111; }
