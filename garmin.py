@@ -98,6 +98,19 @@ def sync_race_predictions():
     except ValueError:
         hist = {}
     hist[snap["date"][:10]] = {k: snap[k] for k in ("5k", "10k", "half", "marathon")}
+    # Once a week, fill in Garmin's daily predictions for the past year (for the Predictions charts)
+    if float(db.get_setting("garmin_pred_backfill_at", "0") or 0) < __import__("time").time() - 7 * 86400:
+        try:
+            rows = client.get_race_predictions((date.today() - timedelta(days=364)).isoformat(),
+                                               date.today().isoformat(), "daily") or []
+            for r in rows if isinstance(rows, list) else []:
+                d = (r.get("calendarDate") or "")[:10]
+                if d and r.get("timeMarathon"):
+                    hist[d] = {"5k": r.get("time5K"), "10k": r.get("time10K"),
+                               "half": r.get("timeHalfMarathon"), "marathon": r.get("timeMarathon")}
+            db.set_setting("garmin_pred_backfill_at", str(__import__("time").time()))
+        except Exception as e:
+            print(f"[garmin] prediction history: {e}")
     cutoff = (date.today() - timedelta(days=400)).isoformat()
     db.set_setting("garmin_race_predictions_history", json.dumps({k: v for k, v in sorted(hist.items()) if k >= cutoff}))
     return int(marathon)

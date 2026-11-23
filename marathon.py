@@ -230,7 +230,13 @@ def _from_hard_runs(end, weekly_km, runs, hr):
 
 def _from_garmin(end):
     if end != date.today():
-        return None
+        # past weeks: Garmin's prediction from that time (daily history, backfilled a year)
+        import predict
+        g = predict._dated("garmin_race_predictions_history", end, 21)
+        if not g or not g.get("marathon"):
+            return None
+        return {"key": "garmin", "label": "Garmin race predictor", "seconds": float(g["marathon"]), "weight": 2.0,
+                "from": "Garmin, from your VO2max at the time"}
     try:
         g = json.loads(db.get_setting("garmin_race_predictions", "") or "null")
     except ValueError:
@@ -321,6 +327,14 @@ def estimate(end=None):
             s["from"] += f" · +{round((dur - 1) * 100, 1)}% for long runs so far"
     if not srcs:
         return None, [], weekly
+    garmin_src = next((s for s in srcs if s["key"] == "garmin"), None)
+    if garmin_src:
+        # Garmin's race predictor is the estimate (the blend was well off); the rest stay for reference
+        for s in srcs:
+            if s is not garmin_src:
+                s["weight"] = 0
+                s["from"] += " · for reference only"
+        return garmin_src["seconds"], srcs, weekly
     best = sum(s["seconds"] * s["weight"] for s in srcs) / sum(s["weight"] for s in srcs)
     return best, srcs, weekly
 

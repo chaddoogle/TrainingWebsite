@@ -109,11 +109,42 @@ def _garmin_at(pts, km):
     return None    # outside Garmin's range: the other sources cover it
 
 
+def _garmin_curve(pts, km):
+    """Garmin's time at any distance: its own prediction, else along its own curve —
+    log-log between the two nearest predictions, or the 5K→10K slope below 5K."""
+    g = _garmin_at(pts, km)
+    if g:
+        return g
+    if len(pts) >= 2 and km < pts[0][0]:
+        (d1, t1), (d2, t2) = pts[0], pts[1]
+        return t1 * (km / d1) ** (math.log(t2 / t1) / math.log(d2 / d1))
+    return None
+
+
 def estimates(metres_by_name, end=None):
-    import marathon
+    """Garmin's race predictor for every distance when Garmin has a prediction for `end`
+    (you found the blended estimates well off); the blend below only if there's none."""
     end = end or date.today()
+    gpts = _garmin(end)
+    if gpts:
+        out = {}
+        for name, metres in metres_by_name.items():
+            km = metres / 1000
+            if km < 1:
+                continue
+            t = _garmin_curve(gpts, km)
+            if t:
+                exact = any(abs(d - km) < 0.1 for d, _ in gpts)
+                out[name] = {"seconds": round(t), "sources": [{"label": "Garmin race predictor" + ("" if exact else " (along its curve)"),
+                                                               "seconds": round(t), "weight": 100}]}
+        return out
+    return _blend(metres_by_name, end)
+
+
+def _blend(metres_by_name, end):
+    import marathon
     k = marathon.personal_fade()
-    efforts, races, gpts = _efforts(end), _races(end), _garmin(end)
+    efforts, races, gpts = _efforts(end), _races(end), []
     lt = None
     if end == date.today():
         try:
