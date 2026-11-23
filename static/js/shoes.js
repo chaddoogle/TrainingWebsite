@@ -149,7 +149,8 @@ function shoePatch(id, body) {
   return shoeReq(id, `/api/shoes/${id}`, {method: 'PATCH', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
 }
 function shoePhotoUrl(id, input) {
-  if (!input.value.trim()) return;
+  if (!input.value.trim() || input.dataset.sent === input.value.trim()) return;
+  input.dataset.sent = input.value.trim();
   return shoeReq(id, `/api/shoes/${id}/photo`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({url: input.value.trim()})});
 }
 function shoePhotoFile(id, input) {

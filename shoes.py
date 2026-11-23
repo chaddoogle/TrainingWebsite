@@ -375,13 +375,14 @@ def _save_photo(shoe_id, content, ctype):
     if not old:
         conn.close()
         raise ValueError("Shoe not found")
-    name = f"shoe{shoe_id}_{int(time.time())}.{ext}"
+    import uuid
+    name = f"shoe{shoe_id}_{uuid.uuid4().hex[:12]}.{ext}"   # unique, so a quick second save can't delete it
     with open(os.path.join(PHOTO_DIR, name), "wb") as f:
         f.write(content)
     conn.execute("UPDATE shoes SET photo = ? WHERE id = ?", (name, shoe_id))
     conn.commit()
     conn.close()
-    if old["photo"]:
+    if old["photo"] and old["photo"] != name:
         try:
             os.remove(os.path.join(PHOTO_DIR, old["photo"]))
         except OSError:
