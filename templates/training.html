@@ -8,7 +8,6 @@
     <div class="tab-switcher" id="mainTabSwitcher">
       <button class="tab-btn active" data-tab="calendar">&#128197; Calendar</button>
       <button class="tab-btn" data-tab="activities">&#127939; Runs</button>
-      <button class="tab-btn" data-tab="workouts">&#128161; Suggestions</button>
       <button class="tab-btn" data-tab="martial">&#129354; Martial arts</button>
       <button class="tab-btn" data-tab="strength">&#127947; Strength</button>
       <button class="tab-btn" data-tab="events">&#127942; Races &amp; fights</button>
@@ -121,70 +120,6 @@
   <div class="pagination" id="pagination"></div>
 </div>
 </div>
-
-<!-- ══════════════════════════════════════════════════════════════
-     WORKOUTS TAB
-════════════════════════════════════════════════════════════════ -->
-<div id="tab-workouts" class="tab-panel" style="display:none;">
-
-<!-- Goal selector -->
-<div class="card">
-  <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:0.75rem;">
-    <div>
-      <h2 class="card-title" style="margin:0;">Workout Suggestions</h2>
-      <p style="color:var(--text-muted); font-size:0.85rem; margin:0.25rem 0 0;">Based on your recent training load and goal</p>
-    </div>
-    <div class="goal-selector">
-      <label for="goalSelect">Goal:</label>
-      <select id="goalSelect" onchange="updateGoal(this.value)">
-        <option value="general" {% if goal == 'general' %}selected{% endif %}>General Fitness</option>
-        <option value="5k"      {% if goal == '5k' %}selected{% endif %}>5K</option>
-        <option value="10k"     {% if goal == '10k' %}selected{% endif %}>10K</option>
-        <option value="half"    {% if goal == 'half' %}selected{% endif %}>Half Marathon</option>
-        <option value="full"    {% if goal == 'full' %}selected{% endif %}>Full Marathon</option>
-      </select>
-    </div>
-  </div>
-</div>
-
-{% if suggestions and suggestions[0].basis %}
-<p style="font-size:0.85rem; color:var(--text-muted); margin:0 0 0.75rem;">{{ suggestions[0].basis }}</p>
-{% endif %}
-{% if suggestion_context and suggestion_context.notes %}
-<p style="margin:0 0 0.75rem;"><span class="chip">Adjusted for today: {{ suggestion_context.notes | join('; ') }}</span></p>
-{% endif %}
-<div class="suggestions-grid">
-  {% if suggestions %}
-    {% for s in suggestions %}
-    <div class="suggestion-card">
-      <div class="suggestion-header">
-        <span class="suggestion-icon">{{ s.icon }}</span>
-        <div>
-          <div class="suggestion-type">{{ s.type }}</div>
-          <div class="suggestion-effort">{{ s.effort }}</div>
-        </div>
-        <div class="suggestion-meta">
-          <div class="suggestion-dist">{{ s.distance_km }} km</div>
-          {% if s.target_pace != '—' and s.target_pace != 'Comfortable' %}
-          <div class="suggestion-pace">{{ s.target_pace }}</div>
-          {% if s.duration_min %}<div class="suggestion-pace">&#9201; ~{{ s.duration_min }} min &middot; {{ s.intensity }}</div>{% endif %}
-          {% if s.target_hr %}<div class="suggestion-pace">&#9829; {{ s.target_hr }}</div>{% endif %}
-          {% endif %}
-        </div>
-      </div>
-      <p class="suggestion-desc">{{ s.description }}</p>
-      {% if s.why and loop.first %}<p class="why-line"><strong>Why:</strong> {{ s.why }}</p>{% endif %}
-      {% if s.tips %}
-      <ul class="suggestion-tips">{% for tip in s.tips %}<li>{{ tip }}</li>{% endfor %}</ul>
-      {% endif %}
-    </div>
-    {% endfor %}
-  {% else %}
-    <div class="empty-state"><p>No suggestions yet. Add some runs first!</p></div>
-  {% endif %}
-</div>
-
-</div><!-- /tab-workouts -->
 
 <!-- MARTIAL ARTS TAB -->
 <div id="tab-martial" class="tab-panel" style="display:none;">

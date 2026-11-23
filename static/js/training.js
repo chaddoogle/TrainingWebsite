@@ -3,7 +3,7 @@
 // TAB SWITCHING
 // ════════════════════════════════════════════════════════════════
 
-const TAB_PANELS = ['calendar','activities','workouts','martial','strength','events'];
+const TAB_PANELS = ['calendar','activities','martial','strength','events'];
 let activeTab = 'calendar';
 
 function switchMainTab(tab) {
@@ -154,11 +154,6 @@ async function clearRating(idx){
   loadSessions();
 }
 
-// ── Workouts goal ─────────────────────────────────────────────────────────────
-function updateGoal(value){
-  fetch('/api/settings/goal',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({goal_type:value})})
-    .then(()=>window.location.reload());
-}
 
 // ── Weekly attendance (Muay Thai & kickboxing) ────────────────────────────────
 let ATT_RANGE = null;

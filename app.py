@@ -104,15 +104,11 @@ def dashboard():
 
 @app.route("/training")
 def training():
-    """Tabs: calendar, runs, suggestions, martial arts, strength, races & fights."""
+    """Tabs: calendar, runs, martial arts, strength, races & fights."""
     _sync_events()
-    result = sug.get_suggestions_with_context()
     return render_template(
         "training.html",
         outlook_connected=outlook.is_connected(),
-        goal=db.get_setting("goal_type", "general"),
-        suggestions=result["suggestions"],
-        suggestion_context=result["context"],
         upcoming_events=db.get_events(include_past=False),
     )
 
@@ -136,7 +132,7 @@ def activities():
 
 @app.route("/suggestions")
 def suggestions_page():
-    return redirect(url_for("training") + "?tab=workouts")
+    return redirect(url_for("dashboard"))   # today's suggestion lives on Today
 
 @app.route("/health")
 def health():
