@@ -8,13 +8,21 @@ let GR_SHOE_ONLY = null;       // Runs list: only runs in this shoe (click a sho
 const GR_SHOE_STYLES = {cutout: 'A · Cut-out', white: 'B · White card', glow: 'C · Cut-out + glow', banner: 'D · Photo banner'};
 
 function grShoeIcon(s, size = 44) {
-  if (s && s.photo_url) return `<img loading="lazy" decoding="async" class="shoe-photo${s.keep_bg ? ' keep-bg' : ''}" src="${grEsc(s.photo_url)}" data-src="${grEsc(s.photo_url)}" alt="" style="width:${size}px;height:${size}px;"${s.keep_bg ? '' : ' onload="grCutout(this)"'}>`;
+  if (s && s.photo_url) return `<img loading="lazy" decoding="async" class="shoe-photo${s.keep_bg ? ' keep-bg' : ''}" src="${grEsc(s.photo_url)}" data-src="${grEsc(s.photo_url)}" alt="" style="width:${size}px;height:${size}px;"${s.keep_bg ? '' : ' onload="grCutout(this)"'}
+    data-c1="${grEsc(s.color1 || '')}" data-c2="${grEsc(s.color2 || '')}" data-size="${size}" onerror="grShoeImgFail(this)">`;
   const c1 = (s && s.color1) || '#64748b', c2 = (s && s.color2) || '#e2e8f0';
   return `<svg class="shoe-icon" viewBox="0 0 64 40" width="${size}" height="${Math.round(size * 0.62)}" aria-hidden="true">
     <path d="M4 30 C4 22 8 18 14 16 L24 8 C27 6 30 7 31 10 L33 15 C40 16 50 19 56 23 C60 25 61 28 60 31 Z" fill="${c1}"/>
     <path d="M24 9 L29 17 M20 12 L25 19 M16 15 L21 21" stroke="${c2}" stroke-width="2" stroke-linecap="round"/>
     <path d="M3 30 H61 C61 34 59 36 55 36 H7 C4 36 3 34 3 30 Z" fill="${c2}"/>
   </svg>`;
+}
+
+// A photo that won't load (e.g. its file is gone) → the coloured shoe icon instead
+function grShoeImgFail(img) {
+  const tmp = document.createElement('span');
+  tmp.innerHTML = grShoeIcon({color1: img.dataset.c1, color2: img.dataset.c2}, +img.dataset.size || 44);
+  img.replaceWith(tmp.firstElementChild);
 }
 
 // ── Tidy product photos: remove the background and trim to the shoe ───────────
@@ -193,7 +201,7 @@ function showShoeRuns(id) {
 
 // ── Picker on a run card ──────────────────────────────────────────────────────
 function grShoePicker(a) {
-  if (!GR_SHOES) return '';
+  if (!GR_SHOES || !GR_SHOES.length) return '';     // no shoes at all: no picker on runs
   const cur = GR_SHOES.find(s => s.id === a.shoe_id);
   const opts = GR_SHOES.filter(s => !s.retired || s.id === a.shoe_id)
     .map(s => `<option value="${s.id}"${s.id === a.shoe_id ? ' selected' : ''}>${grEsc(s.name)}${s.retired ? ' (retired)' : ''}</option>`).join('');
@@ -297,10 +305,9 @@ function renderShoes() {
      <button class="btn btn-secondary btn-sm" onclick="showShoeRuns(${only.id})">Show all runs</button></p>`);
   const showRetired = document.getElementById('shoesShowRetired').checked;
   const list = GR_SHOES.filter(s => showRetired || !s.retired);
-  if (!GR_SHOES.length) {
-    el.innerHTML = `<p class="muted">No shoes yet. Add them in Strava or Garmin Connect, then press <em>Refresh history</em>.</p>`;
-    return;
-  }
+  // No shoes at all (none in Strava or Garmin): hide the card; it comes back once a sync finds some
+  document.getElementById('shoesCard').style.display = GR_SHOES.length ? '' : 'none';
+  if (!GR_SHOES.length) return;
   el.innerHTML = list.map(shoeTile).join('') || '<p class="muted">All your shoes are retired.</p>';
 }
 
