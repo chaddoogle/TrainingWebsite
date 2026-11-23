@@ -316,6 +316,13 @@ def api_activities():
     limit = max(1, min(200, int(request.args.get("limit", 20))))
     offset = max(0, int(request.args.get("offset", 0)))
     activity_type = request.args.get("type")
+    if request.args.get("shoe_issues"):
+        # Only runs with no shoe or a Strava/Garmin mismatch (Shoes card filter)
+        conn = db.get_db()
+        allrows = [dict(r) for r in conn.execute("SELECT * FROM activities WHERE type = 'Run' ORDER BY date DESC")]
+        conn.close()
+        bad = [r for r in shoes.annotate(allrows) if r["shoe_issue"]]
+        return jsonify({"activities": bad[offset:offset + limit], "total": len(bad)})
     rows = db.get_activities(limit=limit, offset=offset, activity_type=activity_type)
     for r in rows:
         if r.get("relative_effort") is None and r.get("type") == "Run":
@@ -331,6 +338,7 @@ def api_activities():
 @app.route("/api/shoes")
 def api_shoes():
     return jsonify({"ok": True, "shoes": shoes.list_shoes(), "strava_can_write": shoes.strava_can_write(),
+                    "issues": shoes.shoe_issue_counts(),
                     "strava": strava.is_connected(), "garmin": garmin.is_connected()})
 
 

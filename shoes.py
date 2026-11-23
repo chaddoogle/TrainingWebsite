@@ -76,6 +76,18 @@ def _norm(name):
     return re.sub(r"[^a-z0-9]", "", (name or "").lower())
 
 
+def _same_pair(strava_name, strava_nick, garmin_name):
+    """Strava says "ASICS Novablast 6 Toothless", Garmin just "Toothless": same pair if the names
+    match, Garmin's is Strava's nickname, or one name contains the other (4+ letters)."""
+    s, n, g = _norm(strava_name), _norm(strava_nick), _norm(garmin_name)
+    if not g or not s:
+        return False
+    if s == g or (n and n == g):
+        return True
+    short, long_ = sorted((s, g), key=len)
+    return len(short) >= 4 and short in long_
+
+
 # ── Strava ───────────────────────────────────────────────────────────────────
 
 def strava_can_write():
@@ -100,7 +112,7 @@ def _strava_shoes():
         r = requests.get(f"{strava.STRAVA_API_BASE}/athlete", headers=h, timeout=15)
         r.raise_for_status()
         for s in r.json().get("shoes") or []:
-            out[s["id"]] = {"id": s["id"], "name": s.get("name") or s.get("nickname") or "Shoe",
+            out[s["id"]] = {"id": s["id"], "name": s.get("name") or s.get("nickname") or "Shoe", "nick": s.get("nickname"),
                             "km": round((s.get("distance") or 0) / 1000, 1), "retired": bool(s.get("retired"))}
     except Exception as e:
         print(f"[shoes] strava athlete: {e}")
@@ -114,11 +126,36 @@ def _strava_shoes():
             r = requests.get(f"{strava.STRAVA_API_BASE}/gear/{gid}", headers=h, timeout=15)
             r.raise_for_status()
             g = r.json()
-            out[gid] = {"id": gid, "name": g.get("name") or "Shoe", "km": round((g.get("distance") or 0) / 1000, 1),
+            out[gid] = {"id": gid, "name": g.get("name") or "Shoe", "nick": g.get("nickname"),
+                        "km": round((g.get("distance") or 0) / 1000, 1),
                         "retired": bool(g.get("retired"))}
         except Exception as e:
             print(f"[shoes] strava gear {gid}: {e}")
     return list(out.values())
+
+
+def _strava_backfill_gear():
+    """Which shoe every past Strava run used (the whole history, 200 runs per request)."""
+    import strava
+    tok = _strava_token()
+    if not tok:
+        return 0
+    h = {"Authorization": f"Bearer {tok}"}
+    pairs, page = [], 1
+    while True:
+        r = requests.get(f"{strava.STRAVA_API_BASE}/athlete/activities", headers=h,
+                         params={"per_page": 200, "page": page}, timeout=20)
+        r.raise_for_status()
+        acts = r.json()
+        pairs += [(a.get("gear_id"), a["id"]) for a in acts if a.get("type") in ("Run", "TrailRun", "VirtualRun")]
+        if len(acts) < 200:
+            break
+        page += 1
+    conn = db.get_db()
+    conn.executemany("UPDATE activities SET strava_gear_id = ? WHERE strava_id = ?", pairs)
+    conn.commit()
+    conn.close()
+    return sum(1 for g, _ in pairs if g)
 
 
 def _strava_set_gear(strava_id, gear_id):
@@ -211,13 +248,18 @@ def sync():
     import strava
     import garmin
     out = {"strava": 0, "garmin": 0}
+    if strava.is_connected():
+        try:
+            out["strava_runs_with_shoe"] = _strava_backfill_gear()
+        except Exception as e:
+            print(f"[shoes] strava history: {e}")
     conn = db.get_db()
     if strava.is_connected():
         for s in _strava_shoes():
             row = conn.execute("SELECT id FROM shoes WHERE strava_gear_id = ?", (s["id"],)).fetchone()
-            if not row:   # same name as a Garmin-only shoe → same pair
+            if not row:   # same pair as a Garmin-only shoe?
                 row = next((r for r in conn.execute("SELECT id, garmin_name FROM shoes WHERE strava_gear_id IS NULL")
-                            if _norm(r["garmin_name"]) == _norm(s["name"])), None)
+                            if _same_pair(s["name"], s.get("nick"), r["garmin_name"])), None)
             if row:
                 conn.execute("UPDATE shoes SET strava_gear_id=?, strava_name=?, strava_km=?, "
                              "retired=CASE WHEN ? THEN 1 ELSE retired END WHERE id=?",
@@ -230,8 +272,8 @@ def sync():
         for g in _garmin_shoes():
             row = conn.execute("SELECT id FROM shoes WHERE garmin_uuid = ?", (g["uuid"],)).fetchone()
             if not row:
-                row = next((r for r in conn.execute("SELECT id, strava_name FROM shoes WHERE garmin_uuid IS NULL")
-                            if _norm(r["strava_name"]) == _norm(g["name"])), None)
+                row = next((r for r in conn.execute("SELECT id, strava_name FROM shoes WHERE garmin_uuid IS NULL AND strava_gear_id IS NOT NULL")
+                            if _same_pair(r["strava_name"], None, g["name"])), None)
             if row:
                 conn.execute("UPDATE shoes SET garmin_uuid=?, garmin_name=?, garmin_km=COALESCE(?, garmin_km) WHERE id=?",
                              (g["uuid"], g["name"], g["km"], row["id"]))
@@ -246,7 +288,51 @@ def sync():
     _apply_colourways(conn)
     conn.commit()
     conn.close()
+    out["paired"] = _auto_pair()
+    if garmin.is_connected():
+        db.set_setting("shoes_garmin_synced", "1")   # Garmin's side of each run is now known
+        out["garmin_fixed"] = _strava_wins()
     return out
+
+
+def _auto_pair():
+    """Merge Strava-only and Garmin-only rows that are the same pair (e.g. from before name matching improved)."""
+    conn = db.get_db()
+    s_only = conn.execute("SELECT id, strava_name FROM shoes WHERE strava_gear_id IS NOT NULL AND garmin_uuid IS NULL").fetchall()
+    g_only = conn.execute("SELECT id, garmin_name FROM shoes WHERE garmin_uuid IS NOT NULL AND strava_gear_id IS NULL").fetchall()
+    conn.close()
+    n, used = 0, set()
+    for s in s_only:
+        g = next((g for g in g_only if g["id"] not in used and _same_pair(s["strava_name"], None, g["garmin_name"])), None)
+        if g:
+            used.add(g["id"])
+            update_shoe(s["id"], {"pair_with": g["id"]})
+            n += 1
+    return n
+
+
+STRAVA_WINS_PER_SYNC = 60   # Garmin changes per sync (each takes a few calls); the rest happen next time
+
+
+def _strava_wins():
+    """Strava is the more accurate record: where a run has a shoe on Strava and Garmin has a
+    different one (or none), set Garmin to match. Returns how many runs were changed."""
+    conn = db.get_db()
+    rows = conn.execute("""SELECT a.id, a.garmin_id, a.garmin_gear_uuid, s.garmin_uuid
+                           FROM activities a JOIN shoes s ON s.strava_gear_id = a.strava_gear_id
+                           WHERE a.garmin_id IS NOT NULL AND s.garmin_uuid IS NOT NULL
+                             AND (a.garmin_gear_uuid IS NULL OR a.garmin_gear_uuid != s.garmin_uuid)
+                           ORDER BY a.date DESC LIMIT ?""", (STRAVA_WINS_PER_SYNC,)).fetchall()
+    conn.close()
+    fixed = 0
+    for r in rows:
+        try:
+            _garmin_set_gear(r["garmin_id"], r["garmin_uuid"])
+            _set_col(r["id"], "garmin_gear_uuid", r["garmin_uuid"])
+            fixed += 1
+        except Exception as e:
+            print(f"[shoes] garmin fix for run {r['id']}: {e}")
+    return fixed
 
 
 def list_shoes():
@@ -281,11 +367,51 @@ def _index():
 
 
 def annotate(activities):
-    """Add shoe_id to each activity dict."""
+    """Add shoe_id and shoe_issue to each activity dict.
+
+    shoe_issue: "none"      — no shoe on Strava or Garmin
+                "conflict"  — Strava and Garmin have different shoes
+                "partial"   — the run is on both but only one has a shoe
+                None        — fine
+    Garmin's side only counts once the Shoes sync has read Garmin (shoes_garmin_synced)."""
     idx = _index()
+    garmin_known = db.get_setting("shoes_garmin_synced") == "1"
+    names = {s["id"]: s["name"] for s in _names()}
     for a in activities:
-        a["shoe_id"] = shoe_for_run(a, idx)
+        st = idx["strava"].get(a.get("strava_gear_id"))
+        gm = idx["garmin"].get(a.get("garmin_gear_uuid"))
+        a["shoe_id"] = st or gm
+        a["shoe_strava"], a["shoe_garmin"] = names.get(st), names.get(gm)
+        on_strava, on_garmin = bool(a.get("strava_id")), bool(a.get("garmin_id")) and garmin_known
+        issue = None
+        if not (on_strava or a.get("garmin_id")):
+            issue = None                                  # manual run: nothing to set
+        elif not st and not gm:
+            issue = "none"
+        elif st and gm and st != gm:
+            issue = "conflict"
+        elif on_strava and on_garmin and bool(st) != bool(gm):
+            issue = "partial"
+        a["shoe_issue"] = issue
     return activities
+
+
+def _names():
+    conn = db.get_db()
+    rows = [dict(r) for r in conn.execute("SELECT id, name FROM shoes")]
+    conn.close()
+    return rows
+
+
+def shoe_issue_counts():
+    conn = db.get_db()
+    rows = [dict(r) for r in conn.execute("SELECT * FROM activities WHERE type = 'Run'")]
+    conn.close()
+    out = {"none": 0, "conflict": 0, "partial": 0}
+    for a in annotate(rows):
+        if a["shoe_issue"]:
+            out[a["shoe_issue"]] += 1
+    return out
 
 
 def set_run_shoe(activity_id, shoe_id):

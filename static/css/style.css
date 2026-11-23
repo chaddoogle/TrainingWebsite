@@ -648,3 +648,8 @@ button.sleep-col, button.bal-col { background: none; border: none; padding: 0; f
 .run-shoe-icon .shoe-photo { border-radius: 4px; }
 .run-shoe-select { background: transparent; border: 1px solid var(--border); color: var(--text); border-radius: 6px; padding: 0.2rem 0.4rem; font-size: 0.85rem; max-width: 15rem; }
 .run-shoe-msg { font-size: 0.78rem; }
+.run-card.shoe-missing { border-color: rgba(239, 68, 68, 0.55); }
+.run-card.shoe-conflict { border-color: rgba(245, 158, 11, 0.65); }
+.shoe-flag { color: #f59e0b; }
+.run-card.shoe-missing .shoe-flag { color: #ef4444; }
+.shoe-issues { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }

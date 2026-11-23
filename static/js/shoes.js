@@ -3,6 +3,7 @@
 
 let GR_SHOES = null;           // [{id, name, km, photo_url, color1, color2, ...}]
 let GR_SHOES_INFO = {};
+let GR_SHOE_FILTER = false;    // Runs list: only runs with no shoe / a Strava–Garmin mismatch
 
 function grShoeIcon(s, size = 44) {
   if (s && s.photo_url) return `<img class="shoe-photo" src="${grEsc(s.photo_url)}" alt="" style="width:${size}px;height:${size}px;">`;
@@ -25,8 +26,16 @@ function grShoePicker(a) {
     <select class="run-shoe-select" onchange="grSetRunShoe(${a.id}, this)" title="Change the shoe on Strava and Garmin">
       <option value=""${cur ? '' : ' selected'}>${cur ? 'No shoe' : 'No shoe set'}</option>${opts}
     </select>
-    <span class="run-shoe-msg muted"></span>
+    <span class="run-shoe-msg muted">${grShoeIssueText(a)}</span>
   </div>`;
+}
+
+function grShoeIssueText(a) {
+  if (a.shoe_issue === 'none') return '<span class="shoe-flag">⚠ No shoe on Strava or Garmin</span>';
+  if (a.shoe_issue === 'conflict') return `<span class="shoe-flag">⚠ Strava: ${grEsc(a.shoe_strava)} · Garmin: ${grEsc(a.shoe_garmin)} — pick one to fix both</span>`;
+  if (a.shoe_issue === 'partial') return `<span class="shoe-flag">⚠ Only on ${a.shoe_strava ? 'Strava' : 'Garmin'}</span>
+    <button class="btn btn-secondary btn-sm" onclick="grSetRunShoe(${a.id}, document.querySelector('#runShoe${a.id} select'))">Set on both</button>`;
+  return '';
 }
 
 async function grSetRunShoe(activityId, sel) {
@@ -45,6 +54,8 @@ async function grSetRunShoe(activityId, sel) {
   msg.classList.toggle('is-bad', !r.ok);
   if (r.ok) {
     sel.dataset.prev = sel.value;
+    const card = box.closest('.run-card');
+    if (card && Object.values(r.results || {}).every(v => v === 'ok')) card.classList.remove('shoe-missing', 'shoe-conflict');
     const s = GR_SHOES.find(x => x.id === +sel.value);
     box.querySelector('.run-shoe-icon').innerHTML = grShoeIcon(s, 28);
     loadShoes(false);   // mileage changed
@@ -79,10 +90,18 @@ function renderShoes() {
   const el = document.getElementById('shoesList');
   if (!el || !GR_SHOES) return;
   const info = GR_SHOES_INFO;
+  const iss = info.issues || {};
+  const nIss = (iss.none || 0) + (iss.conflict || 0) + (iss.partial || 0);
   document.getElementById('shoesNotice').innerHTML =
-    info.strava && !info.strava_can_write
+    (info.strava && !info.strava_can_write
       ? `<p class="why-line">To change shoes on Strava from here, <a href="/auth/strava">reconnect Strava</a> and allow editing activities (Garmin works already).</p>`
-      : '';
+      : '')
+    + (nIss || GR_SHOE_FILTER
+      ? `<p class="why-line shoe-issues">${nIss ? `<span class="shoe-flag">⚠ ${[iss.none ? `${iss.none} run${iss.none === 1 ? '' : 's'} with no shoe` : '',
+            iss.conflict ? `${iss.conflict} where Strava and Garmin disagree` : '',
+            iss.partial ? `${iss.partial} set on only one app` : ''].filter(Boolean).join(' · ')}</span>` : 'All runs have a shoe ✓'}
+         <button class="btn btn-secondary btn-sm" onclick="toggleShoeFilter()">${GR_SHOE_FILTER ? 'Show all runs' : 'Show only these'}</button></p>`
+      : '');
   const showRetired = document.getElementById('shoesShowRetired').checked;
   const list = GR_SHOES.filter(s => showRetired || !s.retired);
   if (!GR_SHOES.length) {
@@ -130,6 +149,12 @@ function shoeTile(s) {
       </div>
     </details>
   </div>`;
+}
+
+function toggleShoeFilter() {
+  GR_SHOE_FILTER = !GR_SHOE_FILTER;
+  renderShoes();
+  if (typeof loadActivities === 'function') loadActivities(0);
 }
 
 async function shoeReq(id, url, opts) {
