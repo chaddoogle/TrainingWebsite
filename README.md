@@ -18,8 +18,8 @@ It's a single-user app that runs locally at http://localhost:5000. Your data sta
 You need Python 3.10 or newer.
 
 ```bash
-git clone -b triathlon https://github.com/chaddoogle/george-runs.git    # or -b main
-cd george-runs
+git clone -b triathlon https://github.com/chaddoogle/TrainingWebsite.git    # or -b main
+cd TrainingWebsite
 python3 -m venv venv
 source venv/bin/activate          # Windows: venv\Scripts\activate
 pip install -r requirements.txt
@@ -76,7 +76,7 @@ Both start the app hidden when you log in, and log to `george-runs.log`.
 The two branches share everything except their own `sports/<plugin>/` folder. To pull the other branch's shared changes (running, strength, sync, fixes…) without its sport code:
 
 ```bash
-git remote add upstream https://github.com/chaddoogle/george-runs.git   # once (the other person's repo)
+git remote add upstream https://github.com/chaddoogle/TrainingWebsite.git   # once (the other person's repo)
 git fetch upstream
 bash tools/pull-shared.sh upstream/main        # on triathlon: George's shared changes
 bash tools/pull-shared.sh upstream/triathlon   # on main: the triathlon branch's shared changes
