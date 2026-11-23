@@ -328,33 +328,6 @@ def estimate(end=None):
 _cache = {}
 
 
-def predict_distances(metres_by_name):
-    """Estimated time now for each distance (name → metres), worked back from today's blended
-    marathon estimate: marathon → half with the mileage ratio (minus the long-run durability
-    allowance, which only applies to the marathon), half → shorter distances with your
-    personal fade exponent, and between half and marathon along the same curve.
-    Returns {name: seconds}; sprints under 1 km aren't estimated (the formula doesn't hold)."""
-    best, _, weekly = estimate()
-    if not best:
-        return {}
-    longest = max((r["distance_km"] for r in _runs(date.today(), 42)), default=0)
-    half = best / durability_factor(longest) / half_to_marathon_ratio(weekly)
-    k = personal_fade()
-    k_long = math.log(best / half) / math.log(MARATHON_KM / HALF_KM)
-    out = {}
-    for name, m in metres_by_name.items():
-        km = m / 1000
-        if km < 1:
-            continue
-        if km >= MARATHON_KM - 0.1:
-            out[name] = best
-        elif km <= HALF_KM:
-            out[name] = half * (km / HALF_KM) ** k
-        else:
-            out[name] = half * (km / HALF_KM) ** k_long
-    return {n: round(s) for n, s in out.items()}
-
-
 def cached_best():
     """Today's best estimate, recomputed at most every 10 minutes (the plan asks often)."""
     import time

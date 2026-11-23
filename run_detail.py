@@ -301,8 +301,8 @@ def pbs():
     conn.close()
     year_ago = (date.today() - timedelta(days=365)).isoformat()
     try:
-        import marathon
-        est = marathon.predict_distances(PB_METRES)
+        import predict
+        est = predict.estimates(PB_METRES)
     except Exception as e:
         print(f"[pbs] estimates: {e}")
         est = {}
@@ -314,12 +314,13 @@ def pbs():
         best = mine[0]
         recent = next((r for r in mine if r["date"] >= year_ago), None)
         board.append({"name": name, "metres": PB_METRES.get(name), "best": best, "year_best": recent,
-                      "count": len(mine), "estimate": est.get(name)})
+                      "count": len(mine), "estimate": (est.get(name) or {}).get("seconds"),
+                      "estimate_sources": (est.get(name) or {}).get("sources", [])})
     # Distances you haven't run a best effort at yet still get an estimate
     for name in PB_DISTANCES:
         if name in est and not any(b["name"] == name for b in board):
             board.append({"name": name, "metres": PB_METRES[name], "best": None, "year_best": None,
-                          "count": 0, "estimate": est[name]})
+                          "count": 0, "estimate": est[name]["seconds"], "estimate_sources": est[name]["sources"]})
     board.sort(key=lambda b: PB_DISTANCES.index(b["name"]))
     return {"pbs": board, "runs_to_scan": left}
 

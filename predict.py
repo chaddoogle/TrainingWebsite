@@ -1,0 +1,146 @@
+"""
+Race-time estimates for each PB distance, each worked out on its own evidence
+(not from the marathon estimate):
+
+  - Best efforts (Strava) in the last 12 weeks at that distance — the strongest signal —
+    and at other distances, scaled with your personal fade (Riegel exponent); the further
+    the distance, the less it counts. Older efforts count less.
+  - Races / time trials (entered, or runs named like a race / parkrun), scaled the same way.
+  - Garmin's race predictor (5K, 10K, half, marathon), interpolated for distances between.
+  - Lactate threshold pace (Garmin) ≈ the pace you could hold for about an hour, so it counts
+    most for distances that take ~40–90 minutes.
+  - The marathon keeps its own full estimate (marathon.estimate()).
+
+estimates(metres_by_name) → {name: {"seconds": s, "sources": [{"label", "seconds", "weight"}]}}
+"""
+
+import json
+import math
+from datetime import date, timedelta
+
+import database as db
+
+WINDOW_DAYS = 84
+
+
+def _scale(t, d_from, d_to, k):
+    """Riegel: time at d_to from a time at d_from (km). Past the half, a gentler 1.06 plus
+    the fade already in the half."""
+    half = 21.0975
+    if d_to <= half or d_from >= half:
+        return t * (d_to / d_from) ** k
+    return t * (half / d_from) ** k * (d_to / half) ** 1.08
+
+
+def _closeness(d_from, d_to):
+    """1 for the same distance, falling off as the distances get further apart."""
+    return math.exp(-abs(math.log(d_to / d_from)) * 1.3)
+
+
+def _age_factor(day):
+    age_w = (date.today() - date.fromisoformat(day)).days / 7
+    return max(0.35, 1 - age_w / 12)
+
+
+def _efforts():
+    since = (date.today() - timedelta(days=WINDOW_DAYS)).isoformat()
+    conn = db.get_db()
+    try:
+        rows = [dict(r) for r in conn.execute(
+            """SELECT b.name, b.distance_m, MIN(b.elapsed_sec) AS sec, b.date FROM best_efforts b
+               WHERE b.date >= ? AND b.distance_m >= 1000 GROUP BY b.name""", (since,))]
+    except Exception:
+        rows = []
+    conn.close()
+    return rows
+
+
+def _races():
+    import marathon
+    end = date.today()
+    out = [(r["date"], r["distance_km"], r["time_sec"], r.get("name") or "Race")
+           for r in marathon.get_results(days=WINDOW_DAYS)]
+    out += [(r["date"], r["distance_km"], r["duration_sec"], r["name"]) for r in marathon._runs(end)
+            if marathon._is_race_name(r.get("name")) and r["distance_km"] >= 3]
+    return [r for r in out if (end - date.fromisoformat(r[0])).days <= WINDOW_DAYS]
+
+
+def _garmin():
+    try:
+        g = json.loads(db.get_setting("garmin_race_predictions", "") or "null") or {}
+    except ValueError:
+        return []
+    if not g or (date.today() - date.fromisoformat(g["date"][:10])).days > 21:
+        return []
+    pts = [(5.0, g.get("5k")), (10.0, g.get("10k")), (21.0975, g.get("half")), (42.195, g.get("marathon"))]
+    return [(d, float(t)) for d, t in pts if t]
+
+
+def _garmin_at(pts, km):
+    """Garmin's prediction at km: exact, or log-log between the two nearest predictions."""
+    if not pts:
+        return None
+    for d, t in pts:
+        if abs(d - km) < 0.05:
+            return t
+    lo = [p for p in pts if p[0] < km]
+    hi = [p for p in pts if p[0] > km]
+    if lo and hi:
+        (d1, t1), (d2, t2) = lo[-1], hi[0]
+        e = math.log(t2 / t1) / math.log(d2 / d1)
+        return t1 * (km / d1) ** e
+    return None    # outside Garmin's range: the other sources cover it
+
+
+def estimates(metres_by_name):
+    import marathon
+    k = marathon.personal_fade()
+    efforts, races, gpts = _efforts(), _races(), _garmin()
+    lt = None
+    try:
+        import fitness
+        snap = fitness.latest(max_age_days=30)
+        lt = snap and (snap.get("lactate") or {}).get("pace")
+    except Exception:
+        pass
+    out = {}
+    for name, metres in metres_by_name.items():
+        km = metres / 1000
+        if km < 1:
+            continue                     # sprints: the formulas don't hold
+        if km >= 42:
+            best, srcs, _ = marathon.estimate()
+            if best:
+                tot = sum(s["weight"] for s in srcs) or 1
+                out[name] = {"seconds": round(best),
+                             "sources": [{"label": s["label"], "seconds": round(s["seconds"]), "weight": round(s["weight"] / tot * 100)}
+                                         for s in sorted(srcs, key=lambda s: -s["weight"])]}
+            continue
+        srcs = []
+        for e in efforts:
+            d = e["distance_m"] / 1000
+            w = 2.5 * _closeness(d, km) * _age_factor(e["date"])
+            if w < 0.15:
+                continue
+            srcs.append({"label": f"Best {e['name']} ({e['date'][5:]})" if abs(d - km) > 0.05 else f"Your best {e['name']} lately",
+                         "seconds": _scale(e["sec"], d, km, k), "weight": w})
+        for day, d, t, rname in races:
+            w = 3 * _closeness(d, km) * _age_factor(day)
+            if w >= 0.15:
+                srcs.append({"label": f"{rname} ({d:g} km, {day[5:]})", "seconds": _scale(t, d, km, k), "weight": w})
+        g = _garmin_at(gpts, km)
+        if g:
+            srcs.append({"label": "Garmin race predictor", "seconds": g, "weight": 2.0})
+        if lt:
+            hour_km = 3600 / lt                      # distance you'd cover in an hour at LT pace
+            t = 3600 * (km / hour_km) ** k
+            w = 1.2 * _closeness(hour_km, km)
+            if w >= 0.15:
+                srcs.append({"label": "Lactate threshold (Garmin)", "seconds": t, "weight": w})
+        if not srcs:
+            continue
+        tot = sum(s["weight"] for s in srcs)
+        out[name] = {"seconds": round(sum(s["seconds"] * s["weight"] for s in srcs) / tot),
+                     "sources": [{**s, "seconds": round(s["seconds"]), "weight": round(s["weight"] / tot * 100)}
+                                 for s in sorted(srcs, key=lambda s: -s["weight"])]}
+    return out
