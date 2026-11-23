@@ -645,6 +645,10 @@ def api_suggestions():
             result["clothing"] = weather.clothing(day, result["suggestions"][0])
         except Exception as e:
             print(f"[weather] {e}")
+        try:
+            result["shoe"] = shoes.suggest_for(day, result["suggestions"][0], result.get("clothing"))
+        except Exception as e:
+            print(f"[shoes] {e}")
     return jsonify(result)
 
 
@@ -805,6 +809,7 @@ def api_week():
         wp = _plan.week_plan(monday)
         if wp:
             by_plan = {x["date"]: x for x in wp.pop("days")}
+            prev_shoe = None      # first future day: your last actual run; then the plan's own picks
             for d in days:
                 x = by_plan.get(d["date"], {})
                 d["plan"] = x.get("workout")
@@ -815,6 +820,14 @@ def api_week():
                         d["plan_clothing"] = weather.clothing(_date_cls.fromisoformat(d["date"]), d["plan"])
                     except Exception as e:
                         print(f"[weather] {e}")
+                    try:
+                        d["plan_shoe"] = shoes.suggest_for(_date_cls.fromisoformat(d["date"]), d["plan"],
+                                                           d.get("plan_clothing"), prev_shoe)
+                        prev_shoe = (d["plan_shoe"] or {}).get("shoe_id") or 0
+                    except Exception as e:
+                        print(f"[shoes] {e}")
+                elif d["date"] >= _date_cls.today().isoformat():
+                    prev_shoe = 0     # no run that day: every pair has had a rest
             plan_summary = wp
     except Exception as e:
         print(f"[plan] {e}")

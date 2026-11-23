@@ -20,6 +20,13 @@ function wearBlock(c, compact) {
   </div>`;
 }
 
+// Which shoes to wear (shoes.suggest_for)
+function shoeLine(s) {
+  if (!s) return '';
+  return `<div class="shoe-line">👟 <span class="eyebrow">Shoes</span> <strong>${grEsc(s.nick || s.name)}</strong>`
+    + `${s.model ? ` <span class="muted">${grEsc(s.model)}</span>` : ''}<div class="muted shoe-line-why">${grEsc(s.why)}</div></div>`;
+}
+
 function gymTimeLine(g) {
   if (!g) return '';
   if (!g.time) return `<p class="why-line" style="margin:0.3rem 0;">🕒 ${grEsc(g.why)}</p>`;
@@ -73,7 +80,7 @@ async function loadTodayPlan() {
     ${s.target_hr ? `<div class="plan-line">♥ ${grEsc(s.target_hr)}</div>` : ''}
     <p class="plan-desc">${grEsc(s.description)}</p>
     ${whyLine(s.why)}
-    ${wearBlock(data.clothing, true)}
+    ${wearBlock(data.clothing, true)}${shoeLine(data.shoe)}
     <a href="/training?tab=calendar" class="btn btn-ghost btn-sm">Plan it on the calendar →</a>`;
 }
 
@@ -254,7 +261,7 @@ async function renderDayDetail(dateStr) {
         <div class="plan-big" style="font-size:1.6rem;">${pw.distance_km}<small> km</small></div>
         ${pw.target_pace ? `<div class="plan-line">${grEsc(pw.target_pace)}</div>` : ''}
         ${pw.target_hr ? `<div class="plan-line">♥ ${grEsc(pw.target_hr)}</div>` : ''}
-        <p class="plan-desc" style="margin-bottom:0;">${grEsc(pw.description)}</p>${whyLine(pw.why)}${wearBlock(d.plan_clothing)}</div></div>`;
+        <p class="plan-desc" style="margin-bottom:0;">${grEsc(pw.description)}</p>${whyLine(pw.why)}${wearBlock(d.plan_clothing)}${shoeLine(d.plan_shoe)}</div></div>`;
   }
   if (!isPast && d.plan_strength) {
     const st = d.plan_strength;

@@ -338,6 +338,12 @@ function shoeTile(s) {
         <div class="shoe-field-row">
           <label class="shoe-field inline">Retire at <input type="number" min="100" max="3000" step="50" value="${s.retire_km}" onchange="shoePatch(${s.id}, {retire_km: +this.value})" style="width:5.5rem;"> km</label>
           <label class="shoe-field inline"><input type="checkbox" ${s.retired ? 'checked' : ''} onchange="shoePatch(${s.id}, {retired: this.checked})"> Retired</label>
+          </div>
+        <div class="shoe-field-row"><span class="shoe-field">Use for</span>
+          ${Object.entries({easy: 'Easy', long: 'Long', speed: 'Speed', race: 'Race', trail: 'Trail / grip'}).map(([k, l]) =>
+            `<label class="shoe-field inline"><input type="checkbox" ${s.roles_list.includes(k) ? 'checked' : ''} onchange="shoeRoles(${s.id}, this)" data-role="${k}"> ${l}</label>`).join('')}
+        </div>
+        <div class="shoe-field-row">
           ${s.photo_url ? `<label class="shoe-field inline" title="Untick if the cut-out looks wrong for this photo"><input type="checkbox" ${s.keep_bg ? '' : 'checked'} onchange="shoePatch(${s.id}, {keep_bg: !this.checked})"> Remove background</label>` : ''}
         </div>
         ${pair}
@@ -364,6 +370,11 @@ async function shoeReq(id, url, opts) {
   renderShoes();
   open.forEach(i => { const t = document.querySelectorAll('.shoe-tile')[i]; if (t) t.querySelector('.shoe-edit').open = true; });
   if (typeof loadActivities === 'function' && document.getElementById('activityList')) loadActivities(currentPage || 0);
+}
+
+function shoeRoles(id, box) {
+  const roles = [...box.closest('.shoe-field-row').querySelectorAll('input[data-role]')].filter(i => i.checked).map(i => i.dataset.role);
+  return shoePatch(id, {roles});
 }
 
 function shoePatch(id, body) {

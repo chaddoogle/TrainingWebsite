@@ -48,7 +48,8 @@ def init_table():
     for sql in ("ALTER TABLE activities ADD COLUMN strava_gear_id TEXT",
                 "ALTER TABLE activities ADD COLUMN garmin_gear_uuid TEXT",
                 "ALTER TABLE activities ADD COLUMN shoe_other INTEGER DEFAULT 0",
-                "ALTER TABLE shoes ADD COLUMN keep_bg INTEGER DEFAULT 0"):   # 1 = show the photo as it is   # wore something not in the list
+                "ALTER TABLE shoes ADD COLUMN keep_bg INTEGER DEFAULT 0",    # 1 = show the photo as it is
+                "ALTER TABLE shoes ADD COLUMN roles TEXT"):                  # what the pair is for (see ROLES)   # wore something not in the list
         try:
             conn.execute(sql)
         except Exception:
@@ -373,6 +374,7 @@ def list_shoes():
     conn.close()
     for s in rows:
         s["nick"], s["model"] = _split_name(s)
+        s["roles_list"] = roles_for(s)
         s["km"] = max(s["strava_km"] or 0, s["garmin_km"] or 0)
         s["runs"], s["last_used"] = counts.get(s["id"], (0, None))
         s["photo_url"] = f"/shoe-photo/{s['photo']}" if s["photo"] else None
@@ -391,6 +393,112 @@ def _split_name(s):
         model = (name[:i] + name[i + len(nick):]).strip(" -·–")
         return name[i:i + len(nick)], model or None
     return name, None
+
+
+# ── Which shoes for which run ─────────────────────────────────────────────────
+ROLES = {"easy": "Easy", "long": "Long", "speed": "Speed", "race": "Race", "trail": "Trail / grip"}
+MODEL_ROLES = [   # first match wins; you can change a pair's roles under Edit
+    (r"prodig|speedgoat|peregrine|cascadia|trabuco|terrex|hierro|torrent|mafate|xa pro|speedcross|sense ride|bushido|jackal|akasha|trail|gtx", "trail"),
+    (r"vaporfly|alphafly|metaspeed|adios pro|endorphin pro|rc elite|hyperion elite|sc elite|fast-r|deviate elite|carbon x", "race,speed"),
+    (r"novablast|boston|endorphin speed|tempo|rebel|magic speed|hyperion|pegasus plus|zoom fly|sc trainer|deviate nitro", "easy,long,speed"),
+    (r"ghost|glycerin|nimbus|clifton|bondi|invincible|vomero|triumph|cumulus|ride|pegasus|kayano|gel|1080|more|adrenaline|ultraboost|supernova|evo sl", "easy,long"),
+]
+HARD_TYPES = re.compile(r"tempo|threshold|interval|race|marathon-pace|hill|stride|fartlek|sprint|speed", re.I)
+LONG_TYPES = re.compile(r"long|mileage", re.I)
+TRAIL_TYPES = re.compile(r"trail|off-road|cross.?country|fell", re.I)
+
+
+def roles_for(s):
+    if s.get("roles"):
+        return [r for r in s["roles"].split(",") if r in ROLES]
+    text = f"{s.get('strava_name') or ''} {s.get('garmin_name') or ''} {s.get('name') or ''}".lower()
+    for rx, roles in MODEL_ROLES:
+        if re.search(rx, text):
+            return roles.split(",")
+    return ["easy", "long"]
+
+
+def _last_shoe_before(day):
+    """The shoe on your most recent run before `day` (date), if any."""
+    conn = db.get_db()
+    rows = [dict(r) for r in conn.execute(
+        "SELECT * FROM activities WHERE type = 'Run' AND date < ? ORDER BY date DESC, start_time DESC LIMIT 1",
+        (day.isoformat(),))]
+    conn.close()
+    return annotate(rows)[0].get("shoe_id") if rows else None
+
+
+def suggest_for(day, workout, clothing=None, prev_shoe=None):
+    """Which pair to wear for a planned run: {"shoe_id", "name", "nick", "why"} or None.
+
+    Hard sessions → your speed / race shoes; long runs → the most cushioned pair with
+    miles left; easy runs → spread the miles (nearly-worn pairs only get short easy
+    runs); ice or a wet long run → trail / grip shoes. Avoids yesterday's pair so the
+    foam can recover, and never picks a retired or worn-out pair if there's another."""
+    if not workout or not workout.get("distance_km"):
+        return None
+    pool = [s for s in list_shoes() if not s["retired"]]
+    if not pool:
+        return None
+    kind = workout.get("type") or ""
+    dist = workout.get("distance_km") or 0
+    hard = bool(workout.get("hard")) or bool(HARD_TYPES.search(kind))
+    long_run = bool(LONG_TYPES.search(kind)) or dist >= 16
+    trail = bool(TRAIL_TYPES.search(kind))
+    c = clothing or {}
+    icy = c.get("feels") is not None and c["feels"] <= 0
+    wet = (c.get("rain_chance") or 0) >= 60 or (c.get("rain_mm") or 0) >= 2
+    if prev_shoe is None:
+        prev_shoe = _last_shoe_before(day)
+
+    def score(s):
+        roles = roles_for(s)
+        left = (s["retire_km"] or DEFAULT_RETIRE_KM) - s["km"]
+        sc, why = 0.0, []
+        if trail or icy:
+            sc += 40 if "trail" in roles else -10
+            if "trail" in roles:
+                why.append("ice on the paths, so grip matters" if icy and not trail else "trail run")
+        elif "trail" in roles and not (wet and long_run):
+            sc -= 30            # trail shoes are slow and wear fast on roads
+        if wet and long_run and "trail" in roles and not (trail or icy):
+            sc += 20; why.append("wet long run, so extra grip")
+        if hard:
+            sc += 30 if ("speed" in roles or "race" in roles) else 0
+            if "speed" in roles or "race" in roles:
+                why.append(f"{'race' if 'race' in roles and 'race' in kind.lower() else 'faster'} session")
+            if "race" in roles and "race" not in kind.lower():
+                sc -= 12        # save the carbon racers for races and key sessions
+        elif long_run:
+            sc += 25 if "long" in roles else 0
+            if "long" in roles:
+                why.append("cushioned for the distance")
+        else:
+            sc += 20 if "easy" in roles else 0
+            if "easy" in roles and left >= 150:
+                why.append("an easy run in your everyday pair")
+            if "race" in roles:
+                sc -= 25
+        # mileage left on the pair
+        if left <= 0:
+            sc -= 60; why.append("past its retire distance")
+        elif left < 60:
+            sc += (8 if not hard and not long_run and dist <= 8 else -25)
+            why.append(f"only {round(left)} km left — {'fine for a short easy run' if not hard and not long_run and dist <= 8 else 'save it for short easy runs'}")
+        else:
+            sc += min(left, 600) / 60
+        if s["id"] == prev_shoe:
+            sc -= 12; why.append("worn on your last run")
+        return sc, why
+
+    ranked = sorted(((score(s), s) for s in pool), key=lambda x: -x[0][0])
+    (sc, why), best = ranked[0]
+    good = [w for w in why if not w.startswith("worn on your last") and not w.startswith("past its")]
+    if ranked[1:] and best["id"] != prev_shoe and prev_shoe in {s["id"] for _, s in ranked}:
+        good.append("gives yesterday's pair a rest")
+    return {"shoe_id": best["id"], "name": best["name"], "nick": best["nick"], "model": best["model"],
+            "photo_url": best["photo_url"], "color1": best["color1"],
+            "why": (good[0][0].upper() + "; ".join(good)[1:]) if good else "Your best match for this run"}
 
 
 def shoe_for_run(act, shoes_by=None):
@@ -530,6 +638,8 @@ def update_shoe(shoe_id, data):
         fields["retired"] = 1 if data["retired"] else 0
     if "keep_bg" in data:
         fields["keep_bg"] = 1 if data["keep_bg"] else 0
+    if "roles" in data:
+        fields["roles"] = ",".join(r for r in data["roles"] if r in ROLES) or None
     if fields:
         conn.execute(f"UPDATE shoes SET {', '.join(f'{k} = ?' for k in fields)} WHERE id = ?", (*fields.values(), shoe_id))
     if data.get("pair_with"):

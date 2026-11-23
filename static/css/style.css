@@ -740,3 +740,8 @@ button.sleep-col, button.bal-col { background: none; border: none; padding: 0; f
 .shoe-nick { font-size: 1.15rem; font-weight: 700; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .shoe-field .shoe-name-input { background: var(--surface); border: 1px solid var(--border); color: var(--text); border-radius: 6px; padding: 0.3rem 0.45rem; }
 .shoe-grid.style-white .shoe-nick { color: #111; }
+
+/* Suggested shoes for a run */
+.shoe-line { margin-top: 0.5rem; font-size: 0.9rem; }
+.shoe-line .eyebrow { margin-right: 0.3rem; }
+.shoe-line-why { font-size: 0.78rem; margin-left: 1.4rem; }
