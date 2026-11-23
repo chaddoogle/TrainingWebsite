@@ -344,7 +344,9 @@ def api_shoes():
 
 @app.route("/api/shoes/sync", methods=["POST"])
 def api_shoes_sync():
-    return jsonify({"ok": True, **shoes.sync(), "shoes": shoes.list_shoes()})
+    full = bool((request.get_json(silent=True) or {}).get("full"))
+    return jsonify({"ok": True, **shoes.sync(full=full), "shoes": shoes.list_shoes(),
+                    "issues": shoes.shoe_issue_counts()})
 
 
 @app.route("/api/shoes/<int:shoe_id>", methods=["PATCH"])

@@ -134,17 +134,32 @@ def _strava_shoes():
     return list(out.values())
 
 
-def _strava_backfill_gear():
-    """Which shoe every past Strava run used (the whole history, 200 runs per request)."""
+NEW_MARGIN_H = 6   # "Refresh new" looks back to the last refresh, minus this (late uploads)
+
+
+def _new_since():
+    """Epoch seconds "Refresh new" starts from: the last shoes refresh (a week ago if never)."""
+    try:
+        last = float(db.get_setting("shoes_last_sync") or 0)
+    except ValueError:
+        last = 0
+    return (last - NEW_MARGIN_H * 3600) if last else time.time() - 7 * 86400
+
+
+def _strava_backfill_gear(full=True):
+    """Which shoe each Strava run used: every run (full), or runs since the last refresh."""
     import strava
     tok = _strava_token()
     if not tok:
         return 0
     h = {"Authorization": f"Bearer {tok}"}
     pairs, page = [], 1
+    params = {"per_page": 200}
+    if not full:
+        params["after"] = int(_new_since())
     while True:
         r = requests.get(f"{strava.STRAVA_API_BASE}/athlete/activities", headers=h,
-                         params={"per_page": 200, "page": page}, timeout=20)
+                         params={**params, "page": page}, timeout=20)
         r.raise_for_status()
         acts = r.json()
         pairs += [(a.get("gear_id"), a["id"]) for a in acts if a.get("type") in ("Run", "TrailRun", "VirtualRun")]
@@ -196,8 +211,9 @@ def _garmin_profile_pk(c):
     raise RuntimeError("Couldn't find your Garmin profile id (try: pip install -U garminconnect)")
 
 
-def _garmin_shoes():
-    """[{uuid, name, km, retired, activity_ids}] — running shoes in Garmin Connect."""
+def _garmin_shoes(full=True):
+    """[{uuid, name, km, retired, activity_ids}] — running shoes in Garmin Connect
+    (activity_ids: all of each shoe's runs if full, else its latest 10)."""
     import garmin
     if not garmin.is_connected():
         return []
@@ -217,7 +233,7 @@ def _garmin_shoes():
             pass
         ids = []
         try:
-            ids = [a.get("activityId") for a in (c.get_gear_activities(uuid) or []) if a.get("activityId")]
+            ids = [a.get("activityId") for a in (c.get_gear_activities(uuid, 1000 if full else 10) or []) if a.get("activityId")]
         except Exception as e:
             print(f"[shoes] garmin activities for {name}: {e}")
         out.append({"uuid": uuid, "name": name, "km": km,
@@ -243,14 +259,16 @@ def _garmin_set_gear(garmin_id, uuid):
 
 # ── Sync + list ──────────────────────────────────────────────────────────────
 
-def sync():
-    """Refresh shoe lists from Strava and Garmin and which runs used which shoe."""
+def sync(full=False):
+    """Refresh shoe lists from Strava and Garmin and which runs used which shoe.
+    full=False ("Refresh new", also the automatic sync): only runs since the last refresh.
+    full=True ("Refresh history"): every run, and fix Garmin to match Strava across all of them."""
     import strava
     import garmin
     out = {"strava": 0, "garmin": 0}
     if strava.is_connected():
         try:
-            out["strava_runs_with_shoe"] = _strava_backfill_gear()
+            out["strava_runs_with_shoe"] = _strava_backfill_gear(full)
         except Exception as e:
             print(f"[shoes] strava history: {e}")
     conn = db.get_db()
@@ -269,7 +287,7 @@ def sync():
                              (s["name"], s["id"], s["name"], s["km"], int(s["retired"])))
             out["strava"] += 1
     if garmin.is_connected():
-        for g in _garmin_shoes():
+        for g in _garmin_shoes(full):
             row = conn.execute("SELECT id FROM shoes WHERE garmin_uuid = ?", (g["uuid"],)).fetchone()
             if not row:
                 row = next((r for r in conn.execute("SELECT id, strava_name FROM shoes WHERE garmin_uuid IS NULL AND strava_gear_id IS NOT NULL")
@@ -280,8 +298,9 @@ def sync():
             else:
                 conn.execute("INSERT INTO shoes (name, garmin_uuid, garmin_name, garmin_km, retired) VALUES (?,?,?,?,?)",
                              (g["name"], g["uuid"], g["name"], g["km"], int(g["retired"])))
-            if g["activity_ids"]:
+            if g["activity_ids"] and full:   # full list: runs not in it no longer use this shoe
                 conn.execute("UPDATE activities SET garmin_gear_uuid = NULL WHERE garmin_gear_uuid = ?", (g["uuid"],))
+            if g["activity_ids"]:
                 conn.executemany("UPDATE activities SET garmin_gear_uuid = ? WHERE garmin_id = ?",
                                  [(g["uuid"], a) for a in g["activity_ids"]])
             out["garmin"] += 1
@@ -291,7 +310,9 @@ def sync():
     out["paired"] = _auto_pair()
     if garmin.is_connected():
         db.set_setting("shoes_garmin_synced", "1")   # Garmin's side of each run is now known
-        out["garmin_fixed"] = _strava_wins()
+        out["garmin_fixed"] = _strava_wins(full)
+    out["since"] = None if full else time.strftime("%Y-%m-%d %H:%M", time.localtime(_new_since()))
+    db.set_setting("shoes_last_sync", str(time.time()))
     return out
 
 
@@ -311,18 +332,22 @@ def _auto_pair():
     return n
 
 
-STRAVA_WINS_PER_SYNC = 60   # Garmin changes per sync (each takes a few calls); the rest happen next time
+STRAVA_WINS_PER_SYNC = 60    # Garmin changes per quick sync (each takes a few calls)
+STRAVA_WINS_HISTORY = 500    # ...and per "Refresh history"; the rest happen next time
 
 
-def _strava_wins():
+def _strava_wins(full=False):
     """Strava is the more accurate record: where a run has a shoe on Strava and Garmin has a
-    different one (or none), set Garmin to match. Returns how many runs were changed."""
+    different one (or none), set Garmin to match. Recent runs only unless full.
+    Returns how many runs were changed."""
+    since = "0000-00-00" if full else time.strftime("%Y-%m-%d", time.localtime(_new_since()))
     conn = db.get_db()
     rows = conn.execute("""SELECT a.id, a.garmin_id, a.garmin_gear_uuid, s.garmin_uuid
                            FROM activities a JOIN shoes s ON s.strava_gear_id = a.strava_gear_id
-                           WHERE a.garmin_id IS NOT NULL AND s.garmin_uuid IS NOT NULL
+                           WHERE a.garmin_id IS NOT NULL AND s.garmin_uuid IS NOT NULL AND a.date >= ?
                              AND (a.garmin_gear_uuid IS NULL OR a.garmin_gear_uuid != s.garmin_uuid)
-                           ORDER BY a.date DESC LIMIT ?""", (STRAVA_WINS_PER_SYNC,)).fetchall()
+                           ORDER BY a.date DESC LIMIT ?""",
+                        (since, STRAVA_WINS_HISTORY if full else STRAVA_WINS_PER_SYNC)).fetchall()
     conn.close()
     fixed = 0
     for r in rows:

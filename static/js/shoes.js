@@ -73,17 +73,26 @@ async function loadShoes(rerenderRuns = true) {
   if (rerenderRuns && typeof loadActivities === 'function' && document.getElementById('activityList')) loadActivities(currentPage || 0);
 }
 
-async function syncShoes() {
-  const btn = document.getElementById('shoesSyncBtn');
-  btn.disabled = true; btn.textContent = 'Refreshing…';
+async function syncShoes(full) {
+  const btns = document.querySelectorAll('.shoes-sync-btn');
+  const labels = [...btns].map(b => b.innerHTML);
+  btns.forEach(b => b.disabled = true);
+  btns[full ? 1 : 0].textContent = full ? 'Going through your whole history…' : 'Refreshing…';
+  const note = document.getElementById('shoesNotice');
   try {
-    const r = await (await fetch('/api/shoes/sync', {method: 'POST'})).json();
+    const r = await (await fetch('/api/shoes/sync', {method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({full})})).json();
     if (!r.ok) throw new Error(r.error || 'failed');
     await loadShoes();
+    const bits = [r.strava_runs_with_shoe != null ? `${r.strava_runs_with_shoe} Strava run${r.strava_runs_with_shoe === 1 ? '' : 's'} with a shoe` : '',
+                  r.paired ? `${r.paired} duplicate${r.paired === 1 ? '' : 's'} merged` : '',
+                  r.garmin_fixed ? `${r.garmin_fixed} run${r.garmin_fixed === 1 ? '' : 's'} fixed on Garmin to match Strava` : ''].filter(Boolean);
+    note.insertAdjacentHTML('beforeend', `<p class="why-line">✓ ${full ? 'Whole history refreshed' : `Runs since ${grEsc(r.since || 'your last refresh')} refreshed`}${bits.length ? ': ' + bits.join(' · ') : ''}.`
+      + (full && r.garmin_fixed >= 500 ? ' More to fix — press Refresh history again.' : '') + '</p>');
   } catch (e) {
-    document.getElementById('shoesNotice').innerHTML = `<p class="why-line is-bad">Couldn't refresh shoes: ${grEsc(e.message)}</p>`;
+    note.insertAdjacentHTML('beforeend', `<p class="why-line is-bad">Couldn't refresh shoes: ${grEsc(e.message)}</p>`);
   }
-  btn.disabled = false; btn.textContent = 'Refresh from Strava & Garmin';
+  btns.forEach((b, i) => { b.disabled = false; b.innerHTML = labels[i]; });
 }
 
 function renderShoes() {
@@ -105,7 +114,7 @@ function renderShoes() {
   const showRetired = document.getElementById('shoesShowRetired').checked;
   const list = GR_SHOES.filter(s => showRetired || !s.retired);
   if (!GR_SHOES.length) {
-    el.innerHTML = `<p class="muted">No shoes yet. Add them in Strava or Garmin Connect, then press <em>Refresh</em>.</p>`;
+    el.innerHTML = `<p class="muted">No shoes yet. Add them in Strava or Garmin Connect, then press <em>Refresh history</em>.</p>`;
     return;
   }
   el.innerHTML = list.map(shoeTile).join('') || '<p class="muted">All your shoes are retired.</p>';

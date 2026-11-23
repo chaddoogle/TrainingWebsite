@@ -87,7 +87,8 @@
     <h2 class="card-title" style="margin:0;">&#128095; Shoes</h2>
     <div style="display:flex; gap:0.5rem; align-items:center;">
       <label class="muted" style="font-size:0.82rem;"><input type="checkbox" id="shoesShowRetired" onchange="renderShoes()"> show retired</label>
-      <button class="btn btn-secondary btn-sm" id="shoesSyncBtn" onclick="syncShoes()">Refresh from Strava &amp; Garmin</button>
+      <button class="btn btn-secondary btn-sm shoes-sync-btn" onclick="syncShoes(false)" title="Only runs since you last refreshed — a few seconds">&#8635; Refresh new</button>
+      <button class="btn btn-secondary btn-sm shoes-sync-btn" onclick="syncShoes(true)" title="Every past run, and fix Garmin to match Strava on all of them — can take a few minutes">&#8635; Refresh history</button>
     </div>
   </div>
   <div id="shoesNotice"></div>
