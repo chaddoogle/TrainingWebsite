@@ -2,6 +2,33 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+## Two branches, one shared core: read this first
+
+This repo is used by two people on two branches that share everything except one plugin folder:
+
+| Branch | Owner | Plugin |
+|---|---|---|
+| `main` | George | `sports/martial/` (Muay Thai / kickboxing, fights) |
+| `triathlon` | George's friend | `sports/triathlon/` (swims, rides, triathlon races) |
+
+Run `ls sports` to see which branch you're on: it holds only that branch's plugin. **Also read `sports/<plugin>/CLAUDE.md`** for what that plugin does and where to change it.
+
+Rules that keep `bash tools/pull-shared.sh <other-branch>` working both ways (it merges the other branch's shared code, keeps your plugin folder and leaves theirs out):
+1. **Sport-specific behaviour goes in the plugin folder**: pages, API routes, tables, planning, wording, JS and templates. Prefer changing the plugin over shared code.
+2. **Shared code never imports a plugin or names a sport.** If the plugin needs something from shared code, add a generic hook: call `sports.hook("name", …, default=…)` or `sports.get("NAME", default)` with a default that changes nothing for the other branch, list it in `sports/__init__.py`, and implement it in your plugin. Never add `if sport == 'triathlon'`-style branches to shared files.
+3. **Shared changes must make sense on both branches**: fixes and features for running, strength, body, shoes, sync and so on. Don't delete or rewrite shared behaviour just because your plugin doesn't use it (e.g. fight or class handling the other branch relies on). Leave it dormant instead.
+4. **Commit shared and plugin changes separately** (`git add sports/<plugin>` vs everything else), so the other person can see and pull just the shared part.
+5. **To get the other branch's shared changes:** `git fetch <remote>`, then `bash tools/pull-shared.sh <remote>/<branch>`. Fix any conflicts it lists in shared files, then commit.
+6. **Don't touch the other plugin's folder.** It isn't on your branch, and pull-shared drops it anyway.
+
+Parts of this file describe martial-arts code that still lives in shared files (sessions tracker, fights, club runs; see "Sport plugins and branches" below). On the triathlon branch that code is dormant: no fights or class calendars exist. Leave it in place.
+
+**Checking a change** (there are no tests): start the app with `FLASK_DEBUG=1 python app.py` and open the pages you touched, or smoke-test every page with Flask's test client:
+```bash
+python -c "import app; c = app.app.test_client(); print([(u, c.get(u).status_code) for u in ['/', '/calendar', '/running', '/strength', '/events', '/body', '/settings', '/api/week', '/api/pbs'] + [h for h, _ in __import__('sports').get('NAV', [])]])"
+```
+A running app without `FLASK_DEBUG=1` (e.g. started by the Windows start-up scripts) doesn't reload code changes: restart it.
+
 ## Running the App
 
 ```bash

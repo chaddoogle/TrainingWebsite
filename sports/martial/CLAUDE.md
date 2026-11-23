@@ -1,0 +1,15 @@
+# Martial arts plugin (`main` branch)
+
+Muay Thai / kickboxing classes alongside running, and fights as events. The rules for shared code vs. this folder are in the root `CLAUDE.md` ("Two branches, one shared core").
+
+## Files
+- `__init__.py`: plugin constants (`NAV`, `EVENT_TYPES` = Fight, `EVENTS_TITLE`, `RUNS_PER_WEEK` 5, `LOAD_LABEL`, `SETTINGS_TEMPLATE`, `SETTINGS_SCRIPTS`), the `sport` Blueprint (`/martial-arts`, `/api/sessions/attendance`, `/api/settings/semesters`, `/api/settings/class-load`) and hooks:
+  - `class_factor(kind)`: Settings slider `class_load_pct`, 20–150 %, for `muaythai` / `kickboxing`. Shared `readiness.class_factor` delegates here.
+  - `classify_event(subject)`: Outlook titles that are fights (`FIGHT_RE`).
+  - `settings_context()`: the slider's value for the Settings card.
+- `attendance.py`: classes a week per semester (editable `semesters` setting), since `database.sessions_tracking_start()`, or the last 4/12 weeks. Built on shared `sessions.get_sessions_with_assumptions`.
+- `templates/panels/martial.html`: the Martial arts page (attendance card + sessions tracker). `templates/martial_settings.html` is the "classes vs runs" Settings card.
+- `static/martial.js`: the attendance card and the Settings slider. The sessions tracker itself (`loadSessions`) is still in shared `static/js/training.js`, which calls `loadAttendance()` when it exists.
+
+## Still in shared code (to move here later, through hooks)
+The sessions tracker (`sessions.py`, `training.js`, the calendar kind picker in `templates/settings.html`), fight-week planning (`plan.py` fight taper/conditioning, `life.py` weight cut), club runs (`outlook.py`, `schedule.py`, `names.py`) and the Muay Thai pills on Today (`static/js/dashboard.js`). When moving one, add a hook with a do-nothing default so the triathlon branch is unaffected.
