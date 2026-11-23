@@ -2,7 +2,7 @@
 // changed week by week (with your PB). The marathon shows the full marathon tracker instead.
 
 let PRED_DIST = null, predChart = null;
-const PRED_COLORS = {garmin: '--warning', efforts: '--mt-strava', races: '--success', lt: '--mt-hard'};
+const PRED_COLORS = {garmin: '--warning', races: '--success', lt: '--mt-hard'};
 
 function predTime(sec) { return sec ? grDuration(sec) : '—'; }
 function predPace(sec, metres) {
@@ -19,7 +19,7 @@ async function loadPredictions(name) {
   let d;
   try { d = await (await fetch(`/api/predictions?distance=${encodeURIComponent(PRED_DIST)}`)).json(); }
   catch (e) { d = {ok: false}; }
-  if (!d.ok) { PRED_DIST = 'Marathon'; return; }
+  if (!d.ok) { PRED_DIST = 'Marathon'; bar.innerHTML = d.error ? `<p class="muted">${grEsc(d.error)}</p>` : ''; return; }
   try { localStorage.setItem('grPredDist', d.distance); } catch (e) {}
   bar.innerHTML = d.distances.map(n => `<button class="btn btn-sm ${n === d.distance ? 'btn-primary' : 'btn-secondary'}" onclick="loadPredictions('${n}')">${grEsc(n.replace('Half-Marathon', 'Half'))}</button>`).join('');
 
@@ -61,14 +61,14 @@ async function loadPredictions(name) {
         <div class="why-line" style="margin:0;">${grEsc(s.from || '')}</div></div>
       <div class="mt-src-time"><strong>${predTime(s.seconds)}</strong><div class="why-line" style="margin:0;">${ref ? gap(s.seconds) : predPace(s.seconds, d.metres)}</div></div>
     </div>`).join('');
-  document.getElementById('predGrid').innerHTML = `${best}<div class="mt-sources">${rows || '<p class="muted">No recent best efforts, races, Garmin prediction or threshold pace to go on.</p>'}</div>`;
+  document.getElementById('predGrid').innerHTML = `${best}<div class="mt-sources">${rows || '<p class="muted">No recent races, Garmin prediction or threshold pace to go on.</p>'}</div>`;
   document.getElementById('predNotes').innerHTML = (d.notes || []).map(n => `<p class="why-line">${grEsc(n)}</p>`).join('');
 
   if (typeof Chart === 'undefined') return;
   if (predChart) predChart.destroy();
   const ds = [{label: 'Best estimate', data: d.history.map(h => h.seconds), borderColor: v('--accent'), backgroundColor: v('--accent'),
                borderWidth: 3, tension: 0.3, spanGaps: true, pointRadius: 3}];
-  for (const [k, l] of [['efforts', 'Best efforts'], ['races', 'Races'], ['lt', 'Threshold pace']])
+  for (const [k, l] of [['races', 'Races'], ['lt', 'Threshold pace']])
     if (d.history.some(h => h[k])) ds.push({label: l, data: d.history.map(h => h[k] ?? null), borderColor: v(PRED_COLORS[k]),
       backgroundColor: v(PRED_COLORS[k]), spanGaps: true, tension: 0.3, borderWidth: 1.5, pointRadius: 2, borderDash: [4, 3]});
   if (d.pb) ds.push({label: `PB ${predTime(d.pb.seconds)}`, data: d.history.map(() => d.pb.seconds), borderColor: '#f59e0b',

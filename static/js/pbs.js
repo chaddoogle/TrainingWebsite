@@ -27,7 +27,7 @@ async function loadPBs(data) {
     const why = (p.estimate_sources || []).map(s => `${s.label}: ${grDuration(s.seconds)} (${s.weight}%)`).join('\n');
     return `<span class="pb-est" title="${grEsc(why)}"><strong>${grDuration(p.estimate)}</strong> <span class="muted">${pbPace(p.estimate, p.metres)}</span></span><br><span class="muted pb-run">${note}</span>`;
   };
-  el.innerHTML = `<table class="run-table pb-table"><thead><tr><th>Distance</th><th>All-time best</th><th>Last 12 months</th><th title="Each distance on its own evidence: your recent best efforts and races (at that distance count most), Garmin's race predictor and your threshold pace. Hover an estimate to see its sources.">Estimate now</th><th>Efforts</th></tr></thead>
+  el.innerHTML = `<table class="run-table pb-table"><thead><tr><th>Distance</th><th>All-time best</th><th>Last 12 months</th><th title="Garmin's race predictor; without one, your recent races and threshold pace. Distances with no prediction aren't shown. Hover an estimate to see its sources.">Estimate now</th><th>Efforts</th></tr></thead>
     <tbody>${d.pbs.map(p => `<tr><td><strong>${grEsc(p.name)}</strong></td><td>${cell(p.best)}</td>
       <td>${!p.best ? cell(null) : p.year_best && p.year_best.activity_id === p.best.activity_id ? '<span class="muted">same</span>' : cell(p.year_best)}</td>
       <td>${est(p)}</td><td class="muted">${p.count || ''}</td></tr>`).join('')}</tbody></table>`;
