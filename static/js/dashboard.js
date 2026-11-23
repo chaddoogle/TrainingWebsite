@@ -72,6 +72,16 @@ async function loadTodayPlan() {
   const data = await (await fetch('/api/suggestions')).json();
   const s = (data.suggestions || [])[0];
   const el = document.getElementById('todayPlan');
+  if ((data.done_today || []).length) {
+    const runs = data.done_today, km = runs.reduce((t, r) => t + r.distance_km, 0);
+    el.innerHTML = `<div class="eyebrow">Today</div>
+      <div class="plan-type">✅ Run done</div>
+      <div class="plan-big">${Math.round(km * 100) / 100}<small> km</small></div>
+      ${runs.map(r => `<div class="plan-line"><a href="/run/${r.id}">${grEsc(r.name)}</a>
+        · ${grDuration(r.duration_sec)}${r.avg_pace_sec_km ? ` · ${grPace(r.avg_pace_sec_km)} /km` : ''}</div>`).join('')}
+      <p class="plan-desc">Nothing else to run today — recover for tomorrow.</p>`;
+    return;
+  }
   if (!s) { el.innerHTML = '<div class="eyebrow">Suggested today</div><p class="muted">Log a few runs to get suggestions.</p>'; return; }
   el.innerHTML = `<div class="eyebrow">Suggested today</div>
     <div class="plan-type">${s.icon || '🏃'} ${grEsc(s.type)}</div>

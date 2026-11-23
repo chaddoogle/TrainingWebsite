@@ -28,7 +28,7 @@ import fitness
 import run_detail
 
 import traceback
-from datetime import date as _date_cls
+from datetime import date as _date_cls, timedelta
 from werkzeug.exceptions import HTTPException
 
 app = Flask(__name__)
@@ -661,6 +661,15 @@ def api_suggestions():
     for_date = request.args.get("date")
     result = sug.get_suggestions_with_context(for_date)
     day = _date_cls.fromisoformat(for_date) if for_date else _date_cls.today()
+    if day == _date_cls.today():
+        # already ran today → the card shows what you did, not a run still to do
+        done = [a for a in db.get_activities_in_range(day.isoformat(), (day + timedelta(days=1)).isoformat())
+                if "run" in (a.get("type") or "").lower()]
+        if done:
+            result["done_today"] = [{"id": a["id"], "name": a["name"], "distance_km": round(a["distance_km"], 2),
+                                     "duration_sec": a["duration_sec"], "avg_pace_sec_km": a["avg_pace_sec_km"],
+                                     "club_run": a.get("club_run")} for a in done]
+            return jsonify(result)
     if day >= _date_cls.today() and result.get("suggestions"):
         try:
             result["clothing"] = weather.clothing(day, result["suggestions"][0])
