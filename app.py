@@ -1373,6 +1373,7 @@ def _sync_steps(apps):
     steps = []
     if "strava" in apps and strava.is_connected():
         steps.append({"id": "strava_activities", "label": "Strava runs"})
+        steps.append({"id": "treadmill", "label": "Treadmill runs (rename, copy to Garmin)"})
     if "garmin" in apps and garmin.is_connected():
         steps += [{"id": "garmin_activities", "label": "Garmin runs"},
                   {"id": "garmin_health", "label": "Garmin sleep, heart rate & weight"}]
@@ -1427,6 +1428,12 @@ def api_sync_step(step):
         if step == "outlook_sessions":
             sess.sync_sessions()
             return jsonify({"ok": True})
+        if step == "treadmill":
+            import treadmill
+            r = treadmill.sync()
+            if r["errors"] and not (r["renamed"] or r["to_garmin"]):
+                return jsonify({"ok": False, "error": "; ".join(r["errors"][:3])})
+            return jsonify({"ok": True, **r})
         if step == "pbs":
             return jsonify({"ok": True, **run_detail.backfill(full=False)})
         if step == "names":
