@@ -584,10 +584,11 @@ def reconcile_activity(act, linked=None, create_missing=True):
 
     planned = _planned_runs_on(act["date"], linked)
     if act.get("start_time"):
-        # only a planned run within 2 hours of when you actually ran counts as this run
+        # Club runs (fixed time, e.g. "Muay Thai Run 5k") only count if you ran within 2 hours
+        # of them; your own planned runs match a run at any time that day (closest first)
         target = _minutes(act["start_time"])
         planned = [ev for ev in planned
-                   if abs(_minutes(ev["start"]["dateTime"][11:16]) - target) <= MATCH_WINDOW_MIN]
+                   if not is_club_run(ev) or abs(_minutes(ev["start"]["dateTime"][11:16]) - target) <= MATCH_WINDOW_MIN]
         planned.sort(key=lambda ev: abs(_minutes(ev["start"]["dateTime"][11:16]) - target))
     if planned:
         ev = planned[0]
