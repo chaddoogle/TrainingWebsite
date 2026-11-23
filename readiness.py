@@ -1,12 +1,13 @@
 """
 Readiness score (0–100) and heart-rate zones.
 
-Readiness combines four parts, each scored 0–100 against your own baseline:
+Readiness combines up to five parts, each scored 0–100 against your own baseline:
   - Sleep               last night's sleep vs 8 h and your recent average
   - Body Battery/stress Garmin's Body Battery high and average stress
   - Resting HR & HRV    today vs your 30-day baseline
   - Training load       last 7 days vs your 4-week norm (runs + Muay Thai),
                         plus how hard yesterday was
+  - Garmin Training Readiness  Garmin's own score for today, when the watch has one
 
 Training load uses one unit for everything, on Strava's Relative Effort scale:
   - Runs: Strava's Relative Effort when Strava has it; otherwise the same kind
@@ -25,7 +26,7 @@ import database as db
 import sessions as sess
 import training_style
 
-WEIGHTS = {"sleep": 0.25, "energy": 0.20, "heart": 0.25, "load": 0.30}
+WEIGHTS = {"sleep": 0.25, "energy": 0.20, "heart": 0.25, "load": 0.30, "garmin": 0.25}
 HARD_GYM_RATING = 8    # gym only counts as hard (blocks hard runs next day) at 8/10+
 
 
@@ -340,6 +341,18 @@ def get_readiness():
             score -= min(15, (y_total - big_day) * 0.2)
         parts.append({"key": "load", "name": "Training load", "score": round(_clamp(score)),
                       "detail": f"7-day load {acute:.0f} vs usual {chronic_week:.0f}/wk"})
+
+    # Garmin's own Training Readiness for today (it weighs sleep, recovery time, HRV and load its way)
+    try:
+        import fitness
+        snap = fitness.latest(max_age_days=0)
+        g = snap and snap.get("readiness")
+        if g and g.get("score") is not None:
+            parts.append({"key": "garmin", "name": "Garmin Training Readiness", "score": round(_clamp(g["score"])),
+                          "detail": " · ".join(x for x in (g.get("level"), g.get("feedback") and g["feedback"].replace("_", " ").capitalize(),
+                                                           g.get("recovery_h") and f"{g['recovery_h']} h recovery left") if x)})
+    except Exception as e:
+        print(f"[readiness] garmin readiness: {e}")
 
     if not parts:
         return {"score": None, "label": "No data yet",

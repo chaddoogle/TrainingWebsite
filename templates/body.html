@@ -55,6 +55,15 @@
   <div id="sleepBody"><div class="loading-text">Loading…</div></div>
 </section>
 
+{% if garmin_connected %}
+<!-- Garmin fitness numbers -->
+<section class="card" id="fitnessCard">
+  <div class="card-header-row"><h2 class="card-title">&#128200; Garmin fitness</h2><span class="muted" id="fitnessSub" style="font-size:0.8rem;"></span></div>
+  <div id="fitnessGrid" class="fit-grid"><div class="loading-text">Loading…</div></div>
+  <div class="mt-chart" id="vo2Wrap" style="display:none; height:160px;"><canvas id="vo2Chart"></canvas></div>
+</section>
+{% endif %}
+
 <!-- Health (Garmin) -->
 <div class="card" id="healthSection" style="scroll-margin-top:80px;">
   <div class="card-header-row">

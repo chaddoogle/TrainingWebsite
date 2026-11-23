@@ -561,6 +561,7 @@ def reconcile_activity(act, linked=None, create_missing=True):
         if is_club_run(ev):
             # Club run: link the run to it (so it counts as done) but don't touch the event
             db.link_activity_event(act["id"], ev["id"], ev["_account_id"], "locked")
+            db.set_activity_club_run(act["id"], ev.get("subject") or "")
             linked.add(ev["id"])
             return "linked"
         write_actual_run(act, ev["id"], ev["_account_id"], fallback_start=ev["start"]["dateTime"])

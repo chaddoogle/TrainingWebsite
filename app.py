@@ -23,6 +23,8 @@ import review
 import weather
 import gym_sync
 import shoes
+import names
+import fitness
 
 import traceback
 from datetime import date as _date_cls
@@ -72,6 +74,7 @@ db.init_db()
 strength.init_table()
 marathon.init_table()
 shoes.init_table()
+names.init_table()
 db.seed_defaults()
 db.seed_goal_time()
 app.jinja_env.globals['guess_kind'] = db.guess_session_kind
@@ -316,6 +319,14 @@ def api_activities():
     limit = max(1, min(200, int(request.args.get("limit", 20))))
     offset = max(0, int(request.args.get("offset", 0)))
     activity_type = request.args.get("type")
+    if request.args.get("shoe_id"):
+        # Every run in one pair of shoes (click a shoe on the Shoes card)
+        sid = int(request.args["shoe_id"])
+        conn = db.get_db()
+        allrows = [dict(r) for r in conn.execute("SELECT * FROM activities WHERE type = 'Run' ORDER BY date DESC")]
+        conn.close()
+        mine = [r for r in shoes.annotate(allrows) if r["shoe_id"] == sid]
+        return jsonify({"activities": mine[offset:offset + limit], "total": len(mine)})
     if request.args.get("shoe_issues"):
         # Only runs with no shoe or a Strava/Garmin mismatch (Shoes card filter)
         conn = db.get_db()
@@ -335,11 +346,36 @@ def api_activities():
 
 
 # ── Shoes ─────────────────────────────────────────────────────────────────────
+@app.route("/api/sessions/attendance")
+def api_sessions_attendance():
+    return jsonify({"ok": True, **sess.attendance_overview(request.args.get("range"))})
+
+
+@app.route("/api/settings/semesters", methods=["POST"])
+def api_set_semesters():
+    sess.set_semesters(_json_body().get("semesters") or [])
+    return jsonify({"ok": True, "semesters": sess.semesters()})
+
+
+@app.route("/api/fitness")
+def api_fitness():
+    return jsonify({"ok": True, "fitness": fitness.latest(max_age_days=30), "vo2_history": fitness.vo2_history()})
+
+
 @app.route("/api/shoes")
 def api_shoes():
     return jsonify({"ok": True, "shoes": shoes.list_shoes(), "strava_can_write": shoes.strava_can_write(),
-                    "issues": shoes.shoe_issue_counts(),
+                    "issues": shoes.shoe_issue_counts(), "style": db.get_setting("shoe_style", "glow"),
                     "strava": strava.is_connected(), "garmin": garmin.is_connected()})
+
+
+@app.route("/api/shoes/style", methods=["POST"])
+def api_shoe_style():
+    style = _json_body().get("style")
+    if style not in ("cutout", "white", "glow", "banner"):
+        raise ValueError("Unknown style")
+    db.set_setting("shoe_style", style)
+    return jsonify({"ok": True, "style": style})
 
 
 @app.route("/api/shoes/sync", methods=["POST"])
@@ -375,7 +411,8 @@ def shoe_photo(name):
 @app.route("/api/activities/<int:activity_id>/shoe", methods=["POST"])
 def api_activity_shoe(activity_id):
     shoe_id = _json_body().get("shoe_id")
-    res = shoes.set_run_shoe(activity_id, int(shoe_id) if shoe_id else None)
+    other = shoe_id == "other"
+    res = shoes.set_run_shoe(activity_id, None if other or not shoe_id else int(shoe_id), other=other)
     ok = any(v == "ok" for v in res.values())
     return jsonify({"ok": ok, "results": res,
                     "error": None if ok else "; ".join(f"{k}: {v}" for k, v in res.items())})
@@ -1290,6 +1327,8 @@ def _sync_steps(apps):
         steps.append({"id": "outlook_runs", "label": "Runs into your calendar"})
         if gym_sync.enabled():
             steps.append({"id": "outlook_gym", "label": "Gym sessions into your calendar"})
+    if "strava" in apps and strava.is_connected():
+        steps.append({"id": "names", "label": "Run names (club runs, Garmin follows Strava)"})
     return steps
 
 
@@ -1312,7 +1351,8 @@ def api_sync_step(step):
         if step == "garmin_health":
             out = {}
             for name, fn in (("wellness", garmin.sync_wellness), ("hr_zones", garmin.fetch_hr_zones),
-                             ("weight", garmin.sync_weight), ("race_predictions", garmin.sync_race_predictions)):
+                             ("weight", garmin.sync_weight), ("race_predictions", garmin.sync_race_predictions),
+                             ("fitness", fitness.sync)):
                 try:
                     r = fn()
                     out[name] = r if isinstance(r, (int, float, str, type(None))) else True
@@ -1327,6 +1367,12 @@ def api_sync_step(step):
         if step == "outlook_sessions":
             sess.sync_sessions()
             return jsonify({"ok": True})
+        if step == "names":
+            r = names.sync()
+            done = r["club_named"] + r["garmin_renamed"]
+            if r["errors"] and not done:
+                return jsonify({"ok": False, "error": "; ".join(r["errors"][:3])})
+            return jsonify({"ok": True, **r})
         if step == "shoes":
             return jsonify({"ok": True, "shoes": shoes.sync()})
         if step == "outlook_gym":

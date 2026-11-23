@@ -653,3 +653,52 @@ button.sleep-col, button.bal-col { background: none; border: none; padding: 0; f
 .shoe-flag { color: #f59e0b; }
 .run-card.shoe-missing .shoe-flag { color: #ef4444; }
 .shoe-issues { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
+
+/* Garmin fitness card */
+.fit-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 0.75rem; }
+.fit-tile { background: var(--surface-2); border-radius: 10px; padding: 0.7rem 0.85rem; display: flex; flex-direction: column; gap: 0.15rem; }
+.fit-value { font-size: 1.35rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.fit-value small { font-size: 0.75rem; font-weight: 500; color: var(--text-muted); }
+.fit-sub { font-size: 0.75rem; }
+
+/* Shoe card looks (Shoes card → Look) */
+.shoe-styles { display: flex; gap: 0.35rem; align-items: center; flex-wrap: wrap; font-size: 0.8rem; margin-top: 0.5rem; }
+.shoe-pic { cursor: pointer; border-radius: 10px; }
+.shoe-tile.is-picked { border-color: var(--accent, #3b82f6); }
+.shoe-grid.style-cutout .shoe-photo, .shoe-grid.style-glow .shoe-photo { background: transparent; }
+.run-shoe-icon .shoe-photo[data-cut] { background: transparent; }
+/* C: soft glow in the shoe's colour behind the cut-out */
+.shoe-grid.style-glow .shoe-pic { background: radial-gradient(circle at 50% 60%, color-mix(in srgb, var(--shoe-c1) 55%, transparent) 0%, transparent 70%); }
+/* B: the whole tile white */
+.shoe-grid.style-white .shoe-tile { background: #fff; color: #111; }
+.shoe-grid.style-white .shoe-name { color: #111; }
+.shoe-grid.style-white .shoe-km, .shoe-grid.style-white .shoe-where, .shoe-grid.style-white .shoe-edit summary,
+.shoe-grid.style-white .shoe-field { color: #555; }
+.shoe-grid.style-white .shoe-km strong { color: #111; }
+.shoe-grid.style-white .shoe-bar { background: #e5e7eb; }
+.shoe-grid.style-white .shoe-field input[type=url], .shoe-grid.style-white .shoe-field select,
+.shoe-grid.style-white .shoe-field input[type=number] { background: #f8fafc; color: #111; border-color: #d1d5db; }
+/* D: big photo across the top on white, stats below */
+.shoe-grid.style-banner .shoe-top { flex-direction: column; align-items: stretch; }
+.shoe-grid.style-banner .shoe-pic { width: 100%; height: 150px; background: #fff; }
+.shoe-grid.style-banner .shoe-pic .shoe-photo { width: auto !important; height: 140px !important; max-width: 100%; }
+.shoe-grid.style-banner .shoe-pic .shoe-icon { width: 160px; height: 100px; }
+
+/* Weekly attendance (Martial arts tab) */
+.att-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1rem; }
+.att-kind { background: var(--surface-2); border-radius: 12px; padding: 0.9rem 1rem; }
+.att-head { font-size: 0.95rem; }
+.att-big { font-size: 2rem; font-weight: 700; margin-top: 0.2rem; font-variant-numeric: tabular-nums; }
+.att-big small { font-size: 0.85rem; font-weight: 500; color: var(--text-muted); }
+.att-sub { font-size: 0.8rem; }
+.att-bars { display: flex; gap: 4px; align-items: flex-end; height: 70px; margin-top: 0.7rem; }
+.att-bar { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; position: relative; }
+.att-bar div { width: 100%; background: var(--accent, #3b82f6); border-radius: 3px 3px 0 0; min-height: 2px; opacity: 0.8; }
+.att-bar.is-now div { opacity: 0.4; }
+.att-bar span { font-size: 0.65rem; color: var(--text-muted); position: absolute; bottom: -1.1rem; }
+.att-bars { margin-bottom: 1rem; }
+#attSub { display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap; }
+.att-range { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 0.2rem 0.4rem; }
+.att-sem { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 0.4rem; }
+.att-sem-row { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+.att-sem-row .form-input { width: auto; }

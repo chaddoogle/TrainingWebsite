@@ -89,3 +89,34 @@ async function syncWellness() {
 }
 
 loadWellness();
+loadFitness();
+
+// ── Garmin fitness numbers (VO2 max, Training Readiness / Status, HRV, threshold, endurance) ──
+async function loadFitness() {
+  const el = document.getElementById('fitnessGrid');
+  if (!el) return;
+  const d = await (await fetch('/api/fitness')).json();
+  const f = d.fitness;
+  if (!f) { el.innerHTML = '<p class="muted">Nothing from Garmin yet — it arrives with the next Garmin sync.</p>'; return; }
+  document.getElementById('fitnessSub').textContent = `from Garmin · ${grDate(f.date, {day: 'numeric', month: 'short'})}`;
+  const tile = (label, value, sub) => value == null || value === '' ? '' :
+    `<div class="fit-tile"><span class="metric-label">${label}</span><span class="fit-value">${value}</span>${sub ? `<span class="muted fit-sub">${sub}</span>` : ''}</div>`;
+  const r = f.readiness || {}, s = f.status || {}, h = f.hrv || {}, lt = f.lactate || {};
+  const pace = p => p ? `${Math.floor(p / 60)}:${String(p % 60).padStart(2, '0')}<small> /km</small>` : null;
+  el.innerHTML = [
+    tile('Training Readiness', r.score, [r.level, r.recovery_h ? `${r.recovery_h} h recovery` : ''].filter(Boolean).map(grEsc).join(' · ')),
+    tile('Training Status', s.label ? grEsc(s.label) : null, [s.acwr ? `load ratio ${(+s.acwr).toFixed(1)}` : '', s.balance ? grEsc(s.balance) : ''].filter(Boolean).join(' · ')),
+    tile('VO2 max', f.vo2max ? (+f.vo2max).toFixed(1) : null, 'running'),
+    tile('HRV status', h.status ? grEsc(h.status) : null, [h.last_night ? `last night ${h.last_night} ms` : '', h.week_avg ? `7-day ${h.week_avg} ms` : '',
+          h.low && h.high ? `normal ${h.low}–${h.high}` : ''].filter(Boolean).join(' · ')),
+    tile('Lactate threshold', pace(lt.pace) || (lt.hr ? `${lt.hr}<small> bpm</small>` : null), lt.pace && lt.hr ? `at ${lt.hr} bpm` : ''),
+    tile('Endurance Score', f.endurance && f.endurance.score, f.endurance && f.endurance.level ? grEsc(f.endurance.level) : ''),
+    tile('Hill Score', f.hill && f.hill.score, ''),
+  ].join('') || '<p class="muted">Garmin didn\'t send any fitness numbers.</p>';
+  const hist = Object.entries(d.vo2_history || {});
+  if (hist.length >= 2 && typeof Chart !== 'undefined') {
+    document.getElementById('vo2Wrap').style.display = '';
+    destroyHChart('vo2Chart');
+    buildHLine('vo2Chart', hist.map(([k]) => shortDateH(k)), hist.map(([, v]) => v), '#22c55e', '');
+  }
+}

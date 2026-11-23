@@ -46,7 +46,8 @@ def init_table():
         );
     """)
     for sql in ("ALTER TABLE activities ADD COLUMN strava_gear_id TEXT",
-                "ALTER TABLE activities ADD COLUMN garmin_gear_uuid TEXT"):
+                "ALTER TABLE activities ADD COLUMN garmin_gear_uuid TEXT",
+                "ALTER TABLE activities ADD COLUMN shoe_other INTEGER DEFAULT 0"):   # wore something not in the list
         try:
             conn.execute(sql)
         except Exception:
@@ -412,7 +413,7 @@ def annotate(activities):
         if not (on_strava or a.get("garmin_id")):
             issue = None                                  # manual run: nothing to set
         elif not st and not gm:
-            issue = "none"
+            issue = None if a.get("shoe_other") else "none"
         elif st and gm and st != gm:
             issue = "conflict"
         elif on_strava and on_garmin and bool(st) != bool(gm):
@@ -439,8 +440,12 @@ def shoe_issue_counts():
     return out
 
 
-def set_run_shoe(activity_id, shoe_id):
-    """Change the shoe on a run in Strava and Garmin. Returns {strava: ..., garmin: ...} per service."""
+def set_run_shoe(activity_id, shoe_id, other=False):
+    """Change the shoe on a run in Strava and Garmin. Returns {strava: ..., garmin: ...} per service.
+    other=True: you wore something that isn't one of your listed shoes — clears the shoe on both
+    and marks the run so it isn't flagged as missing a shoe."""
+    if other:
+        shoe_id = None
     conn = db.get_db()
     a = conn.execute("SELECT * FROM activities WHERE id = ?", (activity_id,)).fetchone()
     s = conn.execute("SELECT * FROM shoes WHERE id = ?", (shoe_id,)).fetchone() if shoe_id else None
@@ -474,6 +479,12 @@ def set_run_shoe(activity_id, shoe_id):
                 res["garmin"] = f"failed — {e}"
     if not res:
         res["note"] = "This run isn't from Strava or Garmin, so there's nowhere to change it"
+    conn = db.get_db()
+    conn.execute("UPDATE activities SET shoe_other = ? WHERE id = ?", (1 if other else 0, activity_id))
+    conn.commit()
+    conn.close()
+    if other and not any(v == "ok" for v in res.values()):
+        res["app"] = "ok"   # at least it's marked as Other here
     return res
 
 

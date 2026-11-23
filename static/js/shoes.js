@@ -4,15 +4,84 @@
 let GR_SHOES = null;           // [{id, name, km, photo_url, color1, color2, ...}]
 let GR_SHOES_INFO = {};
 let GR_SHOE_FILTER = false;    // Runs list: only runs with no shoe / a Strava–Garmin mismatch
+let GR_SHOE_ONLY = null;       // Runs list: only runs in this shoe (click a shoe)
+const GR_SHOE_STYLES = {cutout: 'A · Cut-out', white: 'B · White card', glow: 'C · Cut-out + glow', banner: 'D · Photo banner'};
 
 function grShoeIcon(s, size = 44) {
-  if (s && s.photo_url) return `<img class="shoe-photo" src="${grEsc(s.photo_url)}" alt="" style="width:${size}px;height:${size}px;">`;
+  if (s && s.photo_url) return `<img class="shoe-photo" src="${grEsc(s.photo_url)}" data-src="${grEsc(s.photo_url)}" alt="" style="width:${size}px;height:${size}px;" onload="grCutout(this)">`;
   const c1 = (s && s.color1) || '#64748b', c2 = (s && s.color2) || '#e2e8f0';
   return `<svg class="shoe-icon" viewBox="0 0 64 40" width="${size}" height="${Math.round(size * 0.62)}" aria-hidden="true">
     <path d="M4 30 C4 22 8 18 14 16 L24 8 C27 6 30 7 31 10 L33 15 C40 16 50 19 56 23 C60 25 61 28 60 31 Z" fill="${c1}"/>
     <path d="M24 9 L29 17 M20 12 L25 19 M16 15 L21 21" stroke="${c2}" stroke-width="2" stroke-linecap="round"/>
     <path d="M3 30 H61 C61 34 59 36 55 36 H7 C4 36 3 34 3 30 Z" fill="${c2}"/>
   </svg>`;
+}
+
+// ── Tidy product photos: trim to the shoe (so every pair looks the same size) and,
+// in looks A and C, remove the white background ────────────────────────────────
+// Flood-fills from the edges: near-white pixels connected to the border are the
+// background (soft edge for off-white); white inside the shoe stays.
+const GR_CUTOUTS = {};
+function grCutout(img) {
+  if (img.dataset.cut) return;
+  const style = (GR_SHOES_INFO && GR_SHOES_INFO.style) || 'glow';
+  const clear = ['cutout', 'glow'].includes(style);
+  const key = `${img.dataset.src}|${clear}`;
+  if (GR_CUTOUTS[key]) { img.dataset.cut = 1; img.src = GR_CUTOUTS[key]; return; }
+  try {
+    const w = Math.min(img.naturalWidth, 600), h = Math.round(img.naturalHeight * w / img.naturalWidth);
+    if (!w || !h) return;
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const ctx = c.getContext('2d'); ctx.drawImage(img, 0, 0, w, h);
+    const d = ctx.getImageData(0, 0, w, h), px = d.data;
+    const light = i => Math.min(px[i], px[i + 1], px[i + 2]);
+    const bg = new Uint8Array(w * h), seen = new Uint8Array(w * h), stack = [];
+    for (let x = 0; x < w; x++) stack.push(x, (h - 1) * w + x);
+    for (let y = 0; y < h; y++) stack.push(y * w, y * w + w - 1);
+    while (stack.length) {
+      const p = stack.pop();
+      if (seen[p]) continue;
+      seen[p] = 1;
+      const v = light(p * 4);
+      if (v < 236) continue;                                   // reached the shoe
+      // Only near-pure white is background; off-white (e.g. a white sole touching it) fades, not vanishes
+      if (v >= 250) bg[p] = 1;
+      if (clear) px[p * 4 + 3] = v >= 250 ? 0 : Math.round((250 - v) / 14 * 255);
+      const x = p % w, y = (p / w) | 0;
+      if (x > 0) stack.push(p - 1); if (x < w - 1) stack.push(p + 1);
+      if (y > 0) stack.push(p - w); if (y < h - 1) stack.push(p + w);
+    }
+    // Bounding box of the shoe
+    let x0 = w, y0 = h, x1 = -1, y1 = -1;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      if (!bg[y * w + x]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    }
+    if (x1 < 0) return;
+    ctx.putImageData(d, 0, 0);
+    // Square canvas, shoe centred and filling ~92 % of the width/height
+    const bw = x1 - x0 + 1, bh = y1 - y0 + 1, side = Math.round(Math.max(bw, bh) / 0.92);
+    const out = document.createElement('canvas'); out.width = out.height = side;
+    const o = out.getContext('2d');
+    if (!clear) { o.fillStyle = '#fff'; o.fillRect(0, 0, side, side); }
+    o.drawImage(c, x0, y0, bw, bh, Math.round((side - bw) / 2), Math.round((side - bh) / 2), bw, bh);
+    GR_CUTOUTS[key] = out.toDataURL('image/png');
+    img.dataset.cut = 1; img.src = GR_CUTOUTS[key];
+  } catch (e) { /* leave the original photo */ }
+}
+
+async function setShoeStyle(style) {
+  GR_SHOES_INFO.style = style;
+  renderShoes();
+  if (typeof loadActivities === 'function' && document.getElementById('activityList')) loadActivities(currentPage || 0);
+  await fetch('/api/shoes/style', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({style})});
+}
+
+function showShoeRuns(id) {
+  GR_SHOE_ONLY = GR_SHOE_ONLY === id ? null : id;
+  GR_SHOE_FILTER = false;
+  renderShoes();
+  if (typeof loadActivities === 'function') loadActivities(0);
+  if (GR_SHOE_ONLY) document.getElementById('activityList').scrollIntoView({behavior: 'smooth', block: 'start'});
 }
 
 // ── Picker on a run card ──────────────────────────────────────────────────────
@@ -24,7 +93,8 @@ function grShoePicker(a) {
   return `<div class="run-shoe" id="runShoe${a.id}">
     <span class="run-shoe-icon">${grShoeIcon(cur, 28)}</span>
     <select class="run-shoe-select" onchange="grSetRunShoe(${a.id}, this)" title="Change the shoe on Strava and Garmin">
-      <option value=""${cur ? '' : ' selected'}>${cur ? 'No shoe' : 'No shoe set'}</option>${opts}
+      <option value=""${cur || a.shoe_other ? '' : ' selected'}>${cur ? 'No shoe' : 'No shoe set'}</option>${opts}
+      <option value="other"${!cur && a.shoe_other ? ' selected' : ''}>Other (not one of my shoes)</option>
     </select>
     <span class="run-shoe-msg muted">${grShoeIssueText(a)}</span>
   </div>`;
@@ -46,10 +116,10 @@ async function grSetRunShoe(activityId, sel) {
   let r;
   try {
     r = await (await fetch(`/api/activities/${activityId}/shoe`, {method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({shoe_id: sel.value ? +sel.value : null})})).json();
+      body: JSON.stringify({shoe_id: sel.value === 'other' ? 'other' : sel.value ? +sel.value : null})})).json();
   } catch (e) { r = {ok: false, error: e.message}; }
   sel.disabled = false;
-  const parts = Object.entries(r.results || {}).map(([k, v]) => `${k === 'strava' ? 'Strava' : k === 'garmin' ? 'Garmin' : ''} ${v === 'ok' ? '✓' : v}`.trim());
+  const parts = Object.entries(r.results || {}).map(([k, v]) => `${k === 'strava' ? 'Strava' : k === 'garmin' ? 'Garmin' : k === 'app' ? 'Marked as Other' : ''} ${v === 'ok' ? '✓' : v}`.trim());
   msg.textContent = parts.join(' · ') || r.error || '';
   msg.classList.toggle('is-bad', !r.ok);
   if (r.ok) {
@@ -111,6 +181,13 @@ function renderShoes() {
             iss.partial ? `${iss.partial} set on only one app` : ''].filter(Boolean).join(' · ')}</span>` : 'All runs have a shoe ✓'}
          <button class="btn btn-secondary btn-sm" onclick="toggleShoeFilter()">${GR_SHOE_FILTER ? 'Show all runs' : 'Show only these'}</button></p>`
       : '');
+  // Look C (cut-out + glow) was picked; the others stay available via setShoeStyle('cutout'|'white'|'banner')
+  const style = info.style || 'glow';
+  el.className = `shoe-grid style-${style}`;
+  const only = GR_SHOE_ONLY && GR_SHOES.find(s => s.id === GR_SHOE_ONLY);
+  if (only) document.getElementById('shoesNotice').insertAdjacentHTML('beforeend',
+    `<p class="why-line shoe-issues">👟 Showing the ${only.runs} run${only.runs === 1 ? '' : 's'} in <strong>${grEsc(only.name)}</strong>
+     <button class="btn btn-secondary btn-sm" onclick="showShoeRuns(${only.id})">Show all runs</button></p>`);
   const showRetired = document.getElementById('shoesShowRetired').checked;
   const list = GR_SHOES.filter(s => showRetired || !s.retired);
   if (!GR_SHOES.length) {
@@ -128,12 +205,12 @@ function shoeTile(s) {
     ? `<label class="shoe-field">Same pair as
          <select onchange="shoePatch(${s.id}, {pair_with: +this.value})"><option value="">— pick ${s.strava_gear_id ? 'Garmin' : 'Strava'} shoe —</option>
          ${others.map(o => `<option value="${o.id}">${grEsc(o.name)}</option>`).join('')}</select></label>` : '';
-  return `<div class="shoe-tile${s.retired ? ' is-retired' : ''}${s.worn_out ? ' is-worn' : ''}">
+  return `<div class="shoe-tile${s.retired ? ' is-retired' : ''}${s.worn_out ? ' is-worn' : ''}${GR_SHOE_ONLY === s.id ? ' is-picked' : ''}" style="--shoe-c1:${grEsc(s.color1 || '#3b82f6')}">
     <div class="shoe-top">
-      <div class="shoe-pic">${grShoeIcon(s, 72)}</div>
+      <div class="shoe-pic" onclick="showShoeRuns(${s.id})" title="Show the runs in this shoe">${grShoeIcon(s, 72)}</div>
       <div class="shoe-main">
         <input class="shoe-name" value="${grEsc(s.name)}" onchange="shoePatch(${s.id}, {name: this.value})" title="Rename (only here, not on Strava/Garmin)">
-        <div class="shoe-km"><strong>${Math.round(s.km)}</strong> / ${s.retire_km} km · ${s.runs} run${s.runs === 1 ? '' : 's'}${s.last_used ? ` · last ${grDate(s.last_used, {day: 'numeric', month: 'short'})}` : ''}</div>
+        <div class="shoe-km"><strong>${Math.round(s.km)}</strong> / ${s.retire_km} km · <a href="#" onclick="showShoeRuns(${s.id}); return false;" title="Show these runs">${s.runs} run${s.runs === 1 ? '' : 's'}</a>${s.last_used ? ` · last ${grDate(s.last_used, {day: 'numeric', month: 'short'})}` : ''}</div>
         <div class="shoe-bar"><div style="width:${pct}%"></div></div>
         <div class="muted shoe-where">${where || 'not linked'}${s.strava_gear_id && s.garmin_uuid && s.strava_name !== s.garmin_name ? ` · <a href="#" onclick="shoePatch(${s.id}, {unpair: true}); return false;">unpair</a>` : ''}
           ${s.worn_out && !s.retired ? ' · <span class="is-bad">time for a new pair?</span>' : ''}</div>

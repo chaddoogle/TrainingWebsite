@@ -27,7 +27,7 @@ function fmtDate(iso) {
 async function loadActivities(page = 0) {
   currentPage = page;
   const offset = page * PAGE_SIZE;
-  const url = `/api/activities?limit=${PAGE_SIZE}&offset=${offset}${typeof GR_SHOE_FILTER !== 'undefined' && GR_SHOE_FILTER ? '&shoe_issues=1' : ''}`;
+  const url = `/api/activities?limit=${PAGE_SIZE}&offset=${offset}${typeof GR_SHOE_FILTER !== 'undefined' && GR_SHOE_FILTER ? '&shoe_issues=1' : ''}${typeof GR_SHOE_ONLY !== 'undefined' && GR_SHOE_ONLY ? `&shoe_id=${GR_SHOE_ONLY}` : ''}`;
 
   const res = await fetch(url);
   const data = await res.json();

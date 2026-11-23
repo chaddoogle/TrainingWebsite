@@ -66,6 +66,15 @@ def sync_activities():
         })
         if inserted:
             added += 1
+    # Garmin's own name for each run, so names.py can make it match Strava's
+    try:
+        conn = db.get_db()
+        conn.executemany("UPDATE activities SET garmin_name = ? WHERE garmin_id = ?",
+                         [(a.get("activityName") or "", a.get("activityId")) for a in activities if a.get("activityId")])
+        conn.commit()
+        conn.close()
+    except Exception as e:
+        print(f"[garmin] names: {e}")
     return added
 
 

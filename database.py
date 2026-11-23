@@ -373,8 +373,18 @@ def get_martial_arts_sessions(days=90):
     return [dict(r) for r in rows]
 
 
+SESSIONS_TRACKING_START = "2026-09-01"   # classes before this aren't estimated or averaged
+
+
+def sessions_tracking_start():
+    """First day class attendance is estimated / averaged (Settings key sessions_tracking_start)."""
+    return get_setting("sessions_tracking_start", SESSIONS_TRACKING_START) or SESSIONS_TRACKING_START
+
+
 def get_session_manual_stats():
-    """Return per-calendar attendance rate and avg rating from manually-set records only."""
+    """Return per-calendar attendance rate and avg rating from manually-set records only,
+    counting classes from sessions_tracking_start() on."""
+    since = sessions_tracking_start()
     conn = get_db()
     rows = conn.execute(
         """SELECT calendar_name,
@@ -383,8 +393,8 @@ def get_session_manual_stats():
                   SUM(CASE WHEN attended = 1 THEN 1 ELSE 0 END) as attended_count,
                   AVG(CASE WHEN rating IS NOT NULL THEN rating END) as avg_rating
            FROM martial_arts_sessions
-           WHERE attended IS NOT NULL
-           GROUP BY calendar_name"""
+           WHERE attended IS NOT NULL AND session_date >= ?
+           GROUP BY calendar_name""", (since,)
     ).fetchall()
     conn.close()
     stats = {}
@@ -892,6 +902,17 @@ def get_linked_outlook_event_ids():
     ).fetchall()
     conn.close()
     return {r[0] for r in rows}
+
+
+def set_activity_club_run(activity_id, title):
+    """Remember which club run (Outlook title, e.g. "Muay Thai Run 5k") a run was."""
+    conn = get_db()
+    try:
+        conn.execute("UPDATE activities SET club_run = ? WHERE id = ?", (title, activity_id))
+        conn.commit()
+    except Exception:
+        pass
+    conn.close()
 
 
 def link_activity_event(activity_id, event_id, account_id, synced):

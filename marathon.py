@@ -285,8 +285,15 @@ def estimate(end=None):
     hr = rd.hr_profile()
     runs = _runs(end)
     weekly = _weekly_km(end)
+    lt = None
+    if end == date.today():
+        try:
+            import fitness
+            lt = fitness.lt_marathon_source()
+        except Exception:
+            lt = None
     srcs = [s for s in (_from_races(end, weekly, runs), _from_hard_runs(end, weekly, runs, hr),
-                        _from_garmin(end), _from_strava(end), _from_hr(end, runs, hr)) if s]
+                        _from_garmin(end), _from_strava(end), _from_hr(end, runs, hr), lt) if s]
     longest = max((r["distance_km"] for r in _runs(end, 42)), default=0)
     dur = durability_factor(longest)
     for s in srcs:
