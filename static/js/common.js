@@ -139,22 +139,42 @@ async function grSync(apps, opts = {}) {
   setTimeout(() => ui.classList.remove('show'), errors.length ? 6000 : 2500);
 }
 
-// Sync on page load: always when the site is opened or refreshed; when just clicking between
-// pages, only if the last sync was over 15 minutes ago.
+// Auto-sync: only when you refresh the page (F5). The app also syncs once by itself when it
+// starts (on boot); if that's still running, show it and refresh the page when it finishes.
+// Opening the site or moving between pages/tabs never syncs.
 document.addEventListener('DOMContentLoaded', () => {
   if (!document.querySelector('.sync-split')) return;
-  let skip = false, last = 0;
-  try {
-    skip = !!sessionStorage.getItem('grSkipAutoSync'); sessionStorage.removeItem('grSkipAutoSync');
-    last = Number(localStorage.getItem('grLastSync')) || 0;
-  } catch (e) {}
+  let skip = false;
+  try { skip = !!sessionStorage.getItem('grSkipAutoSync'); sessionStorage.removeItem('grSkipAutoSync'); } catch (e) {}
   if (skip) return;
   const nav = performance.getEntriesByType && performance.getEntriesByType('navigation')[0];
-  const refreshed = nav && nav.type === 'reload';
-  let fromApp = false;
-  try { fromApp = !!document.referrer && new URL(document.referrer).origin === location.origin; } catch (e) {}
-  if (refreshed || !fromApp || Date.now() - last > 15 * 60 * 1000) grSync(null, {auto: true});
+  if (nav && nav.type === 'reload') { grSync(null, {auto: true}); return; }
+  grWatchBootSync();
 });
+
+async function grWatchBootSync() {
+  let st;
+  try { st = await (await fetch('/api/sync/boot')).json(); } catch (e) { return; }
+  if (!st.running) return;
+  const ui = grSyncUI(), fill = ui.querySelector('.sync-fill'), label = ui.querySelector('.sync-label');
+  ui.classList.add('show'); ui.classList.remove('done', 'failed'); fill.style.width = '50%';
+  while (st.running) {
+    label.textContent = `Syncing after start-up${st.step ? ` — ${st.step}` : ''}…`;
+    await new Promise(r => setTimeout(r, 2000));
+    try { st = await (await fetch('/api/sync/boot')).json(); } catch (e) { break; }
+  }
+  fill.style.width = '100%';
+  ui.classList.add(st && st.errors && st.errors.length ? 'failed' : 'done');
+  label.textContent = st && st.errors && st.errors.length ? `Start-up sync finished with problems — ${st.errors.join(' · ')}`
+    : `Start-up sync done${st && st.added ? ` — +${st.added} new` : ''}`;
+  const typing = document.activeElement && document.activeElement.matches('input, textarea, select');
+  if (st && st.added && !typing) {
+    try { sessionStorage.setItem('grSkipAutoSync', '1'); } catch (e) {}
+    setTimeout(() => window.location.reload(), 1200); return;
+  }
+  if (typeof grRefresh === 'function') grRefresh();
+  setTimeout(() => ui.classList.remove('show'), st && st.errors && st.errors.length ? 6000 : 2500);
+}
 
 // Old name kept for existing buttons
 function syncAll() { return grSync(); }

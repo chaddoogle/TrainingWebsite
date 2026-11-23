@@ -1280,6 +1280,46 @@ def api_sync_step(step):
         return jsonify({"ok": False, "error": str(e)}), 200
 
 
+# ── Sync once when the app starts (i.e. when the PC boots, via the start-up launcher) ──
+BOOT_SYNC = {"running": False, "done": False, "step": None, "added": 0, "errors": []}
+
+
+def _boot_sync():
+    """Run every sync step in the background, same as the Sync button."""
+    import time
+    time.sleep(3)   # let the server finish starting
+    BOOT_SYNC["running"] = True
+    try:
+        client = app.test_client()
+        with app.app_context():
+            steps = _sync_steps(["strava", "garmin", "outlook"])
+        remove_missed = any(s["id"].endswith("_activities") for s in steps)
+        for s in steps:
+            BOOT_SYNC["step"] = s["label"]
+            try:
+                r = client.post(f"/api/sync/step/{s['id']}", json={"remove_missed": remove_missed}).get_json() or {}
+            except Exception as e:
+                r = {"ok": False, "error": str(e)}
+            if not r.get("ok"):
+                BOOT_SYNC["errors"].append(f"{s['label']}: {r.get('error') or 'failed'}")
+                if s["id"].endswith("_activities"):
+                    remove_missed = False
+            elif r.get("added"):
+                BOOT_SYNC["added"] += r["added"]
+        print(f"[boot sync] done: +{BOOT_SYNC['added']} activities, {len(BOOT_SYNC['errors'])} problem(s)")
+    except Exception as e:
+        BOOT_SYNC["errors"].append(str(e))
+        print(f"[boot sync] failed: {e}")
+    finally:
+        BOOT_SYNC.update(running=False, done=True, step=None)
+
+
+@app.route("/api/sync/boot")
+def api_sync_boot():
+    """Status of the start-up sync, so an open page can show it and refresh when it's done."""
+    return jsonify({"ok": True, **BOOT_SYNC})
+
+
 @app.route("/api/sync/all", methods=["POST"])
 def api_sync_all():
     result = {}
@@ -1401,4 +1441,9 @@ def api_calendar_session(event_id):
 
 if __name__ == "__main__":
     # Debugger/auto-reload only when asked for: FLASK_DEBUG=1 python app.py
-    app.run(debug=os.environ.get("FLASK_DEBUG", "").lower() in ("1", "true", "yes"), port=5000)
+    debug = os.environ.get("FLASK_DEBUG", "").lower() in ("1", "true", "yes")
+    # Sync once at start-up (with the auto-reloader, only in the child process that serves requests)
+    if not debug or os.environ.get("WERKZEUG_RUN_MAIN") == "true":
+        import threading
+        threading.Thread(target=_boot_sync, daemon=True).start()
+    app.run(debug=debug, port=5000)
