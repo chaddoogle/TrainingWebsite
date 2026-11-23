@@ -169,6 +169,9 @@ EVENTS_TTL = 60
 _events_cache = {}          # key -> (stored_at, events)
 _events_locks = {}          # key -> Lock, so one thread fetches while others wait
 _cache_lock = threading.Lock()
+# Graph allows ~4 concurrent requests per mailbox and answers 429 past that; the
+# calendars are read in parallel and several pages load at once, so cap reads here.
+_graph_reads = threading.BoundedSemaphore(3)
 _cache_gen = 0              # bumped on clear, so a fetch begun before a write isn't stored
 _tls = threading.local()
 
@@ -224,9 +227,9 @@ def _events_in_range(start_date_str, end_date_str):
             gen = _cache_gen
         if hit and time.time() - hit[0] < EVENTS_TTL:
             return copy.deepcopy(hit[1])
-        events = _fetch_sources(sources, start_date_str, end_date_str)
+        events, complete = _fetch_sources(sources, start_date_str, end_date_str)
         with _cache_lock:
-            if gen == _cache_gen:
+            if gen == _cache_gen and complete:   # a calendar failed: try again next time
                 _events_cache[key] = (time.time(), events)
         return copy.deepcopy(events)
 
@@ -238,17 +241,22 @@ def _fetch_sources(sources, start_date_str, end_date_str):
             tokens[acc["id"]] = _get_token(acc["id"])
     start, end = start_date_str + "T00:00:00Z", end_date_str + "T00:00:00Z"
 
+    failed = []
+
     def one(src):
         acc, cal = src
         token = tokens.get(acc["id"])
         if not token:
+            failed.append(acc["id"])
             return []
         if cal is None:   # account with no calendar list: errors propagate, as before
             events = _fetch_events(token, None, start, end)
         else:
             try:
                 events = _fetch_events(token, cal["calendar_id"], start, end)
-            except Exception:
+            except Exception as e:
+                print(f"Outlook: couldn't read calendar {cal['calendar_name']!r}: {e}", flush=True)
+                failed.append(cal["calendar_id"])
                 return []
         for ev in events:
             ev["_account"] = acc["display_name"] or acc["email"]
@@ -266,7 +274,7 @@ def _fetch_sources(sources, start_date_str, end_date_str):
     all_events.sort(key=lambda e: (
         e.get("start", {}).get("dateTime") or e.get("start", {}).get("date") or ""
     ))
-    return all_events
+    return all_events, not failed
 
 
 def get_past_events(calendar_id, account_id, days_back=90):
@@ -304,7 +312,7 @@ def _fetch_events(token, calendar_id, start_str, end_str):
     }
     events = []
     for _ in range(20):   # follow paging, up to 2,000 events
-        resp = _http().get(url, headers=headers, params=params, timeout=15)
+        resp = _graph_get(url, headers, params)
         resp.raise_for_status()
         data = resp.json()
         events.extend(data.get("value", []))
@@ -312,6 +320,21 @@ def _fetch_events(token, calendar_id, start_str, end_str):
         if not url:
             break
     return events
+
+
+def _graph_get(url, headers, params):
+    """GET with at most 3 in flight, retrying when Graph throttles (429) or is busy (503/504)."""
+    for attempt in range(4):
+        with _graph_reads:
+            resp = _http().get(url, headers=headers, params=params, timeout=15)
+        if resp.status_code not in (429, 503, 504) or attempt == 3:
+            return resp
+        try:
+            wait = float(resp.headers.get("Retry-After") or 0)
+        except ValueError:
+            wait = 0
+        time.sleep(min(max(wait, 0.5 * 2 ** attempt), 5))
+    return resp
 
 
 # ── Write events ───────────────────────────────────────────────────────────────
@@ -760,7 +783,7 @@ def get_recurring_series():
             headers = {"Authorization": f"Bearer {token}", "Prefer": f'outlook.timezone="{LOCAL_TZ}"'}
             try:
                 for _ in range(10):
-                    resp = requests.get(url, headers=headers, params=params, timeout=15)
+                    resp = _graph_get(url, headers, params)
                     resp.raise_for_status()
                     data = resp.json()
                     for ev in data.get("value", []):
