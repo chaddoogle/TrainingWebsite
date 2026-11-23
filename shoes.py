@@ -55,6 +55,23 @@ def init_table():
     conn.close()
 
 
+# George's pairs: icon colours until a photo is added (only applied while the colours are still the defaults)
+MY_COLOURWAYS = [
+    ("novablast", "#1c2541", "#22d3c5"),   # ASICS Novablast 6 — Midnight / Energy Aqua
+    ("ghost",     "#1e2a47", "#c4f03a"),   # Brooks Ghost 17 — Peacoat / Lime / Blue
+    ("prodigio",  "#f2d21b", "#111111"),   # La Sportiva Prodigio 2 — Yellow / Black
+    ("prodigo",   "#f2d21b", "#111111"),
+]
+
+
+def _apply_colourways(conn):
+    for r in conn.execute("SELECT id, name, strava_name, garmin_name FROM shoes WHERE color1 = '#3b82f6' AND color2 = '#f8fafc'").fetchall():
+        names = " ".join(_norm(x) for x in (r["name"], r["strava_name"], r["garmin_name"]) if x)
+        hit = next((c for c in MY_COLOURWAYS if c[0] in names), None)
+        if hit:
+            conn.execute("UPDATE shoes SET color1 = ?, color2 = ? WHERE id = ?", (hit[1], hit[2], r["id"]))
+
+
 def _norm(name):
     return re.sub(r"[^a-z0-9]", "", (name or "").lower())
 
@@ -226,6 +243,7 @@ def sync():
                 conn.executemany("UPDATE activities SET garmin_gear_uuid = ? WHERE garmin_id = ?",
                                  [(g["uuid"], a) for a in g["activity_ids"]])
             out["garmin"] += 1
+    _apply_colourways(conn)
     conn.commit()
     conn.close()
     return out
