@@ -540,7 +540,9 @@ def _replace_club_run(act, event_id, account_id, fallback_start, linked):
         return
     except requests.HTTPError as e:
         code = e.response.status_code if e.response is not None else None
-        if code not in (401, 403, 404, 405):
+        # 4xx = Outlook won't let you change it (read-only / shared calendar, or a club invite
+        # you're not the organiser of): fall back to adding the run to your own calendar
+        if code is None or not 400 <= code < 500 or code == 429:
             raise
         print(f"[outlook] club run event can't be edited ({code}); adding the run to your main calendar")
     title, body = activity_event_content(act)
