@@ -18,10 +18,18 @@ async function loadPBs(data) {
   }
   const cell = r => r ? `<strong>${grDuration(r.elapsed_sec)}</strong> <span class="muted">${pbPace(r.elapsed_sec, r.distance_m)}</span><br>
       <a href="/run/${r.run_id}" class="muted pb-run">${grEsc(r.run_name)} · ${grDate(r.date, {day: 'numeric', month: 'short', year: 'numeric'})}</a>` : '<span class="muted">—</span>';
-  el.innerHTML = `<table class="run-table pb-table"><thead><tr><th>Distance</th><th>All-time best</th><th>Last 12 months</th><th>Efforts</th></tr></thead>
+  const est = p => {
+    if (!p.estimate) return '<span class="muted">—</span>';
+    const gap = p.best ? p.best.elapsed_sec - p.estimate : null;
+    const note = gap == null ? 'not run yet'
+      : gap >= 5 ? `<span class="pb-in-reach">PB in reach: ${grDuration(gap)} quicker</span>`
+      : gap > -5 ? 'right on your PB' : `${grDuration(-gap)} off your PB`;
+    return `<strong>${grDuration(p.estimate)}</strong> <span class="muted">${pbPace(p.estimate, p.metres)}</span><br><span class="muted pb-run">${note}</span>`;
+  };
+  el.innerHTML = `<table class="run-table pb-table"><thead><tr><th>Distance</th><th>All-time best</th><th>Last 12 months</th><th title="From today's blended marathon estimate (Running → Marathon), worked back to each distance">Estimate now</th><th>Efforts</th></tr></thead>
     <tbody>${d.pbs.map(p => `<tr><td><strong>${grEsc(p.name)}</strong></td><td>${cell(p.best)}</td>
-      <td>${p.year_best && p.year_best.activity_id === p.best.activity_id ? '<span class="muted">same</span>' : cell(p.year_best)}</td>
-      <td class="muted">${p.count}</td></tr>`).join('')}</tbody></table>`;
+      <td>${!p.best ? cell(null) : p.year_best && p.year_best.activity_id === p.best.activity_id ? '<span class="muted">same</span>' : cell(p.year_best)}</td>
+      <td>${est(p)}</td><td class="muted">${p.count || ''}</td></tr>`).join('')}</tbody></table>`;
 }
 
 async function scanPBs() {
