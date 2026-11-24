@@ -80,13 +80,14 @@ CLUB_HARD_RE = re.compile(r"\b(hills?|sprints?|intervals?|fartlek|track|reps)\b"
 
 
 def club_run_kind(title):
-    """Club runs in your Muay Thai calendars: hill sprints and the like are hard (they count as
-    the week's quality session); plain club runs ("Muay Thai Run 5k") are easy."""
+    """Club runs in your Muay Thai calendars: hill sprints and the like are speed / power work —
+    the "speed" in the 14-day mix, but short and sharp: not a quality session (no quality slot,
+    no easy day needed after). Plain club runs ("Muay Thai Run 5k") are easy."""
     m = CLUB_HARD_RE.search(title or "")
     if not m:
-        return {"hard": False}
+        return {"quality": False}
     word = m.group(1).lower()
-    return {"hard": True, "intensity": "speed",
+    return {"quality": False, "intensity": "speed",
             "label": "Hill sprints" if word.startswith("hill") else "Sprints" if word.startswith("sprint") else "Club intervals"}
 
 
