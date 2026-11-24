@@ -1,0 +1,25 @@
+<div class="card">
+  <h2 class="card-title">Every intensity, last 2 weeks</h2>
+  <div class="an-mix" id="anMix"><p class="muted">Loading…</p></div>
+  <p class="why-line">The plan rotates its quality run so each intensity comes up at least every 14 days: speed (club hill sprints), VO2 max and threshold alternate mid-week, and tempo comes from a fast-finish long run. A run counts from its name, or from Garmin's time in each heart-rate zone.</p>
+</div>
+
+<div class="card">
+  <div class="card-header-row">
+    <h2 class="card-title">Time in heart-rate zones</h2>
+    <span class="muted" id="anZoneSrc" style="font-size:0.8rem;"></span>
+  </div>
+  <div class="an-chart"><canvas id="anZones"></canvas></div>
+  <p class="why-line" id="anZoneVerdict"></p>
+</div>
+
+<div class="card">
+  <div class="card-header-row">
+    <h2 class="card-title">Running form (easy runs)</h2>
+    <div class="an-metrics" id="anMetricBtns"></div>
+  </div>
+  <div class="an-chart"><canvas id="anForm"></canvas></div>
+  <div class="an-form-sum" id="anFormSum"></div>
+  <ul class="an-notes" id="anFormNotes"></ul>
+  <p class="why-line">From Garmin's running dynamics, averaged per week over easy runs at your usual easy pace (faster runs change these numbers on their own).</p>
+</div>

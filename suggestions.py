@@ -393,7 +393,7 @@ def _quality_runs_this_week():
     hr = rd.hr_profile()
     paces = [r["avg_pace_sec_km"] for r in db.get_recent_runs(days=56) if r.get("avg_pace_sec_km")]
     typical = median(paces) if paces else None
-    return sum(1 for r in runs if rd.run_effort(r, hr, typical) >= 0.8)
+    return sum(1 for r in runs if rd.is_hard_run(r, hr, typical))
 
 
 def runner_profile():

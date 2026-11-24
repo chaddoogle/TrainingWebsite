@@ -309,6 +309,7 @@ async function renderDayDetail(dateStr) {
       <div class="day-row"><div><strong>${u.kind === 'exam' ? '📚' : '📝'} ${grEsc(u.title)}</strong>
       <div class="muted" style="font-size:0.8rem;">${u.time ? grEsc(u.time) : 'All day'} · ${u.kind === 'exam' ? 'Exam — nothing hard today or the day before' : 'Deadline — hard runs kept off today'}</div></div></div>`).join('') + `</div>`;
   }
+  html += `<div class="day-cols"><div class="day-col">`;
   // ── Run: what you ran, else the plan as steps, your calendar slot, and other options folded away
   const calLines = d.planned.map(p => `<div class="run-cal">📅 ${d.plan && !p.club ? 'In your calendar at ' + grEsc(p.time) : grEsc(p.time) + ' · ' + grEsc(p.title)} · ${p.duration_min || '?'} min
       <span class="muted">${grEsc(p.calendar)}${p.club ? (isPast ? ' · club run, no matching run' : ' · 🔒 club run') : (isPast ? ' · missed' : '')}</span></div>`).join('');
@@ -332,6 +333,7 @@ async function renderDayDetail(dateStr) {
   if (!isPast && !d.runs.length) html += `<div id="daySug"></div>`;
   html += `</div>`;
 
+  html += `</div><div class="day-col">`;
   html += `<div class="day-section"><div class="eyebrow">Sessions</div>`;
   if (!d.mt.length) html += `<p class="muted day-none">No sessions.</p>`;
   d.mt.forEach((m, i) => {
@@ -377,6 +379,7 @@ async function renderDayDetail(dateStr) {
         <a href="/strength" class="btn btn-ghost btn-sm">Log it in Strength →</a></div></div>`;
   }
   if (typeof grSportDetail === 'function') html += grSportDetail(d, isPast);   // sport plugin (e.g. sports/triathlon/static/tri.js)
+  html += `</div></div>`;   // .day-cols
   el.innerHTML = html;
   el.style.display = '';
 
