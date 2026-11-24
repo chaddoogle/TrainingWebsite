@@ -7,6 +7,8 @@
   <div>
     <a href="/running" class="muted" style="font-size:0.85rem;">&larr; Runs</a>
     <h1 class="page-title" id="runTitle" data-run-id="{{ act.id }}">{{ act.name }}</h1>
+    {% if act.run_kind %}<p class="run-kind-line"><span class="kind-badge kind-{{ act.run_kind }}">{{ {'quality': 'Quality', 'speed': 'Speed', 'easy': 'Easy', 'junk': '⚠ Junk run'}[act.run_kind] }}{% if act.run_type and act.run_kind == 'quality' %} · {{ {'vo2': 'VO2 max', 'threshold': 'Threshold', 'tempo': 'Tempo'}[act.run_type] }}{% endif %}</span>
+      <span class="muted">{{ act.run_kind_why }}</span></p>{% endif %}
     <p class="page-subtitle" id="runSub"></p>
   </div>
   <div style="display:flex; gap:0.5rem; align-items:center;">

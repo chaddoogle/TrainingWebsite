@@ -117,8 +117,12 @@ def weeks(n=12):
         sun = mon + timedelta(days=6)
         rng = lambda d: mon.isoformat() <= d <= sun.isoformat()
         wr = [r for r in runs if rng(r["date"])]
-        quality = [r for r in wr if rd.is_quality_run(r, hr, typical)]
-        easy = [r for r in wr if r not in quality]
+        import intensity
+        kinds = {r["id"]: intensity.run_kind(r, hr, typical) for r in wr}
+        quality = [r for r in wr if kinds[r["id"]]["kind"] == "quality"]
+        junk = [r for r in wr if kinds[r["id"]]["kind"] == "junk"]
+        speed = [r for r in wr if kinds[r["id"]]["kind"] == "speed"]
+        easy = [r for r in wr if kinds[r["id"]]["kind"] == "easy"]
         easy_hr = [r["avg_hr"] for r in easy if r.get("avg_hr")]
         z2_top = None
         if hr:
@@ -138,7 +142,8 @@ def weeks(n=12):
             "week_start": mon.isoformat(), "week_end": sun.isoformat(), "current": mon == this_monday,
             "km": round(sum(r["distance_km"] for r in wr), 1), "runs": len(wr),
             "longest_km": max((r["distance_km"] for r in wr), default=0),
-            "quality_runs": len(quality), "easy_runs": len(easy),
+            "quality_runs": len(quality), "easy_runs": len(easy), "speed_runs": len(speed), "junk_runs": len(junk),
+            "junk": [{"id": r["id"], "name": r["name"], "date": r["date"], "why": kinds[r["id"]]["why"]} for r in junk],
             "quality_km": round(sum(r["distance_km"] for r in quality), 1),
             "easy_avg_hr": round(mean(easy_hr)) if easy_hr else None, "z2_top": z2_top,
             "load": tot["load"], "time": tot["time"], "load_label": tot["load_label"],
@@ -182,6 +187,9 @@ def _changes(w, prev, st):
         tips.append(f"{w['quality_runs']} quality runs is more than the {st['quality_runs']} you're aiming for — make the extras easy.")
     if w["runs"] >= 3 and w["quality_runs"] == 0 and w["sessions_hard"] == 0:
         tips.append("No quality sessions at all — fine for a recovery week, otherwise add your quality run back.")
+    if w.get("junk_runs"):
+        tips.insert(0, f"{w['junk_runs']} junk run{'s' if w['junk_runs'] > 1 else ''} ({', '.join(j['name'] for j in w['junk'][:3])}): "
+                       "too fast to be easy, too easy to be quality. Slow them right down to zone 2, or make them a proper session.")
     if w["easy_avg_hr"] and w["z2_top"] and w["easy_avg_hr"] > w["z2_top"] + 3:
         tips.append(f"Easy runs averaged {w['easy_avg_hr']} bpm, above zone 2 (under {w['z2_top']}). Slow them down so the hard days stay hard.")
     if w["sleep_h"] is not None and w["sleep_h"] < 7:

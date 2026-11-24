@@ -117,6 +117,15 @@ def form(weeks=26):
     return {"weeks": out, "summary": summary, "notes": notes, "metrics": [{"key": k, "label": l, "unit": u} for k, l, u in FORM]}
 
 
+def junk(days=14):
+    """Junk runs (neither easy nor quality) in the last `days` days."""
+    since = (date.today() - timedelta(days=days)).isoformat()
+    rows = intensity.annotate([r for r in _runs(days + 1) if r["date"] >= since])
+    return {"runs": [{"id": r["id"], "name": r["name"], "date": r["date"], "why": r["run_kind_why"]} for r in rows if r.get("run_kind") == "junk"],
+            "total": len(rows),
+            "counts": {k: sum(1 for r in rows if r.get("run_kind") == k) for k in ("quality", "speed", "easy", "junk")}}
+
+
 def mix():
     m = intensity.mix()
     names = {}

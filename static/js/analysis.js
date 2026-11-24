@@ -10,6 +10,12 @@ async function loadAnalysis() {
       <div class="an-mix-head">${m.ok ? '✓' : '✗'} <strong>${grEsc(m.label)}</strong></div>
       <div class="muted">${m.days_ago == null ? 'not in the last 6 weeks' : m.days_ago === 0 ? 'today' : `${m.days_ago} days ago`}</div>
       ${m.run ? `<a href="/run/${m.run.id}" class="an-mix-run">${grEsc(m.run.name)}</a>` : ''}</div>`).join('');
+  const j = anData.junk || {counts: {}};
+  const c = j.counts || {};
+  document.getElementById('anJunk').innerHTML = `<p style="font-size:0.85rem; margin:0.5rem 0;">Last 2 weeks:
+      <span class="kind-badge kind-quality">${c.quality || 0} quality</span><span class="kind-badge kind-speed">${c.speed || 0} speed</span>
+      <span class="kind-badge kind-easy">${c.easy || 0} easy</span><span class="kind-badge kind-junk">${c.junk || 0} junk</span></p>
+    ${(j.runs || []).map(r => `<div class="an-junk">⚠ <a href="/run/${r.id}">${grEsc(r.name)}</a> <span class="muted">${grDate(r.date)} — ${grEsc(r.why)}</span></div>`).join('')}`;
   anDrawZones();
   anDrawForm();
 }

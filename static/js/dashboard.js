@@ -218,7 +218,7 @@ async function loadWeek() {
     // The plan's run and your calendar's run event for it are one run: one pill, at the calendar's time
     const showPlan = !past && d.plan && !d.plan.club && !d.runs.length;
     const calRun = showPlan ? d.planned.find(p => !p.club) : null;
-    const pills = d.runs.map(r => `<span class="pill pill-run">🏃 ${r.distance_km} km</span>`).join('')
+    const pills = d.runs.map(r => `<span class="pill pill-run${r.run_kind === 'junk' ? ' pill-junk' : ''}" title="${grEsc(r.run_kind_why || '')}">${r.run_kind === 'junk' ? '⚠' : '🏃'} ${r.distance_km} km</span>`).join('')
       + d.mt.map(m => { const st = mtStatus(m); return `<span class="pill pill-${m.kind || 'muaythai'} ${st.cls}">${st.icon} ${st.txt}</span>`; }).join('')
       + d.planned.filter(p => p !== calRun).map(p => `<span class="pill pill-plan${past ? ' pill-missed' : ''}">○ ${grEsc(p.time)} run</span>`).join('')
       + (d.uni || []).map(u => `<span class="pill pill-uni">${u.kind === 'exam' ? '📚' : '📝'} ${grEsc(u.kind === 'exam' ? 'Exam' : 'Due')}</span>`).join('')

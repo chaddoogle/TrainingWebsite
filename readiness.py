@@ -109,6 +109,29 @@ def hr_profile():
     return {"max_hr": max_hr, "rest_hr": rest_hr, "zones": zones, "source": "karvonen"}
 
 
+# Long runs (Runner's World, "Find your long run pace", 2025): 60–75 % of MAX heart rate,
+# at least 90 s/mile (~56 s/km) slower than goal marathon pace, RPE 3 at the start rising to 4–5.
+LONG_MAXHR = (0.60, 0.75)
+LONG_SLOWER_THAN_MP = 56      # s/km
+
+
+def maxhr_bpm(frac_lo, frac_hi=None):
+    """Heart rate at a fraction of max HR: (lo, hi) bpm, or None."""
+    h = hr_profile()
+    if not h or not h.get("max_hr"):
+        return None
+    f = lambda x: round(x * h["max_hr"])
+    return (f(frac_lo), f(frac_hi if frac_hi is not None else frac_lo))
+
+
+def maxhr_pct(bpm):
+    """Heart rate as % of max HR, or None."""
+    h = hr_profile()
+    if not h or not bpm or not h.get("max_hr"):
+        return None
+    return round(100 * bpm / h["max_hr"])
+
+
 def is_quality_run(r, hr=None, typical=None):
     """A quality session (intensity.is_quality): VO2 max / threshold / tempo work, not speed work."""
     import intensity

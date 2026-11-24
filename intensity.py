@@ -15,10 +15,10 @@ zones (`activities.hr_zone_secs`): ≥ 5 min in zone 5 → vo2, ≥ 12 min in zo
 
 The plan asks `week_plan_types(monday)` what its quality slot should be: starting from your
 real history up to today, it walks forward week by week (club speed sessions on their days,
-the plan's slot mid-week) and picks the more overdue of vo2 / threshold — so the same week
-always gets the same answer. Tempo comes from a fast-finish long run (`long_finish`) whenever
-it's TEMPO_EVERY+ days since the last tempo-type run, so every 14-day window has all four
-(speed from the weekly club hill sprints).
+the plan's slots mid-week) and picks the more overdue of vo2 / threshold — so the same week
+always gets the same answer — plus a 2nd mid-week tempo run whenever it's TEMPO_EVERY+ days
+since the last tempo-type run, so every 14-day window has all four (speed from the weekly club
+hill sprints). Long runs are always easy (zone 2).
 """
 
 import re
@@ -28,8 +28,8 @@ import database as db
 
 TYPES = ("speed", "vo2", "threshold", "tempo")
 QUALITY = ("vo2", "threshold", "tempo")    # quality sessions; "speed" (hills, strides, sprints) is not one
-PLAN_TYPES = ("vo2", "threshold")   # the plan's own quality slot alternates these; tempo comes from the long run
-TEMPO_EVERY = 10                     # days: a fast-finish long run when tempo is this overdue by the weekend
+PLAN_TYPES = ("vo2", "threshold")   # the 1st quality slot alternates these (2-slot styles)
+TEMPO_EVERY = 10                     # days: the 2nd quality slot is a tempo run when tempo is this overdue
 LABELS = {"speed": "Speed / hills", "vo2": "VO2 max", "threshold": "Threshold", "tempo": "Tempo"}
 WINDOW = 14
 
@@ -111,9 +111,11 @@ def pick(done, day, types=PLAN_TYPES):
     return max(types, key=lambda t: (_overdue(done, t, day), -types.index(t)))
 
 
-def week_plan_types(monday, slots=1):
-    """{"quality": [types for the plan's slots], "long_finish": bool, "done": {type: date}} for the
-    week starting `monday`, rotating forward from your real history."""
+def week_plan_types(monday, slots=2):
+    """{"quality": [types for the plan's quality runs], "done": {type: date}} for the week starting
+    `monday`, rotating forward from your real history. With 2 slots: VO2 max / threshold
+    alternate in the 1st, and a tempo run is added when tempo is TEMPO_EVERY+ days overdue. With 1
+    slot: the most overdue of VO2 max / threshold / tempo. Long runs are always easy."""
     import schedule
     today = date.today()
     this_monday = today - timedelta(days=today.weekday())
@@ -127,19 +129,21 @@ def week_plan_types(monday, slots=1):
                 t = c.get("intensity") or "speed"
                 if c["date"] > done.get(t, ""):
                     done[t] = c["date"]
-        mid = max(wk + timedelta(days=2), today)
-        picks = []
-        for i in range(slots):
-            t = pick(done, mid + timedelta(days=i * 2))
-            picks.append(t)
-            done[t] = (mid + timedelta(days=i * 2)).isoformat()
-        long_finish = _overdue(done, "tempo", sun - timedelta(days=1)) >= TEMPO_EVERY
-        if long_finish:
-            done["tempo"] = (sun - timedelta(days=1)).isoformat()
+        mid = max(wk + timedelta(days=1), today)
+        if slots >= 2:
+            picks = [pick(done, mid)]
+            done[picks[0]] = mid.isoformat()
+            later = mid + timedelta(days=2)
+            if _overdue(done, "tempo", later) >= TEMPO_EVERY:
+                picks.append("tempo")
+                done["tempo"] = later.isoformat()
+        else:
+            picks = [pick(done, mid, ("vo2", "threshold", "tempo"))]
+            done[picks[0]] = mid.isoformat()
         if wk == monday:
-            result = {"quality": picks, "long_finish": long_finish, "done": dict(done)}
+            result = {"quality": picks, "done": dict(done)}
         wk += timedelta(days=7)
-    return result or {"quality": [pick(done, monday + timedelta(days=2))] * slots, "long_finish": False, "done": done}
+    return result or {"quality": [pick(done, monday + timedelta(days=2))], "done": done}
 
 
 def mix(day=None):
@@ -152,3 +156,87 @@ def mix(day=None):
         ago = (day - date.fromisoformat(last)).days if last else None
         out.append({"type": t, "label": LABELS[t], "last": last, "days_ago": ago, "ok": ago is not None and ago < WINDOW})
     return out
+
+
+# ── Every run's kind: quality / speed / easy / junk ───────────────────────────
+# Junk = neither easy nor quality: too much time above zone 2 for an easy run, but no real
+# quality block either (the "grey zone"). It costs recovery without the training benefit of a
+# proper session, so it's flagged as a bad thing.
+KIND_LABELS = {"quality": "Quality", "speed": "Speed", "easy": "Easy", "junk": "Junk"}
+EASY_SHARE = 0.75          # ≥ 75 % of the run in zones 1–2 …
+EASY_SHARE_LONG = 0.6      # … or 60 % on a long run (heart rate drifts up late on)
+SHORT_MIN = 15             # runs under 15 min (warm-ups, jogs to class) are easy
+LONG_MIN = 75              # long runs: judged on average HR as % of max (readiness.LONG_MAXHR, 60–75 %)
+
+
+def run_kind(r, hr=None, typical=None):
+    """{"kind": quality|speed|easy|junk, "type": vo2|threshold|tempo|speed|None, "why": str}."""
+    t = classify(r)
+    if t == "speed":
+        return {"kind": "speed", "type": t, "why": "Speed work: short fast reps with full recovery"}
+    if t in QUALITY:
+        return {"kind": "quality", "type": t, "why": f"{LABELS[t]} session"}
+    mins = (r.get("duration_sec") or 0) / 60
+    if mins and mins < SHORT_MIN:
+        return {"kind": "easy", "type": None, "why": "Short and easy"}
+    if mins >= LONG_MIN and r.get("avg_hr"):
+        # Long runs: 60–75 % of max heart rate is the target; above that it's junk
+        import readiness as rd
+        pct = rd.maxhr_pct(r["avg_hr"])
+        if pct is not None:
+            lo, hi = (round(x * 100) for x in rd.LONG_MAXHR)
+            if pct <= hi:
+                return {"kind": "easy", "type": None, "why": f"Long run at {pct} % of max heart rate ({r['avg_hr']} bpm) — in the {lo}–{hi} % target"}
+            return {"kind": "junk", "type": None,
+                    "why": f"Long run at {pct} % of max heart rate ({r['avg_hr']} bpm), above the {lo}–{hi} % target: too fast for a long run "
+                           "(it should feel restrained, RPE 3–5) and not a structured quality session either."}
+    z = _zones(r)
+    if z:
+        tot = sum(z)
+        easy_share = (z[0] + z[1]) / tot
+        need = EASY_SHARE_LONG if mins >= 75 else EASY_SHARE
+        if easy_share >= need and z[3] + z[4] < 180:
+            return {"kind": "easy", "type": None, "why": f"{round(easy_share * 100)} % in zones 1–2"}
+        top = max(range(2, 5), key=lambda i: z[i])
+        # (long runs are judged on heart-rate reserve above, before the zone rules)
+        return {"kind": "junk", "type": None,
+                "why": f"Only {round(easy_share * 100)} % easy, {round(z[top] / 60)} min in zone {top + 1} but no quality block — "
+                       "too fast for an easy run, too easy for a quality one. Slow down to zone 2, or make it a proper session."}
+    import readiness as rd
+    e = rd.run_effort(r, hr, typical)
+    if e < 0.75:
+        return {"kind": "easy", "type": None, "why": "Easy effort"}
+    return {"kind": "junk", "type": None,
+            "why": "Moderate effort with no quality block — too fast for an easy run, too easy for a quality one."}
+
+
+def _mmss(sec):
+    sec = int(round(sec))
+    return f"{sec // 60}:{sec % 60:02d}"
+
+
+def _marathon_pace():
+    """Goal marathon pace (s/km) from the target race's goal time, if it's a marathon with a goal."""
+    try:
+        import plan
+        ev = plan.target_event()
+        gs = plan.goal_seconds(ev)
+        d = plan.race_distance(ev) if ev else None
+        return gs / d if gs and d and d >= 42 else None
+    except Exception:
+        return None
+
+
+def annotate(rows):
+    """Add run_kind / run_kind_why / run_type to run rows (in place); returns rows."""
+    import readiness as rd
+    from statistics import median
+    hr = rd.hr_profile()
+    paces = [r["avg_pace_sec_km"] for r in db.get_recent_runs(days=56) if r.get("avg_pace_sec_km")]
+    typical = median(paces) if paces else None
+    for r in rows:
+        if (r.get("type") or "Run") != "Run":
+            continue
+        k = run_kind(r, hr, typical)
+        r["run_kind"], r["run_kind_why"], r["run_type"] = k["kind"], k["why"], k["type"]
+    return rows

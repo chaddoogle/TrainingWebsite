@@ -9,10 +9,10 @@ Set in Settings (user_settings key "training_style"); "balanced" by default.
   balanced      hard days hard, easy days easy: quality runs go on the same day
                 as a hard class (run AM, class PM), so the days in between stay
                 genuinely easy. A class only counts as hard if you rate it 7+
-                (or it's long enough to score 90+). Two quality sessions a week:
-                a mid-week quality run and a quality long run (fast finish, or a
-                marathon-pace block from the build phase), plus speed work (club
-                hill sprints), which isn't a quality session.
+                (or it's long enough to score 90+). Up to two quality runs a week
+                (VO2 max / threshold / tempo, as many as fit your runs per week),
+                a steady long run at 60–75 % of heart-rate reserve, plus speed
+                work (club hill sprints), which isn't a quality session.
   aggressive    as balanced, but a quality run is also fine the day after a hard
                 class, a bit more volume, and lower readiness thresholds.
 """
@@ -31,7 +31,7 @@ STYLES = {
     },
     "balanced": {
         "label": "Balanced",
-        "desc": "Hard days hard, easy days easy: two quality sessions a week (mid-week + a fast-finish long run), plus speed work.",
+        "desc": "Hard days hard, easy days easy: up to two quality runs a week, a steady long run (60–75 % HRR), plus speed work.",
         "marathon_peak_km": 60, "peak_cap_km": 75, "weekly_growth": 1.12,
         "quality_runs": 2,
         "hard_re": 90, "hard_rating": 7,             # rated 7+/10, or a long class scoring 90+
@@ -40,7 +40,7 @@ STYLES = {
     },
     "aggressive": {
         "label": "Aggressive",
-        "desc": "More volume, quality runs allowed the day after a hard class, lower readiness bar; two quality sessions a week plus speed work.",
+        "desc": "More volume, quality runs allowed the day after a hard class, lower readiness bar; up to two quality runs a week plus speed work.",
         "marathon_peak_km": 68, "peak_cap_km": 85, "weekly_growth": 1.15,
         "quality_runs": 2,
         "hard_re": 100, "hard_rating": 8,
