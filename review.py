@@ -16,7 +16,7 @@ def _monday(d):
     return d - timedelta(days=d.weekday())
 
 
-LIFT_SESSION_MIN = 45    # a lifting day from the Strength tab (no duration logged), if no gym class covers it
+LIFT_SESSION_MIN = 45    # a lifting day with no workout times (notes paste / hand-added sets), if no gym class covers it
 
 
 def _attended(s):
@@ -39,8 +39,11 @@ def _totals(mon, runs, sessions, lift_days, loads):
             gym_days.add(s["session_date"])
         else:
             martial_min += mins
-    est = [d for d in lift_days if rng(d) and d not in gym_days]
-    gym_min += LIFT_SESSION_MIN * len(est)
+    import strength
+    real = strength.workout_minutes(mon.isoformat(), (sun + timedelta(days=1)).isoformat())   # Hevy start → end
+    lifted = [d for d in lift_days if rng(d) and d not in gym_days]
+    est = [d for d in lifted if d not in real]
+    gym_min += sum(real[d] for d in lifted if d in real) + LIFT_SESSION_MIN * len(est)
     sport_min = sum(x["sport"]["minutes"] for d, x in loads.items() if rng(d) and x.get("sport"))   # plugin's own training
     run_load = sum(x["run"] for d, x in loads.items() if rng(d))
     other_load = sum(x["mt"] for d, x in loads.items() if rng(d))

@@ -184,15 +184,18 @@ def _calibrate():
 
 
 def run_load(run, hr=None, typical_pace=None):
-    """(load, source) for a run on Strava's Relative Effort scale."""
-    if run.get("relative_effort") is not None:
-        return run["relative_effort"], "strava"
-    cal = _calibrate()
+    """(load, source) for a run, on the app's own heart-rate scale: minutes in each Garmin zone ×
+    ZONE_WEIGHTS (an easy hour ≈ 50–60, an hour at threshold ≈ 150) — the same scale classes use
+    (rating × hours × 100). Strava's Relative Effort reads ~3× lower for George (its HR zones),
+    so it's only a fallback, converted to this scale."""
     z = _zone_score(run)
     if z:
-        return round(z * cal["zone"]), "garmin_zones"
+        return round(z), "garmin_zones"
+    cal = _calibrate()
+    if run.get("relative_effort") is not None:
+        return round(run["relative_effort"] / (cal["zone"] or 1)), "strava"
     if run.get("garmin_load"):
-        return round(run["garmin_load"] * cal["load"]), "garmin_load"
+        return round(run["garmin_load"] * cal["load"] / (cal["zone"] or 1)), "garmin_load"
     hours = (run.get("duration_sec") or 0) / 3600
     return round(hours * run_effort(run, hr, typical_pace) * 100), "estimate"
 
@@ -213,7 +216,7 @@ def daily_loads(days=42):
     for r in runs:
         hours = (r.get("duration_sec") or 0) / 3600
         d = loads.setdefault(r["date"], {"run": 0, "mt": 0, "mt_hard": False, "hard_kinds": []})
-        d["run"] += run_load(r, hr, typical)[0]   # Strava RE → Garmin zones → Garmin load → estimate
+        d["run"] += run_load(r, hr, typical)[0]   # Garmin zones → Strava RE (rescaled) → Garmin load → estimate
 
     try:
         sessions = sess.get_sessions_with_assumptions(days=days)
@@ -249,17 +252,23 @@ def daily_loads(days=42):
     # Lifting days logged in the Strength tab, unless a gym session already covers that day
     try:
         import strength
+        until = (date.today() + timedelta(days=1)).isoformat()
+        real = strength.workout_minutes(since, until)             # Hevy start → end, where known
         for d_str in strength.strength_sessions(date.fromisoformat(since), date.today() + timedelta(days=1)):
             d = loads.setdefault(d_str, {"run": 0, "mt": 0, "mt_hard": False, "hard_kinds": []})
             if "gym" not in d["hard_kinds"] and not d.get("gym"):
-                d["mt"] += STRENGTH_SESSION_LOAD
+                mins = real.get(d_str) or LIFT_DEFAULT_MIN
+                d["mt"] += STRENGTH_RPE / 10 * mins / 60 * 100 * STRENGTH_FACTOR
                 d["gym"] = True
     except Exception:
         pass
     return loads
 
 
-STRENGTH_SESSION_LOAD = 50   # ~45 min lifting at ~7/10 on the same scale as session RE
+# Lifting: scored like a class (rating × hours × 100) at 6/10 and half weight — about 30 an hour,
+# against ~55 for an easy run hour and ~150 at threshold. Length = the real Hevy workout, else 45 min.
+STRENGTH_RPE, STRENGTH_FACTOR, LIFT_DEFAULT_MIN = 6, 0.5, 45
+STRENGTH_SESSION_LOAD = round(STRENGTH_RPE / 10 * LIFT_DEFAULT_MIN / 60 * 100 * STRENGTH_FACTOR)   # a 45-min session
 
 
 def _load_total(loads, start, end):

@@ -45,8 +45,8 @@ function grRunCard(a) {
     ['Time', grDuration(a.duration_sec)],
   ];
   if (a.avg_hr) metrics.push(['Avg HR', `${a.avg_hr}<small> bpm</small>`]);
-  if (a.relative_effort != null)
-    metrics.push([a.relative_effort_source ? 'Effort (Garmin)' : 'Rel. Effort', `${a.relative_effort}`]);
+  if (a.load != null) metrics.push(['Load', `${a.load}`]);
+  else if (a.relative_effort != null) metrics.push(['Rel. Effort', `${a.relative_effort}`]);
   const when = [grDate(a.date, {weekday: 'long', day: 'numeric', month: 'short'}), a.start_time,
                 a.elevation_m ? `${Math.round(a.elevation_m)} m elev` : null].filter(Boolean).join(' · ');
   return `<div class="run-card${a.shoe_issue && typeof grShoePicker === 'function' ? ` shoe-${a.shoe_issue === 'none' ? 'missing' : 'conflict'}` : ''}" data-activity="${a.id}">
