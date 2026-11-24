@@ -220,7 +220,7 @@ async function loadWeek() {
     const calRun = showPlan ? d.planned.find(p => !p.club) : null;
     const pills = d.runs.map(r => `<span class="pill pill-run${r.run_kind === 'junk' ? ' pill-junk' : ''}" title="${grEsc(r.run_kind_why || '')}">${r.run_kind === 'junk' ? '⚠' : '🏃'} ${r.distance_km} km</span>`).join('')
       + d.mt.map(m => { const st = mtStatus(m); return `<span class="pill pill-${m.kind || 'muaythai'} ${st.cls}">${st.icon} ${st.txt}</span>`; }).join('')
-      + d.planned.filter(p => p !== calRun).map(p => `<span class="pill pill-plan${past ? ' pill-missed' : ''}">○ ${grEsc(p.time)} run</span>`).join('')
+      + (past ? [] : d.planned.filter(p => p !== calRun)).map(p => `<span class="pill pill-plan">○ ${grEsc(p.time)} run</span>`).join('')   // a planned run you didn't do just goes
       + (d.uni || []).map(u => `<span class="pill pill-uni">${u.kind === 'exam' ? '📚' : '📝'} ${grEsc(u.kind === 'exam' ? 'Exam' : 'Due')}</span>`).join('')
       + (showPlan ? `<span class="pill pill-program"${d.plan_clothing ? ` title="${grEsc('Wear: ' + d.plan_clothing.summary)}"` : ''}>◇ ${calRun ? grEsc(calRun.time) + ' ' : ''}${grEsc(shortType(d.plan.type))} ${d.plan.distance_km} km${d.plan_clothing ? ` · ${Math.round(d.plan_clothing.feels)}°` : ''}</span>` : '')
       + (d.plan_strength && d.plan_strength.done ? `<span class="pill pill-strength">🏋️ Gym ${grEsc(d.plan_strength.kind === '+' ? '' : d.plan_strength.kind)} ✓</span>`
@@ -311,7 +311,7 @@ async function renderDayDetail(dateStr) {
   }
   html += `<div class="day-cols"><div class="day-col">`;
   // ── Run: what you ran, else the plan as steps, your calendar slot, and other options folded away
-  const calLines = d.planned.map(p => `<div class="run-cal">📅 ${d.plan && !p.club ? 'In your calendar at ' + grEsc(p.time) : grEsc(p.time) + ' · ' + grEsc(p.title)} · ${p.duration_min || '?'} min
+  const calLines = (isPast ? [] : d.planned).map(p => `<div class="run-cal">📅 ${d.plan && !p.club ? 'In your calendar at ' + grEsc(p.time) : grEsc(p.time) + ' · ' + grEsc(p.title)} · ${p.duration_min || '?'} min
       <span class="muted">${grEsc(p.calendar)}${p.club ? (isPast ? ' · club run, no matching run' : ' · 🔒 club run') : (isPast ? ' · missed' : '')}</span></div>`).join('');
   html += `<div class="day-section"><div class="eyebrow">Run</div>`;
   if (d.runs.length) {

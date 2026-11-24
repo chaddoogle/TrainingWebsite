@@ -1694,7 +1694,7 @@ def _boot_sync():
     try:
         client = app.test_client()
         with app.app_context():
-            steps = _sync_steps(["strava", "garmin", "outlook"])
+            steps = _sync_steps(["strava", "garmin", "outlook", "hevy"])
         remove_missed = any(s["id"].endswith("_activities") for s in steps)
         for s in steps:
             BOOT_SYNC["step"] = s["label"]
