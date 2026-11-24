@@ -198,6 +198,19 @@ def get_workouts(since=None, until=None):
     return [dict(r) for r in rows]
 
 
+def workout_minutes(since, until):
+    """{date: minutes} from workouts with real start / end times (Hevy) in [since, until)."""
+    out = {}
+    for w in get_workouts(since, until):
+        if w.get("start") and w.get("end_time"):
+            h1, m1 = map(int, w["start"].split(":"))
+            h2, m2 = map(int, w["end_time"].split(":"))
+            mins = h2 * 60 + m2 - h1 * 60 - m1
+            if mins > 0:
+                out[w["date"]] = out.get(w["date"], 0) + mins
+    return out
+
+
 def set_workout_event(workout_id, event_id, account_id):
     conn = db.get_db()
     conn.execute("UPDATE strength_workouts SET outlook_event_id = ?, outlook_account_id = ? WHERE id = ?",
