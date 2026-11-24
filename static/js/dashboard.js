@@ -34,6 +34,21 @@ function gymTimeLine(g) {
     + (g.alternatives && g.alternatives.length ? ` <span class="muted">or ${g.alternatives.map(grEsc).join(' / ')}</span>` : '')
     + `<div class="muted" style="font-size:0.78rem;">${grEsc(g.why)}</div></div>`;
 }
+// A run as blocks: warm-up, reps with recoveries, cool-down (workout_steps.py)
+function stepsBlock(steps) {
+  if (!steps || !steps.length) return '';
+  return `<ol class="run-steps">${steps.map(st => `<li class="step step-${grEsc(st.kind)}">
+      <span class="step-amt">${st.reps ? `${grEsc(String(st.reps))} × ` : ''}${grEsc(st.amount)}</span>
+      <span class="step-lbl">${grEsc(st.label)}</span>
+      ${st.target ? `<span class="step-tgt">${grEsc(st.target)}</span>` : ''}
+      ${st.recovery ? `<span class="step-rec">↺ ${grEsc(st.recovery)}</span>` : ''}</li>`).join('')}</ol>`;
+}
+// The main efforts in a few words, e.g. "6–8 × 30 s hill efforts · 6 × 20 s strides"
+function stepsShort(steps) {
+  const key = (steps || []).filter(x => x.reps || x.kind === 'work' || x.kind === 'steady');
+  return key.map(x => `${x.reps ? x.reps + ' × ' : ''}${x.amount} ${x.label.toLowerCase()}`).join(' · ');
+}
+
 function whyLine(text) {
   return text ? `<p class="why-line"><strong>Why:</strong> ${grEsc(text)}</p>` : '';
 }
@@ -68,30 +83,80 @@ async function loadReadiness() {
     </div>`).join('');
 }
 
+// This week's data, shared by the Today list and the week strip (one request)
+let _curWeek = null;
+function currentWeek() {
+  if (!_curWeek || Date.now() - _curWeek.at > 5000)
+    _curWeek = {at: Date.now(), p: fetch(`/api/week?start=${isoLocal(new Date())}`).then(r => r.json())};
+  return _curWeek.p;
+}
+
+function todayRow(icon, title, sub, time, cls) {
+  return `<button class="today-row${cls ? ' ' + cls : ''}" onclick="openTodayDetail()">
+    <span class="today-ico">${icon}</span>
+    <span class="today-main"><span class="today-title">${title}</span>${sub ? `<span class="today-sub">${sub}</span>` : ''}</span>
+    <span class="today-time">${time ? grEsc(time) : ''}</span></button>`;
+}
+
+function openTodayDetail() {
+  const today = weekData && weekData.today;
+  if (!today) return;
+  if (weekOffset !== 0) { weekOffset = 0; selectedDay = today; loadWeek(); }
+  else if (selectedDay !== today) selectDay(today);
+  setTimeout(() => document.getElementById('dayDetail').scrollIntoView({behavior: 'smooth', block: 'start'}), 150);
+}
+
+// Every session today as a short row; the full details are on the day card below
 async function loadTodayPlan() {
-  const data = await (await fetch('/api/suggestions')).json();
-  const s = (data.suggestions || [])[0];
+  const [data, w] = await Promise.all([fetch('/api/suggestions').then(r => r.json()), currentWeek()]);
   const el = document.getElementById('todayPlan');
-  if ((data.done_today || []).length) {
-    const runs = data.done_today, km = runs.reduce((t, r) => t + r.distance_km, 0);
-    el.innerHTML = `<div class="eyebrow">Today</div>
-      <div class="plan-type">✅ Run done</div>
-      <div class="plan-big">${Math.round(km * 100) / 100}<small> km</small></div>
-      ${runs.map(r => `<div class="plan-line"><a href="/run/${r.id}">${grEsc(r.name)}</a>
-        · ${grDuration(r.duration_sec)}${r.avg_pace_sec_km ? ` · ${grPace(r.avg_pace_sec_km)} /km` : ''}</div>`).join('')}
-      <p class="plan-desc">Nothing else to run today — recover for tomorrow.</p>`;
-    return;
+  const d = (w.days || []).find(x => x.date === w.today) || {runs: [], planned: [], mt: [], plan_sport: [], uni: []};
+  const rows = [];   // [sort time, html]
+  let calRun = null; // your calendar's event for the planned run (shown as one row with it)
+  const done = data.done_today || [];
+  if (done.length) {
+    const km = Math.round(done.reduce((t, r) => t + r.distance_km, 0) * 100) / 100;
+    rows.push([done[0].start_time || '00:00', todayRow('✅', `Run done · ${km} km`,
+      grEsc(done.map(r => `${r.name} · ${grDuration(r.duration_sec)}${r.avg_pace_sec_km ? ' · ' + grPace(r.avg_pace_sec_km) + ' /km' : ''}`).join(' + ')),
+      (done[0].start_time || '').slice(0, 5), 'is-done')]);
+  } else {
+    const s = (data.suggestions || [])[0];
+    if (s) {
+      const c = data.clothing, sh = data.shoe;
+      const sub = [stepsShort(s.steps) || s.target_pace, s.target_hr ? '♥ ' + s.target_hr : '', c ? '🧥 ' + c.top + (c.bottoms !== 'Shorts' ? ' + ' + c.bottoms : '') : '',
+                   sh ? '👟 ' + (sh.nick || sh.name) : ''].filter(Boolean).map(grEsc).join(' · ');
+      calRun = s.from_plan ? (d.planned || []).find(p => !p.club) : null;
+      const t = (calRun && calRun.time) || (c && c.start);
+      rows.push([t || '99', todayRow(s.icon || '🏃', `${grEsc(s.type)} · <strong>${s.distance_km} km</strong>`,
+        sub + (calRun ? ' · 📅 in your calendar' : ''), t)]);
+    }
   }
-  if (!s) { el.innerHTML = '<div class="eyebrow">Suggested today</div><p class="muted">Log a few runs to get suggestions.</p>'; return; }
-  el.innerHTML = `<div class="eyebrow">Suggested today</div>
-    <div class="plan-type">${s.icon || '🏃'} ${grEsc(s.type)}</div>
-    <div class="plan-big">${s.distance_km}<small> km</small></div>
-    <div class="plan-line">${grEsc(s.target_pace)}</div>
-    ${s.target_hr ? `<div class="plan-line">♥ ${grEsc(s.target_hr)}</div>` : ''}
-    <p class="plan-desc">${grEsc(s.description)}</p>
-    ${whyLine(s.why)}
-    ${wearBlock(data.clothing, true)}${shoeLine(data.shoe)}
-    <a href="/calendar" class="btn btn-ghost btn-sm">Plan it on the calendar →</a>`;
+  (d.planned || []).filter(p => p !== calRun).forEach(p => rows.push([p.time || '99', todayRow('📅', grEsc(p.title),
+    `${p.duration_min || '?'} min · ${grEsc(p.calendar || '')}${p.club ? ' · club run' : ''}`, p.time)]));
+  const st = d.plan_strength;
+  if (st && st.done) {
+    const wk = st.workout || {};
+    rows.push([wk.start || '00:00', todayRow('✅', grEsc(st.type), grEsc(wk.title || 'Lifting') + (wk.end ? ` · until ${grEsc(wk.end)}` : ''), wk.start, 'is-done')]);
+  } else if (st) {
+    const g = st.gym_time || {};
+    rows.push([g.time || '98', todayRow('🏋️', grEsc(st.type),
+      `${st.exercises.length} exercises · ~${st.duration_min} min${st.gym ? ' · ' + grEsc(st.gym) : ''}`, g.time)]);
+  }
+  (d.mt || []).forEach(m => {
+    const att = m.attended != null ? m.attended : m.assumed_attended;
+    const state = att === 1 || att === true ? ' · ✓ went' : att === 0 || att === false ? ' · didn’t go' : '';
+    rows.push([m.time || '99', todayRow(m.icon || '🥊', grEsc(m.title || 'Session'),
+      `${m.duration_min ? m.duration_min + ' min · ' : ''}${grEsc(m.calendar_name || '')}${state}`, m.time, att === 0 || att === false ? 'is-missed' : '')]);
+  });
+  (d.plan_sport || []).forEach(t => rows.push([t.time || '97', todayRow(t.icon || '•', grEsc(t.type || t.title || 'Session'),
+    t.distance_km ? `${t.distance_km} km` : t.duration_min ? `${t.duration_min} min` : '', t.time)]));
+  (d.uni || []).forEach(u => rows.push([u.time || '00:00', todayRow(u.kind === 'exam' ? '📚' : '📝', grEsc(u.title),
+    u.kind === 'exam' ? 'Exam' : 'Deadline', u.time)]));
+  rows.sort((x, y) => x[0].localeCompare(y[0]));
+  el.innerHTML = `<div class="eyebrow">Today</div>
+    ${rows.length ? `<div class="today-list">${rows.map(r => r[1]).join('')}</div>` : '<p class="muted" style="margin:0.4rem 0;">Rest day — nothing planned.</p>'}
+    <div class="today-actions"><button class="btn btn-ghost btn-sm" onclick="openTodayDetail()">Details ↓</button>
+      <a href="/calendar" class="btn btn-ghost btn-sm">Calendar →</a></div>`;
 }
 
 // ── Week strip + day detail ─────────────────────────────────────────────────
@@ -116,7 +181,7 @@ function mtStatus(m) {
 
 async function loadWeek() {
   const anchor = new Date(); anchor.setDate(anchor.getDate() + weekOffset * 7);
-  const w = await (await fetch(`/api/week?start=${isoLocal(anchor)}`)).json();
+  const w = weekOffset === 0 ? await currentWeek() : await (await fetch(`/api/week?start=${isoLocal(anchor)}`)).json();
   weekData = w;
   const startLbl = grDate(w.start, {day: 'numeric', month: 'short'});
   document.getElementById('weekTitle').textContent =
@@ -150,12 +215,16 @@ async function loadWeek() {
 
   document.getElementById('weekStrip').innerHTML = w.days.map(d => {
     const isToday = d.date === w.today, past = d.date < w.today;
+    // The plan's run and your calendar's run event for it are one run: one pill, at the calendar's time
+    const showPlan = !past && d.plan && !d.plan.club && !d.runs.length;
+    const calRun = showPlan ? d.planned.find(p => !p.club) : null;
     const pills = d.runs.map(r => `<span class="pill pill-run">🏃 ${r.distance_km} km</span>`).join('')
       + d.mt.map(m => { const st = mtStatus(m); return `<span class="pill pill-${m.kind || 'muaythai'} ${st.cls}">${st.icon} ${st.txt}</span>`; }).join('')
-      + d.planned.map(p => `<span class="pill pill-plan${past ? ' pill-missed' : ''}">○ ${grEsc(p.time)} run</span>`).join('')
+      + d.planned.filter(p => p !== calRun).map(p => `<span class="pill pill-plan${past ? ' pill-missed' : ''}">○ ${grEsc(p.time)} run</span>`).join('')
       + (d.uni || []).map(u => `<span class="pill pill-uni">${u.kind === 'exam' ? '📚' : '📝'} ${grEsc(u.kind === 'exam' ? 'Exam' : 'Due')}</span>`).join('')
-      + (!past && d.plan && !d.plan.club && !d.runs.length ? `<span class="pill pill-program"${d.plan_clothing ? ` title="${grEsc('Wear: ' + d.plan_clothing.summary)}"` : ''}>◇ ${grEsc(shortType(d.plan.type))} ${d.plan.distance_km} km${d.plan_clothing ? ` · ${Math.round(d.plan_clothing.feels)}°` : ''}</span>` : '')
-      + (!past && d.plan_strength ? `<span class="pill pill-program pill-strength">🏋️ Gym ${d.plan_strength.kind}${d.plan_strength.gym_time && d.plan_strength.gym_time.time ? ' ' + grEsc(d.plan_strength.gym_time.time) : ''}</span>` : '')
+      + (showPlan ? `<span class="pill pill-program"${d.plan_clothing ? ` title="${grEsc('Wear: ' + d.plan_clothing.summary)}"` : ''}>◇ ${calRun ? grEsc(calRun.time) + ' ' : ''}${grEsc(shortType(d.plan.type))} ${d.plan.distance_km} km${d.plan_clothing ? ` · ${Math.round(d.plan_clothing.feels)}°` : ''}</span>` : '')
+      + (d.plan_strength && d.plan_strength.done ? `<span class="pill pill-strength">🏋️ Gym ${grEsc(d.plan_strength.kind === '+' ? '' : d.plan_strength.kind)} ✓</span>`
+         : !past && d.plan_strength ? `<span class="pill pill-program pill-strength">🏋️ Gym ${d.plan_strength.kind}${d.plan_strength.gym_time && d.plan_strength.gym_time.time ? ' ' + grEsc(d.plan_strength.gym_time.time) : ''}</span>` : '')
       + (typeof grSportPills === 'function' ? grSportPills(d, past) : '');   // sport plugin (e.g. sports/triathlon/static/tri.js)
     const empty = !pills ? `<span class="day-empty">${past ? 'Rest' : ''}</span>` : '';
     return `<button class="day-cell${isToday ? ' is-today' : ''}${d.date === selectedDay ? ' is-selected' : ''}" onclick="selectDay('${d.date}')">
@@ -240,16 +309,28 @@ async function renderDayDetail(dateStr) {
       <div class="day-row"><div><strong>${u.kind === 'exam' ? '📚' : '📝'} ${grEsc(u.title)}</strong>
       <div class="muted" style="font-size:0.8rem;">${u.time ? grEsc(u.time) : 'All day'} · ${u.kind === 'exam' ? 'Exam — nothing hard today or the day before' : 'Deadline — hard runs kept off today'}</div></div></div>`).join('') + `</div>`;
   }
-  html += `<div class="day-section"><div class="eyebrow">Runs</div>`;
-  html += d.runs.length ? `<div class="run-feed">${d.runs.map(grRunCard).join('')}</div>`
-                        : `<p class="muted day-none">${isPast ? 'No runs logged.' : 'No runs yet.'}</p>`;
-  html += `</div>`;
-
-  if (d.planned.length) {
-    html += `<div class="day-section"><div class="eyebrow">Planned runs</div>` + d.planned.map(p => `
-      <div class="day-row"><div><strong>${grEsc(p.title)}</strong><div class="muted" style="font-size:0.8rem;">${grEsc(p.time)} · ${p.duration_min || '?'} min · ${grEsc(p.calendar)}</div></div>
-      <span class="chip">${p.club ? (isPast ? 'Club run — no matching run' : '🔒 Club run') : (isPast ? 'Missed — removed on next sync' : 'Planned')}</span></div>`).join('') + `</div>`;
+  // ── Run: what you ran, else the plan as steps, your calendar slot, and other options folded away
+  const calLines = d.planned.map(p => `<div class="run-cal">📅 ${d.plan && !p.club ? 'In your calendar at ' + grEsc(p.time) : grEsc(p.time) + ' · ' + grEsc(p.title)} · ${p.duration_min || '?'} min
+      <span class="muted">${grEsc(p.calendar)}${p.club ? (isPast ? ' · club run, no matching run' : ' · 🔒 club run') : (isPast ? ' · missed' : '')}</span></div>`).join('');
+  html += `<div class="day-section"><div class="eyebrow">Run</div>`;
+  if (d.runs.length) {
+    html += `<div class="run-feed">${d.runs.map(grRunCard).join('')}</div>`;
+  } else if (!isPast && d.plan) {
+    const pw = d.plan;
+    html += `<div class="sug-mini plan-workout">
+        <div class="plan-head"><div style="font-weight:700;">${pw.icon || '🏃'} ${grEsc(pw.type)}</div>
+          <div class="muted">${pw.distance_km} km${pw.duration_min ? ` · ~${pw.duration_min} min` : ''}${pw.target_hr ? ` · ♥ ${grEsc(pw.target_hr)}` : ''}</div></div>
+        ${stepsBlock(pw.steps) || `<p class="plan-desc">${grEsc(pw.description)}</p>`}
+        ${calLines}${whyLine(pw.why)}${wearBlock(d.plan_clothing)}${shoeLine(d.plan_shoe)}
+        ${pw.chosen ? `<button class="btn btn-ghost btn-sm" onclick="chooseRun('${dateStr}', null)">↩ Back to the plan's run</button>` : ''}
+        <div class="run-msg muted" style="font-size:0.8rem;"></div></div>`;
+  } else if (calLines) {
+    html += calLines;
+  } else {
+    html += `<p class="muted day-none">${isPast ? 'No runs logged.' : d.plan_rest && !d.plan_strength && !(d.plan_sport || []).length ? 'Rest day.' : 'No run planned.'}</p>`;
   }
+  if (!isPast && !d.runs.length) html += `<div id="daySug"></div>`;
+  html += `</div>`;
 
   html += `<div class="day-section"><div class="eyebrow">Sessions</div>`;
   if (!d.mt.length) html += `<p class="muted day-none">No sessions.</p>`;
@@ -279,16 +360,14 @@ async function renderDayDetail(dateStr) {
   });
   html += `</div>`;
 
-  if (!isPast && d.plan) {
-    const pw = d.plan;
-    html += `<div class="day-section"><div class="eyebrow">Plan for this day</div>
-      <div class="sug-mini plan-workout"><div style="font-weight:700;">${pw.icon || '🏃'} ${grEsc(pw.type)}</div>
-        <div class="plan-big" style="font-size:1.6rem;">${pw.distance_km}<small> km</small></div>
-        ${pw.target_pace ? `<div class="plan-line">${grEsc(pw.target_pace)}</div>` : ''}
-        ${pw.target_hr ? `<div class="plan-line">♥ ${grEsc(pw.target_hr)}</div>` : ''}
-        <p class="plan-desc" style="margin-bottom:0;">${grEsc(pw.description)}</p>${whyLine(pw.why)}${wearBlock(d.plan_clothing)}${shoeLine(d.plan_shoe)}</div></div>`;
-  }
-  if (!isPast && d.plan_strength) {
+  if (d.plan_strength && d.plan_strength.done) {
+    const st = d.plan_strength, w = st.workout || {};
+    html += `<div class="day-section"><div class="eyebrow">Strength</div>
+      <div class="sug-mini"><div style="font-weight:700;">✅ ${grEsc(st.type)}</div>
+        <div class="plan-line">${grEsc(w.title || 'Lifting')}${w.start ? ` · ${grEsc(w.start)}${w.end ? '–' + grEsc(w.end) : ''}` : ''}</div>
+        ${(w.lines || []).length ? `<ul class="st-plan-list">${w.lines.map(l => `<li>${grEsc(l)}</li>`).join('')}</ul>` : ''}
+        ${whyLine(st.why)}</div></div>`;
+  } else if (!isPast && d.plan_strength) {
     const st = d.plan_strength;
     html += `<div class="day-section"><div class="eyebrow">Strength</div>
       <div class="sug-mini"><div style="font-weight:700;">${st.icon} ${grEsc(st.type)} <span class="muted" style="font-weight:400;">· ~${st.duration_min} min</span></div>
@@ -298,10 +377,6 @@ async function renderDayDetail(dateStr) {
         <a href="/strength" class="btn btn-ghost btn-sm">Log it in Strength →</a></div></div>`;
   }
   if (typeof grSportDetail === 'function') html += grSportDetail(d, isPast);   // sport plugin (e.g. sports/triathlon/static/tri.js)
-  if (!isPast && d.plan_rest && !d.plan && !d.plan_strength && !(d.plan_sport || []).length) {
-    html += `<div class="day-section"><div class="eyebrow">Plan for this day</div><p class="muted day-none">Rest day.</p></div>`;
-  }
-  if (!isPast) html += `<div class="day-section"><div class="eyebrow">Suggested ${isToday ? 'today' : 'for this day'}</div><div id="daySug" class="muted">Loading…</div></div>`;
   el.innerHTML = html;
   el.style.display = '';
 
@@ -312,19 +387,42 @@ async function renderDayDetail(dateStr) {
     if (d.plan && !(data.suggestions || []).some(x => x.from_plan)) {
       const card = el.querySelector('.plan-workout');
       if (card) card.insertAdjacentHTML('beforeend',
-        `<div class="chip" style="margin-top:0.6rem;">Not ${isToday ? 'today' : 'this day'}: ${grEsc(notes.join('; ') || 'swapped for an easier session')} — see below</div>`);
+        `<div class="chip" style="margin-top:0.6rem;">Not ${isToday ? 'today' : 'this day'}: ${grEsc(notes.join('; ') || 'swapped for an easier session')} — see the options below</div>`);
     }
-    const top = (data.suggestions || [])[0];
-    document.getElementById('daySug').innerHTML =
-      (notes.length ? `<div style="margin-bottom:0.5rem;"><span class="chip">Adjusted: ${grEsc(notes.join('; '))}</span></div>` : '')
-      + (top && top.why ? whyLine(top.why) : '')
-      + `<div class="sug-mini-grid">` + (data.suggestions || []).slice(0, 6).map(s => `
-        <div class="sug-mini"><div style="font-weight:600;">${s.icon || '🏃'} ${grEsc(s.type)}</div>
-          <div class="plan-big" style="font-size:1.5rem;">${s.distance_km}<small> km</small></div>
-          <div class="plan-line">${grEsc(s.target_pace)}</div>
-          ${s.duration_min ? `<div class="plan-line">⏱ ~${s.duration_min} min · ${grEsc(s.intensity || '')}</div>` : ''}
-          ${s.target_hr ? `<div class="plan-line">♥ ${grEsc(s.target_hr)}</div>` : ''}</div>`).join('') + `</div>`;
+    const box = document.getElementById('daySug');
+    if (!box) return;
+    const others = (data.suggestions || []).filter(x => !(d.plan && x.from_plan)).slice(0, 8);
+    if (!others.length) return;
+    dayRunOptions[dateStr] = others;
+    const adjusted = notes.length ? `<div class="chip" style="margin:0.3rem 0;">Adjusted for today: ${grEsc(notes.join('; '))}</div>` : '';
+    box.innerHTML = `<details class="run-options"${d.plan ? '' : ' open'}>
+      <summary>${d.plan ? `${others.length} other runs you could do instead` : `Suggested ${isToday ? 'today' : 'for this day'}`}</summary>
+      ${adjusted}
+      ${others.map((x, i) => `<details class="run-option"><summary>
+          <span>${x.icon || '🏃'} <strong>${grEsc(x.type)}</strong></span>
+          <span class="muted">${x.time_based && x.duration_min ? `${x.duration_min} min` : `${x.distance_km} km`} · ${grEsc(x.intensity || '')}</span>
+          <span class="run-option-short muted">${grEsc(stepsShort(x.steps))}</span></summary>
+        ${stepsBlock(x.steps)}${x.target_hr ? `<div class="plan-line">♥ ${grEsc(x.target_hr)}</div>` : ''}${whyLine(x.why)}
+        <button class="btn btn-primary btn-sm" onclick="chooseRun('${dateStr}', ${i})">Do this instead</button></details>`).join('')}
+    </details>`;
   }
+}
+
+// Pick a different run for a day (or null = back to the plan); the Outlook run event follows
+const dayRunOptions = {};
+async function chooseRun(dateStr, idx) {
+  const opt = idx == null ? null : (dayRunOptions[dateStr] || [])[idx];
+  const res = await fetch(`/api/plan/choice${opt ? '' : '?date=' + dateStr}`, opt
+    ? {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({date: dateStr, type: opt.type})}
+    : {method: 'DELETE'});
+  const r = await res.json();
+  if (!r.ok) { alert(r.error || 'Could not change the run'); return; }
+  _curWeek = null;
+  await loadWeek();
+  loadTodayPlan();
+  const c = r.calendar || {}, msg = document.querySelector('#dayDetail .run-msg');
+  if (msg) msg.textContent = c.updated ? '📅 Outlook run event updated.' : c.added ? '📅 Added to Outlook.'
+    : (c.errors || []).length ? 'Outlook not updated: ' + c.errors[0] : '';
 }
 
 async function saveDaySession(dateStr, idx, fields) {

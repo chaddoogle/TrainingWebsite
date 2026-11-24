@@ -188,6 +188,54 @@ def mp_block_km(weeks_left, long_km, phase):
 
 
 def _workout(kind, km, z, p, phase, dist, mp_km=0, hard_runs=1):
+    w = _workout_base(kind, km, z, p, phase, dist, mp_km, hard_runs)
+    w["steps"] = _steps(w, kind, km, z, p, phase, dist, mp_km)
+    return w
+
+
+def _steps(w, kind, km, z, p, phase, dist, mp_km):
+    """The run as distance / time blocks (workout_steps)."""
+    import workout_steps as ws
+    E, L = _fmt_range(*z["easy"]), _fmt_range(*z["long"])
+    T, I = _fmt_range(*z["tempo"]), _fmt_range(*z["interval"])
+    mp = sug._fmt_pace(p.get("goal_mp") or p["five_k_sec"] * (42.195 / 5) ** 1.06 / 42.195)
+    t = w["type"]
+    if t == "Marathon-pace Long Run":
+        return [ws.step("easy", ws.km(km - mp_km - 1), L), ws.step("work", ws.km(mp_km), mp, label="Marathon pace"),
+                ws.step("cool", "1 km", "easy")]
+    if t == "Long Run":
+        out = [ws.step("easy", ws.km(km), L, label="Long run, easy")]
+        if phase in ("build", "peak") and dist == 42.2:
+            out.append(ws.step("steady", "last 3 km", mp, label="Optional: marathon pace if you feel good"))
+        return out
+    if t == "Easy Run":
+        return [ws.step("easy", ws.km(km), E)]
+    if t == "Shakeout":
+        return [ws.step("easy", ws.km(km), E, label="Very easy"), ws.step("strides", "20 s", "quick, relaxed", reps=4, recovery="walk back")]
+    if t == "Fight Conditioning":
+        reps = 8 if km >= 6 else 6
+        return [ws.step("warm", "15 min", E), ws.step("work", "3 min", f"hard · {I}", label="Rounds", reps=reps, recovery="1 min easy"),
+                ws.step("cool", "15 min", E)]
+    if t == "Hills & Strides":
+        return [ws.step("warm", "2 km", E), ws.step("work", "30 s", "hard uphill", label="Hill efforts", reps="6–8", recovery="jog back down"),
+                ws.step("easy", ws.km(max(km - 4, 1)), E), ws.step("strides", "20 s", "quick, relaxed", reps=6, recovery="walk back"),
+                ws.step("cool", "1 km", "easy")]
+    if t == "Threshold Intervals":
+        reps, rep_min = (3, 8) if phase == "build" else (4, 10)
+        return [ws.step("warm", "15 min", E), ws.step("work", f"{rep_min} min", T, label="Threshold", reps=reps, recovery="2 min jog"),
+                ws.step("cool", "10 min", E)]
+    if t == "Marathon-pace Run":
+        block = sug._round_km(min(max(km * 0.6, 6), 16))
+        wu, cd = ws.split_wu_cd(km, block)
+        return [ws.step("warm", ws.km(wu), E), ws.step("work", ws.km(block), mp, label="Marathon pace"), ws.step("cool", ws.km(cd), E)]
+    if t == "Tempo Run":
+        block = sug._round_km(min(max(km * 0.5, 3), 10))
+        wu, cd = ws.split_wu_cd(km, block)
+        return [ws.step("warm", ws.km(wu), E), ws.step("work", ws.km(block), T, label="Tempo"), ws.step("cool", ws.km(cd), E)]
+    return [ws.step("easy", ws.km(km), E, label="Club run" if t == "Club Run" else None)]
+
+
+def _workout_base(kind, km, z, p, phase, dist, mp_km=0, hard_runs=1):
     easy = z["easy"]
     # Marathon pace: your goal pace if you've set a goal time, else predicted from fitness
     mp = p.get("goal_mp") or p["five_k_sec"] * (42.195 / 5) ** 1.06 / 42.195
@@ -535,13 +583,23 @@ def week_plan(any_day=None):
         summary["why"] += str_why
         import gym_times
         for x in out_days:
-            if x.get("strength") and x["date"] >= date.today().isoformat():
+            if x.get("strength") and not x["strength"].get("done") and x["date"] >= date.today().isoformat():
                 try:
                     x["strength"]["gym_time"] = gym_times.suggest(date.fromisoformat(x["date"]), x, sessions)
                 except Exception as e:
                     print(f"[gym_times] {e}")
     for x in out_days:
         if x.get("strength"):
+            x["rest"] = False
+    # A run you picked instead of the plan's (day card → "Do this instead")
+    chosen = run_choices()
+    for x in out_days:
+        c = chosen.get(x["date"])
+        if c and x["date"] >= date.today().isoformat():
+            x["planned_workout"] = x["workout"]
+            x["workout"] = {**c, "chosen": True, "from_plan": True, "priority": -1,
+                            "why": "You picked this instead of the plan's "
+                                   + ((x["workout"] or {}).get("type") or "rest day").lower()}
             x["rest"] = False
     summary["days"] = out_days
     n_hard = sum(1 for x in out_days if x["workout"] and x["workout"].get("hard"))
@@ -559,6 +617,29 @@ def week_plan(any_day=None):
         summary["long_km"] = None
     summary["planned_km"] = round(sum(x["workout"]["distance_km"] for x in out_days if x["workout"]), 1)
     return summary
+
+
+def run_choices():
+    """{date: workout} runs you picked instead of the plan's (from today on)."""
+    import json
+    try:
+        c = json.loads(db.get_setting("run_choice", "{}") or "{}")
+    except ValueError:
+        return {}
+    return {d: w for d, w in c.items() if d >= date.today().isoformat()}
+
+
+def set_run_choice(day, workout):
+    """Pick `workout` for `day` (ISO date), or None to go back to the plan."""
+    import json
+    c = run_choices()
+    if workout:
+        keep = ("type", "icon", "distance_km", "duration_min", "time_based", "target_pace", "pace_sec_km", "target_hr",
+                "effort", "intensity", "intensity_level", "hard", "description", "steps", "tips")
+        c[day] = {k: workout[k] for k in keep if k in workout}
+    else:
+        c.pop(day, None)
+    db.set_setting("run_choice", json.dumps(c))
 
 
 def workout_for(day):

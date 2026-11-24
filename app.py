@@ -23,6 +23,7 @@ import marathon
 import review
 import weather
 import gym_sync
+import run_sync
 import gyms
 import hevy
 import shoes
@@ -221,7 +222,7 @@ def settings():
         goal=goal,
         styles=training_style.STYLES,
         weather_location=weather.location()["name"],
-        kit_items=weather.KIT, kit_owned=weather.kit(), gym_to_outlook=gym_sync.enabled(),
+        kit_items=weather.KIT, kit_owned=weather.kit(), gym_to_outlook=gym_sync.enabled(), plan_to_outlook=run_sync.enabled(),
         hevy_connected=hevy.is_connected(), hevy_push=hevy.push_enabled(),
         hevy_csv_last=db.get_setting("hevy_csv_last", ""),
         style=training_style.current_key(),
@@ -727,11 +728,15 @@ def api_suggestions():
         if done:
             result["done_today"] = [{"id": a["id"], "name": a["name"], "distance_km": round(a["distance_km"], 2),
                                      "duration_sec": a["duration_sec"], "avg_pace_sec_km": a["avg_pace_sec_km"],
-                                     "club_run": a.get("club_run")} for a in done]
+                                     "club_run": a.get("club_run"), "start_time": a.get("start_time")} for a in done]
             return jsonify(result)
     if day >= _date_cls.today() and result.get("suggestions"):
+        top = result["suggestions"][0]
+        cal_t = run_sync.calendar_time(day) if top.get("from_plan") else None
+        if cal_t:
+            top["start_time"] = cal_t
         try:
-            result["clothing"] = weather.clothing(day, result["suggestions"][0])
+            result["clothing"] = weather.clothing(day, top)
         except Exception as e:
             print(f"[weather] {e}")
         try:
@@ -909,6 +914,9 @@ def api_week():
                 d["plan_strength"] = x.get("strength")
                 d["plan_sport"] = x.get("sport") or []   # the sport plugin's sessions (e.g. swims, rides)
                 if d["plan"] and d["date"] >= _date_cls.today().isoformat():
+                    cal_t = next((x["time"] for x in d["planned"] if not x.get("club") and x.get("time")), None)
+                    if cal_t and not d["plan"].get("club"):
+                        d["plan"] = {**d["plan"], "start_time": cal_t}     # you run it when your calendar says
                     try:
                         d["plan_clothing"] = weather.clothing(_date_cls.fromisoformat(d["date"]), d["plan"])
                     except Exception as e:
@@ -1191,6 +1199,39 @@ def api_gyms():
     return jsonify({"ok": True, "gyms": gyms.get_gyms(), "equipment": gyms.EQUIPMENT})
 
 
+@app.route("/api/plan/choice", methods=["POST", "DELETE"])
+def api_plan_choice():
+    """Pick a different run for a day (by suggestion type), or DELETE to go back to the plan.
+    Your Outlook run event for that day follows."""
+    import plan
+    b = _json_body() if request.method == "POST" else {}
+    day = b.get("date") or request.args.get("date")
+    d = _date_cls.fromisoformat(day)
+    if d < _date_cls.today():
+        raise ValueError("Can't change a past day")
+    if request.method == "DELETE":
+        plan.set_run_choice(day, None)
+    else:
+        pick = next((x for x in sug.get_suggestions_with_context(day)["suggestions"] if x["type"] == b.get("type")), None)
+        if not pick:
+            raise ValueError("That run isn't one of the options for this day")
+        plan.set_run_choice(day, pick)
+    cal = {}
+    if outlook.is_connected():
+        outlook.clear_events_cache()
+        try:
+            cal = run_sync.sync(only_day=day)
+        except Exception as e:
+            cal = {"errors": [str(e)]}
+    return jsonify({"ok": True, "calendar": cal})
+
+
+@app.route("/api/settings/plan-outlook", methods=["POST"])
+def api_settings_plan_outlook():
+    run_sync.set_enabled(bool(_json_body().get("enabled")))
+    return jsonify({"ok": True, "enabled": run_sync.enabled()})
+
+
 @app.route("/api/strength/gym", methods=["POST"])
 def api_strength_gym():
     b = _json_body()
@@ -1241,9 +1282,16 @@ def api_strength_import_csv():
     except ValueError as e:
         return jsonify({"ok": False, "error": str(e)}), 400
     added = strength.add_sets(rows, source=fmt)
+    out = {}
     if fmt == "hevy":
         db.set_setting("hevy_csv_last", _date_cls.today().isoformat())
-    return jsonify({"ok": True, "format": fmt, "added": added, "duplicates": len(rows) - added, "unknown": unknown})
+        strength.save_workouts(strength.workouts_from_csv(text))
+        if outlook.is_connected():
+            try:
+                out["outlook"] = gym_sync.sync_done()
+            except Exception as e:
+                out["outlook"] = {"errors": [str(e)]}
+    return jsonify({"ok": True, "format": fmt, "added": added, "duplicates": len(rows) - added, "unknown": unknown, **out})
 
 
 @app.route("/api/strength/sets", methods=["POST"])
@@ -1489,6 +1537,8 @@ def _sync_steps(apps):
     if "strava" in apps and strava.is_connected():
         steps.append({"id": "strava_activities", "label": "Strava " + sports.get("SYNC_LABEL", "runs")})
         steps.append({"id": "treadmill", "label": "Treadmill runs (rename, copy to Garmin)"})
+        if garmin.is_connected():
+            steps.append({"id": "strength_garmin", "label": "Lifting sessions to Garmin"})
     if "garmin" in apps and garmin.is_connected():
         steps += [{"id": "garmin_activities", "label": "Garmin " + sports.get("SYNC_LABEL", "runs")},
                   {"id": "garmin_health", "label": "Garmin sleep, heart rate & weight"}]
@@ -1502,6 +1552,8 @@ def _sync_steps(apps):
         steps.append({"id": "outlook_runs", "label": "Runs into your calendar"})
         if gym_sync.enabled():
             steps.append({"id": "outlook_gym", "label": "Gym sessions into your calendar"})
+        if run_sync.enabled():
+            steps.append({"id": "outlook_plan", "label": "Planned runs into your calendar"})
     if "strava" in apps and strava.is_connected():
         steps.append({"id": "names", "label": "Run names (club runs, Garmin follows Strava)"})
         steps.append({"id": "pbs", "label": "Personal bests"})
@@ -1554,6 +1606,12 @@ def api_sync_step(step):
             if r["errors"] and not (r["renamed"] or r["to_garmin"]):
                 return jsonify({"ok": False, "error": "; ".join(r["errors"][:3])})
             return jsonify({"ok": True, **r})
+        if step == "strength_garmin":
+            import strength_garmin
+            r = strength_garmin.sync()
+            if r.get("errors") and not r.get("copied"):
+                return jsonify({"ok": False, "error": "; ".join(r["errors"][:3])})
+            return jsonify({"ok": True, **r})
         if step == "pbs":
             return jsonify({"ok": True, **run_detail.backfill(full=False)})
         if step == "names":
@@ -1565,7 +1623,10 @@ def api_sync_step(step):
         if step == "shoes":
             return jsonify({"ok": True, "shoes": shoes.sync()})
         if step == "outlook_gym":
+            done = gym_sync.sync_done()
             r = gym_sync.sync()
+            r["done_workouts"] = done
+            r.setdefault("errors", []).extend(done.get("errors", []))
             if r.get("errors"):
                 return jsonify({"ok": False, "error": "; ".join(r["errors"][:3])})
             return jsonify({"ok": True, **r})
@@ -1573,6 +1634,11 @@ def api_sync_step(step):
             return jsonify({"ok": True, **hevy.sync()})
         if step == "hevy_routines":
             return jsonify({"ok": True, **hevy.push_plan()})
+        if step == "outlook_plan":
+            r = run_sync.sync()
+            if r.get("errors") and not (r.get("updated") or r.get("added")):
+                return jsonify({"ok": False, "error": "; ".join(r["errors"][:3])})
+            return jsonify({"ok": True, **r})
         if step == "outlook_runs":
             # Missed runs are only removed when every connected run app synced without errors this time
             return jsonify({"ok": True, **_reconcile_calendar(remove_missed=bool(data.get("remove_missed")))})

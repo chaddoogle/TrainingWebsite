@@ -236,9 +236,12 @@
   <span id="kitMsg" class="muted" style="font-size:0.82rem;"></span>
 </div>
 
-<!-- Gym sessions -> Outlook -->
+<!-- Plan -> Outlook -->
 <div class="card">
-  <h2 class="card-title">&#127947; Gym sessions in Outlook</h2>
+  <h2 class="card-title">&#128197; Plan in Outlook</h2>
+  <label class="kit-item" style="display:inline-flex;"><input type="checkbox" id="planOutlook" {% if plan_to_outlook %}checked{% endif %} onchange="savePlanOutlook()"> Put planned runs in my Outlook calendar</label>
+  <p style="color:var(--text-muted); margin:0.5rem 0 0.8rem; font-size:0.85rem;">This week and next. A run event you already have that day is updated to the planned run (or the one you picked on Today), with the steps in the description; otherwise one is added at your usual time. Move them freely — the time stays yours. <span id="planOutlookMsg"></span></p>
+  <h3 style="font-size:0.95rem; margin:0.4rem 0;">&#127947; Gym sessions</h3>
   <label class="kit-item" style="display:inline-flex;"><input type="checkbox" id="gymOutlook" {% if gym_to_outlook %}checked{% endif %} onchange="saveGymOutlook()"> Add planned strength sessions to my Outlook calendar</label>
   <p style="color:var(--text-muted); margin:0.5rem 0 0; font-size:0.85rem;">This week and next, at the suggested gym time, whenever the app syncs with Outlook. Move or delete them in Outlook and the app leaves them alone. <span id="gymOutlookMsg"></span></p>
 </div>

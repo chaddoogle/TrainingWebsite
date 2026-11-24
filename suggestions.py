@@ -12,6 +12,7 @@ Every pace and distance is derived from your own recent runs (last 8 weeks):
 from datetime import date, datetime, timedelta
 from statistics import median
 import database as db
+import workout_steps as ws
 import readiness as rd
 import training_style
 
@@ -335,6 +336,7 @@ def _adjust(suggestions, ctx):
                 "tips": ([f"Heart rate: {hr_targets['Recovery Run']}"] if hr_targets["Recovery Run"] else [])
                         + ["No watch-checking for pace — go by feel"],
                 "target_hr": hr_targets["Recovery Run"],
+                "steps": [ws.step("easy", ws.km(rec_km), f"{_fmt_pace(slow_pace)[:-4]} or slower /km", label="Very easy")],
                 "priority": 0,
             })
     for s in out:
@@ -436,6 +438,7 @@ def _base_suggestions():
         "pace_sec_km": round(easy_mid),
         "effort": "Easy (conversational)",
         "description": f"Your usual {easy_km} km, kept relaxed. Most of your running should feel like this.",
+        "steps": [ws.step("easy", ws.km(easy_km), _fmt_range(*z["easy"]))],
         "tips": [
             f"If you're quicker than {_fmt_pace(z['easy'][0])}, ease off — easy days make the hard days work",
             "You should be able to hold a full conversation",
@@ -460,6 +463,9 @@ def _base_suggestions():
             "pace_sec_km": round(session_sec / total),
             "effort": "Comfortably hard (7/10)",
             "description": f"{wu} km easy warm-up, {tempo_block} km at {_fmt_range(*z['tempo'])}, {cd} km easy cool-down.",
+            "steps": [ws.step("warm", ws.km(wu), _fmt_range(*z["easy"])),
+                      ws.step("work", ws.km(tempo_block), _fmt_range(*z["tempo"]), label="Tempo"),
+                      ws.step("cool", ws.km(cd), _fmt_range(*z["easy"]))],
             "tips": [
                 "Tempo pace should feel controlled — you could hold it for about an hour",
                 "If the last km is a struggle, start the next tempo 5 s/km slower",
@@ -482,6 +488,7 @@ def _base_suggestions():
         "effort": "Easy, steady (5/10)",
         "description": (f"Your long runs are usually about {usual:.1f} km — this nudges it to {long_km} km at easy pace."
                         if long_km > usual else f"A steady {long_km} km at easy pace."),
+        "steps": [ws.step("easy", ws.km(long_km), _fmt_range(*z["long"]), label="Long run, easy")],
         "tips": [
             "Slower than feels necessary for the first half",
             "Take water if it's over 75 minutes",
@@ -507,6 +514,10 @@ def _base_suggestions():
             "effort": "Hard (8/10)",
             "description": (f"{reps} × 800 m in {_fmt_time(0.8 * z['interval'][0])}–{_fmt_time(0.8 * z['interval'][1])} "
                             f"each, with {int(jog * 1000)} m easy jogs between. {wu} km warm-up, {cd} km cool-down."),
+            "steps": [ws.step("warm", ws.km(wu), _fmt_range(*z["easy"])),
+                      ws.step("work", "800 m", f"{_fmt_range(*z['interval'])} ({_fmt_time(0.8 * z['interval'][0])}–{_fmt_time(0.8 * z['interval'][1])})",
+                              label="Reps", reps=reps, recovery=f"{int(jog * 1000)} m jog"),
+                      ws.step("cool", ws.km(cd), _fmt_range(*z["easy"]))],
             "tips": [
                 "Every rep should be the same time — don't win the first one",
                 "Skip this if you ran hard yesterday",
@@ -530,6 +541,7 @@ def _base_suggestions():
             "description": (f"You've run {p['this_week_km']:.1f} km this week vs a usual ~{p['weekly_km']:.0f} km. "
                             f"An easy {km} km keeps you on track."),
             "tips": ["Keep it fully easy — it's about volume, not speed"],
+            "steps": [ws.step("easy", ws.km(km), _fmt_range(*z["easy"]))],
             "basis": basis,
             "priority": 3,
         })
@@ -595,7 +607,9 @@ TYPE_INTENSITY = {"Recovery Run": 1, "Easy Run": 2, "Long Run": 2, "Mileage Buil
 
 
 def _finish(sg):
-    """Every suggestion gets a duration and an intensity level."""
+    """Every suggestion gets a duration, an intensity level and steps."""
+    if not sg.get("steps") and sg.get("distance_km"):
+        sg["steps"] = [ws.step("easy", ws.km(sg["distance_km"]), sg.get("target_pace") or "easy")]
     if sg.get("distance_km") and sg.get("pace_sec_km") and not sg.get("time_based"):
         sg["duration_min"] = round(sg["distance_km"] * sg["pace_sec_km"] / 60)
     lvl = sg.get("intensity_level") or TYPE_INTENSITY.get(sg["type"], 2)
@@ -611,9 +625,12 @@ def _variants(p, z, basis):
     km_for = lambda minutes, pace: _round_km(minutes * 60 / pace)
     out = []
 
-    def add(type_, icon, minutes, pace_mid, target, level, desc, tips, prio, hard=False, km=None):
+    E, T, I = _fmt_range(*z["easy"]), _fmt_range(*z["tempo"]), _fmt_range(*z["interval"])
+
+    def add(type_, icon, minutes, pace_mid, target, level, desc, tips, prio, hard=False, km=None, steps=None):
         km = km or km_for(minutes, pace_mid)
         out.append({"type": type_, "icon": icon, "distance_km": km, "duration_min": minutes, "time_based": True,
+                    "steps": steps or [ws.step("easy", ws.mins(minutes), target)],
                     "target_pace": target, "pace_sec_km": round(minutes * 60 / km) if km else round(pace_mid),
                     "effort": INTENSITY[level], "intensity_level": level, "hard": hard,
                     "description": desc, "tips": tips, "basis": basis, "priority": prio})
@@ -628,30 +645,43 @@ def _variants(p, z, basis):
         "An hour easy for extra aerobic volume.", ["Take water if it's warm"], 7)
     add("Easy + Strides", "🟢", 40, easy_mid, _fmt_range(*z["easy"]), 2,
         "35 minutes easy, then 6 × 20 s relaxed fast strides with full recovery.",
-        ["Strides are quick but smooth, not sprints"], 7)
+        ["Strides are quick but smooth, not sprints"], 7,
+        steps=[ws.step("easy", "35 min", E), ws.step("strides", "20 s", "quick, relaxed", reps=6, recovery="walk back")])
 
     prog_km = _round_km(_clamp(p["typical_km"], 5, 12))
     add("Progression Run", "🟠", round(prog_km * (easy_mid + tempo_mid) / 2 / 60), (easy_mid + tempo_mid) / 2,
         f"{_fmt_pace(z['easy'][1])[:-4]} → {_fmt_pace(z['tempo'][0])}", 3,
         f"{prog_km} km starting easy and finishing the last third at tempo pace.",
-        ["Each third a little quicker", "Should finish strong, not wrecked"], 8, hard=True, km=prog_km)
+        ["Each third a little quicker", "Should finish strong, not wrecked"], 8, hard=True, km=prog_km,
+        steps=[ws.step("easy", ws.km(prog_km / 3), E), ws.step("steady", ws.km(prog_km / 3), _fmt_pace((z["easy"][0] + z["tempo"][1]) / 2)),
+               ws.step("work", ws.km(prog_km / 3), T, label="Tempo")])
     add("Fartlek", "🟠", 40, easy_mid * 0.92, f"easy / {_fmt_pace(int_mid)}", 4,
         "40 minutes: 10 min easy, then 8 × (1 min fast / 1 min easy), then easy to finish.",
-        ["Fast = about 5K effort", "Great for fighters — it's like rounds"], 9, hard=True)
+        ["Fast = about 5K effort", "Great for fighters — it's like rounds"], 9, hard=True,
+        steps=[ws.step("warm", "10 min", E), ws.step("work", "1 min", f"5K effort · {_fmt_pace(int_mid)}", label="Fast", reps=8, recovery="1 min easy"),
+               ws.step("cool", "14 min", E)])
     add("Hill Repeats", "🟠", 40, easy_mid, "hard uphill effort", 4,
         "Warm up 15 min, 8 × 60 s hard up a hill, jog down to recover, cool down.",
-        ["Drive the arms, stay tall", "Builds strength and power"], 9, hard=True)
+        ["Drive the arms, stay tall", "Builds strength and power"], 9, hard=True,
+        steps=[ws.step("warm", "15 min", E), ws.step("work", "60 s", "hard uphill", label="Hill reps", reps=8, recovery="jog back down"),
+               ws.step("cool", "10 min", E)])
     cruise = 3 * 10 * 60 / tempo_mid
     add("Cruise Intervals", "🟠", 55, (cruise * tempo_mid + (55 * 60 - cruise * tempo_mid)) / (cruise + (55 * 60 - cruise * tempo_mid) / easy_mid),
         _fmt_range(*z["tempo"]), 4,
         f"Warm up, 3 × 10 min at threshold ({_fmt_range(*z['tempo'])}) with 2 min jog, cool down.",
-        ["Easier to hold than one long tempo"], 10, hard=True)
+        ["Easier to hold than one long tempo"], 10, hard=True,
+        steps=[ws.step("warm", "15 min", E), ws.step("work", "10 min", T, label="Threshold", reps=3, recovery="2 min jog"),
+               ws.step("cool", "10 min", E)])
     add("400s", "🔴", 45, easy_mid * 0.95, _fmt_pace(int_mid * 0.97), 5,
         f"Warm up, 10 × 400 m at {_fmt_pace(int_mid * 0.97)} with 200 m jog, cool down.",
-        ["Fast but controlled — same pace every rep"], 11, hard=True)
+        ["Fast but controlled — same pace every rep"], 11, hard=True,
+        steps=[ws.step("warm", "15 min", E), ws.step("work", "400 m", f"{_fmt_pace(int_mid * 0.97)} ({_fmt_time(0.4 * int_mid * 0.97)})", label="Reps", reps=10, recovery="200 m jog"),
+               ws.step("cool", "10 min", E)])
     add("1 km Repeats", "🔴", 50, easy_mid * 0.95, _fmt_range(*z["interval"]), 5,
         f"Warm up, 5 × 1 km at {_fmt_range(*z['interval'])} with 2 min jog, cool down.",
-        ["Classic 5K/10K session"], 11, hard=True)
+        ["Classic 5K/10K session"], 11, hard=True,
+        steps=[ws.step("warm", "15 min", E), ws.step("work", "1 km", I, label="Reps", reps=5, recovery="2 min jog"),
+               ws.step("cool", "10 min", E)])
     long_fast = _round_km(_clamp(p["usual_long_km"], 10, 30))
     try:
         import plan as _plan
@@ -662,5 +692,6 @@ def _variants(p, z, basis):
         mp_finish = tempo_mid * 1.05
     add("Long Run, Fast Finish", "🔵", round(long_fast * easy_mid / 60), easy_mid, f"easy → last 3 km at {_fmt_pace(mp_finish)}", 3,
         f"{long_fast} km easy with the final 3 km at marathon pace ({_fmt_pace(mp_finish)}).",
-        ["Only if your legs feel good at halfway"], 12, hard=True, km=long_fast)
+        ["Only if your legs feel good at halfway"], 12, hard=True, km=long_fast,
+        steps=[ws.step("easy", ws.km(long_fast - 3), _fmt_range(*z["long"])), ws.step("work", "3 km", _fmt_pace(mp_finish), label="Marathon pace")])
     return out

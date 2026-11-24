@@ -13,6 +13,12 @@ You stay in charge of the events:
   - the plan drops it and you haven't touched it: the (future) event is removed
 Events are tracked per week and session (A / B) in user_settings["gym_events"].
 Settings → "Add gym sessions to Outlook" turns this off (existing events stay).
+
+Done workouts (sync_done, from Hevy imports in strength_workouts, last 14 days): each gets an
+event at the time you actually lifted, titled "🏋️ Gym ✓ · <workout>" with every set in the
+description. If the app had put a planned gym event on that day, that event becomes the
+workout (and is marked done, so the planner leaves it alone); otherwise a new one is added.
+Once linked, a workout is never added again, even if you delete the event.
 """
 
 import json
@@ -85,7 +91,7 @@ def sync():
             wk = monday + timedelta(days=7 * w)
             for x in (plan.week_plan(wk) or {}).get("days", []):
                 s = x.get("strength")
-                if s and x["date"] >= today.isoformat():
+                if s and not s.get("done") and x["date"] >= today.isoformat():
                     planned[f"{wk.isoformat()}|{s['kind']}"] = (x["date"], s)
     finally:
         gym_times._ignore_own = False
@@ -99,7 +105,7 @@ def sync():
         g = s.get("gym_time") or {}
         m = mp.get(key)
         try:
-            if m and m.get("dismissed"):
+            if m and (m.get("dismissed") or m.get("done")):
                 continue
             if m:
                 ev = by_id.get(m["id"])
@@ -125,7 +131,7 @@ def sync():
 
     # Sessions the plan no longer has: remove the event if it's still where the app put it and still ahead
     for key, m in list(mp.items()):
-        if key in planned or m.get("dismissed"):
+        if key in planned or m.get("dismissed") or m.get("done"):
             continue
         ev = by_id.get(m["id"])
         if ev and _start(ev) == f"{m['date']}T{m['time']}" and m["date"] > today.isoformat():
@@ -141,4 +147,61 @@ def sync():
 
     db.set_setting(KEY, json.dumps(mp))
     gym_times._cache.clear()     # so the plan shows the calendar times straight away
+    return out
+
+
+def _done_title(w):
+    return f"🏋️ Gym ✓ · {w['title'] or 'Workout'}"
+
+
+def _done_description(w):
+    return (w.get("summary") or "") + "\n\nLogged in Hevy. Added by the app: move or delete it freely, it won't be added again."
+
+
+def _minutes(w):
+    if w.get("start") and w.get("end_time"):
+        h1, m1 = map(int, w["start"].split(":"))
+        h2, m2 = map(int, w["end_time"].split(":"))
+        if h2 * 60 + m2 > h1 * 60 + m1:
+            return h2 * 60 + m2 - h1 * 60 - m1
+    return 60
+
+
+def sync_done(days=14):
+    """Put completed workouts (strength_workouts) into Outlook. Returns counts."""
+    import outlook
+    import strength
+    if not enabled():
+        return {"skipped": "turned off in Settings"}
+    if not outlook.is_connected():
+        return {"skipped": "Outlook not connected"}
+    today = date.today()
+    since = today - timedelta(days=days)
+    todo = [w for w in strength.get_workouts(since.isoformat(), (today + timedelta(days=1)).isoformat())
+            if not w["outlook_event_id"] and w.get("start")]
+    out = {"added": 0, "replaced_planned": 0, "errors": []}
+    if not todo:
+        return out
+    events = outlook.get_events_in_range(since.isoformat(), (today + timedelta(days=1)).isoformat())
+    gym_ids = {ev["id"] for ev in events if is_gym_event(ev)}
+    mp = _load()
+    for w in todo:
+        mins = _minutes(w)
+        try:
+            key = next((k for k, m in mp.items() if m.get("date") == w["date"] and not m.get("dismissed")
+                        and not m.get("done") and m.get("id") in gym_ids), None)
+            if key:
+                m = mp[key]
+                outlook.update_event(m["id"], m["account_id"], _done_title(w), _done_description(w),
+                                     start_str=f"{w['date']}T{w['start']}", duration_min=mins, category=CATEGORY)
+                m.update(done=True, date=w["date"], time=w["start"])
+                strength.set_workout_event(w["id"], m["id"], m["account_id"])
+                out["replaced_planned"] += 1
+            else:
+                ev = outlook.create_event(_done_title(w), w["date"], w["start"], mins, _done_description(w), category=CATEGORY)
+                strength.set_workout_event(w["id"], ev["id"], ev.get("_account_id"))
+                out["added"] += 1
+        except Exception as e:
+            out["errors"].append(f"{w['date']} {w['title']}: {e}")
+    db.set_setting(KEY, json.dumps(mp))
     return out

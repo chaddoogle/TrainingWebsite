@@ -18,7 +18,8 @@ EQUIPMENT = [
     ("dip_bars", "Dip bars"), ("cable", "Cable machine"), ("band", "Resistance bands"), ("landmine", "Landmine"),
     ("leg_press", "Leg press"), ("leg_curl", "Leg curl machine"), ("calf_machine", "Calf raise machine"),
     ("adductor", "Adductor / abductor machine"), ("back_extension", "Back extension bench"), ("nordic", "Nordic anchor / partner"),
-    ("neck_harness", "Neck harness"), ("ab_wheel", "Ab wheel"), ("air_bike", "Air bike / rower"), ("sled", "Sled"),
+    ("neck_harness", "Neck harness"), ("ab_wheel", "Ab wheel"), ("air_bike", "Air bike"), ("rower", "Rowing machine"), ("sled", "Sled"),
+    ("battle_ropes", "Battle ropes"), ("jump_rope", "Jump rope"),
 ]
 ALL = {k for k, _ in EQUIPMENT}
 

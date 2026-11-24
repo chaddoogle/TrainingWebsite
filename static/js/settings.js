@@ -171,6 +171,7 @@ async function hevyCsv(f) {
     if (!r.ok) { msg.textContent = r.error || 'Could not import that file'; return; }
     msg.innerHTML = `Imported ${r.added} new sets${r.duplicates ? ` (${r.duplicates} already there)` : ''}.`
       + (r.unknown.length ? ` Not rated: ${grEsc(r.unknown.slice(0, 6).join(', '))}${r.unknown.length > 6 ? '…' : ''}.` : '')
+      + (r.outlook && (r.outlook.added || r.outlook.replaced_planned) ? ` Added ${r.outlook.added + r.outlook.replaced_planned} workout(s) to Outlook.` : '')
       + ' <a href="/strength">See Strength</a>';
   } catch (e) { msg.textContent = 'Could not import that file'; }
 }
@@ -223,3 +224,10 @@ async function gymSave() {
 }
 
 gymLoad();
+
+async function savePlanOutlook() {
+  const on = document.getElementById('planOutlook').checked;
+  const r = await (await fetch('/api/settings/plan-outlook', {method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({enabled: on})})).json();
+  document.getElementById('planOutlookMsg').textContent = r.ok ? (on ? 'On — updated at the next sync.' : 'Off — existing events stay.') : (r.error || 'Could not save');
+}
