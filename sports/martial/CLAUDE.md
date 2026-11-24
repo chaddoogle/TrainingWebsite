@@ -7,6 +7,7 @@ Muay Thai / kickboxing classes alongside running, and fights as events. The rule
   - `class_factor(kind)`: Settings slider `class_load_pct`, 20–150 %, for `muaythai` / `kickboxing`. Shared `readiness.class_factor` delegates here.
   - `classify_event(subject)`: Outlook titles that are fights (`FIGHT_RE`).
   - `settings_context()`: the slider's value for the Settings card.
+- `strength.py`: Strength A / B in the style of Nico Carrillo (his UNBREAKABLE programme isn't public, so A follows what he says it's built on: explosive and rotational work, heavy compound lifts, neck, a short sprint finisher). B is running injury prevention: single-leg knee control, calves/Achilles, glute med, hamstrings, adductors, shins, feet/balance, trunk. `STRENGTH_SLOTS` / `STRENGTH_LIBRARY` / `STRENGTH_SESSIONS` are read by shared `strength_plan.py`, which still handles your logged lifts, the 4-week rotation, injuries, gym equipment and targets.
 - `attendance.py`: classes a week per semester (editable `semesters` setting), since `database.sessions_tracking_start()`, or the last 4/12 weeks. Built on shared `sessions.get_sessions_with_assumptions`.
 - `templates/panels/martial.html`: the Martial arts page (attendance card + sessions tracker). `templates/martial_settings.html` is the "classes vs runs" Settings card.
 - `static/martial.js`: the attendance card and the Settings slider. The sessions tracker itself (`loadSessions`) is still in shared `static/js/training.js`, which calls `loadAttendance()` when it exists.

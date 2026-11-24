@@ -4,6 +4,7 @@ alongside the running plan, and fights as events. See sports/__init__.py for
 how plugins plug in.
 
   attendance.py  classes a week per semester / since tracking started
+  strength.py    Nico Carrillo-style Strength A / B (slots and exercises for strength_plan)
   templates/     the Martial arts page panel, the "classes vs runs" Settings card
   static/        martial.js: attendance card + the Settings slider
 
@@ -19,6 +20,7 @@ from flask import Blueprint, jsonify, render_template, request
 import database as db
 
 from . import attendance
+from .strength import STRENGTH_LIBRARY, STRENGTH_SLOTS, STRENGTH_SESSIONS  # Carrillo-style A/B
 
 NAV = [("/martial-arts", "Martial arts")]
 EVENT_TYPES = [("fight", "Fight", "🥊")]
