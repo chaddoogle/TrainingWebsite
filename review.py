@@ -117,8 +117,8 @@ def weeks(n=12):
         sun = mon + timedelta(days=6)
         rng = lambda d: mon.isoformat() <= d <= sun.isoformat()
         wr = [r for r in runs if rng(r["date"])]
-        hard = [r for r in wr if rd.is_hard_run(r, hr, typical)]
-        easy = [r for r in wr if r not in hard]
+        quality = [r for r in wr if rd.is_quality_run(r, hr, typical)]
+        easy = [r for r in wr if r not in quality]
         easy_hr = [r["avg_hr"] for r in easy if r.get("avg_hr")]
         z2_top = None
         if hr:
@@ -138,8 +138,8 @@ def weeks(n=12):
             "week_start": mon.isoformat(), "week_end": sun.isoformat(), "current": mon == this_monday,
             "km": round(sum(r["distance_km"] for r in wr), 1), "runs": len(wr),
             "longest_km": max((r["distance_km"] for r in wr), default=0),
-            "hard_runs": len(hard), "easy_runs": len(easy),
-            "hard_km": round(sum(r["distance_km"] for r in hard), 1),
+            "quality_runs": len(quality), "easy_runs": len(easy),
+            "quality_km": round(sum(r["distance_km"] for r in quality), 1),
             "easy_avg_hr": round(mean(easy_hr)) if easy_hr else None, "z2_top": z2_top,
             "load": tot["load"], "time": tot["time"], "load_label": tot["load_label"],
             "sessions": len(attended), "sessions_hard": hard_mt,
@@ -163,7 +163,7 @@ def weeks(n=12):
         import plan
         nxt = plan.week_plan(this_monday + timedelta(weeks=1))
         if nxt:
-            out[0]["next_week"] = {"km": nxt.get("planned_km"), "hard_runs": nxt.get("hard_runs"),
+            out[0]["next_week"] = {"km": nxt.get("planned_km"), "quality_runs": nxt.get("quality_runs"),
                                    "long_km": nxt.get("long_km"), "phase": nxt.get("phase_label"),
                                    "strength": nxt.get("strength_sessions"), "why": nxt.get("why", [])}
     except Exception as e:
@@ -178,20 +178,20 @@ def _changes(w, prev, st):
         tips.append(f"Running jumped {w['km_change_pct']}% on the week before — hold the volume next week rather than adding more.")
     if w["chronic_load"] and w["load"]["total"] > w["chronic_load"] * 1.5:
         tips.append("Total load was 50%+ above your recent norm — keep next week a bit lighter to absorb it.")
-    if w["hard_runs"] > st["hard_runs"]:
-        tips.append(f"{w['hard_runs']} hard runs is more than the {st['hard_runs']} you're aiming for — make the extras easy.")
-    if w["runs"] >= 3 and w["hard_runs"] == 0 and w["sessions_hard"] == 0:
-        tips.append("No hard sessions at all — fine for a recovery week, otherwise add your quality run back.")
+    if w["quality_runs"] > st["quality_runs"]:
+        tips.append(f"{w['quality_runs']} quality runs is more than the {st['quality_runs']} you're aiming for — make the extras easy.")
+    if w["runs"] >= 3 and w["quality_runs"] == 0 and w["sessions_hard"] == 0:
+        tips.append("No quality sessions at all — fine for a recovery week, otherwise add your quality run back.")
     if w["easy_avg_hr"] and w["z2_top"] and w["easy_avg_hr"] > w["z2_top"] + 3:
         tips.append(f"Easy runs averaged {w['easy_avg_hr']} bpm, above zone 2 (under {w['z2_top']}). Slow them down so the hard days stay hard.")
     if w["sleep_h"] is not None and w["sleep_h"] < 7:
         tips.append(f"Sleep averaged {w['sleep_h']} h. Getting to 7.5 h will do more for next week than any extra session.")
     if w["strength_days"] == 0 and w["runs"] >= 2:
         tips.append("No strength logged — fit in at least one session (the plan puts it on a hard day).")
-    if w["sessions"] and w["session_rating"] and w["session_rating"] >= 8 and w["hard_runs"] >= 2:
-        tips.append("Hard classes plus two hard runs — make sure the days in between are genuinely easy.")
+    if w["sessions"] and w["session_rating"] and w["session_rating"] >= 8 and w["quality_runs"] >= 2:
+        tips.append("Hard classes plus two quality runs — make sure the days in between are genuinely easy.")
     if w["current"]:
-        tips = [t for t in tips if not t.startswith(("No strength", "No hard sessions", "Total load"))]
+        tips = [t for t in tips if not t.startswith(("No strength", "No quality sessions", "Total load"))]
     if not tips and w["runs"] and not w["current"]:
         tips.append("Solid, balanced week — carry on with the plan.")
     return tips

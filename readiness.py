@@ -27,7 +27,7 @@ import sessions as sess
 import training_style
 
 WEIGHTS = {"sleep": 0.25, "energy": 0.20, "heart": 0.25, "load": 0.30, "garmin": 0.25}
-HARD_GYM_RATING = 8    # gym only counts as hard (blocks hard runs next day) at 8/10+
+HARD_GYM_RATING = 8    # gym only counts as hard (blocks quality runs next day) at 8/10+
 
 
 def class_factor(kind):
@@ -109,13 +109,10 @@ def hr_profile():
     return {"max_hr": max_hr, "rest_hr": rest_hr, "zones": zones, "source": "karvonen"}
 
 
-def is_hard_run(r, hr=None, typical=None):
-    """Hard by effort (tempo / interval), or a club run the sport plugin calls hard (e.g. hill
-    sprints, whose average effort hides the hard reps)."""
-    import sports
-    if r.get("club_run") and (sports.hook("club_run_kind", r["club_run"], default=None) or {}).get("hard"):
-        return True
-    return run_effort(r, hr, typical) >= 0.8
+def is_quality_run(r, hr=None, typical=None):
+    """A quality session (intensity.is_quality): VO2 max / threshold / tempo work, not speed work."""
+    import intensity
+    return intensity.is_quality(r, hr, typical)
 
 
 def run_effort(run, hr=None, typical_pace=None):
@@ -379,7 +376,7 @@ def get_readiness():
     if score >= st["ready"]:
         label, advice = "Ready", "Good day for a quality session."
     elif score >= st["low"]:
-        label, advice = "Moderate", "Fine for steady running; a planned hard session is OK if you feel good."
+        label, advice = "Moderate", "Fine for steady running; a planned quality session is OK if you feel good."
     else:
         label, advice = "Low", "Recover today — easy run or rest."
     why = _why(parts, score, label, st)

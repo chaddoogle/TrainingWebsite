@@ -27,6 +27,7 @@ from datetime import date, timedelta
 import database as db
 
 TYPES = ("speed", "vo2", "threshold", "tempo")
+QUALITY = ("vo2", "threshold", "tempo")    # quality sessions; "speed" (hills, strides, sprints) is not one
 PLAN_TYPES = ("vo2", "threshold")   # the plan's own quality slot alternates these; tempo comes from the long run
 TEMPO_EVERY = 10                     # days: a fast-finish long run when tempo is this overdue by the weekend
 LABELS = {"speed": "Speed / hills", "vo2": "VO2 max", "threshold": "Threshold", "tempo": "Tempo"}
@@ -34,6 +35,7 @@ WINDOW = 14
 
 NAME_RULES = [
     ("threshold", re.compile(r"threshold|cruise", re.I)),
+    ("vo2", re.compile(r"conditioning|rounds", re.I)),
     ("vo2", re.compile(r"interval|vo2|repeats|\b\d+\s?x\s?\d|[35]k (pace|effort)|track", re.I)),
     ("tempo", re.compile(r"tempo|marathon pace|progression|fast finish", re.I)),
     ("speed", re.compile(r"hill|sprint|strides", re.I)),
@@ -53,7 +55,7 @@ def classify(r):
     import sports
     if r.get("club_run"):
         kind = sports.hook("club_run_kind", r["club_run"], default=None) or {}
-        if kind.get("hard"):
+        if kind.get("intensity") or kind.get("quality") or kind.get("hard"):
             return kind.get("intensity") or "speed"
     name = r.get("name") or ""
     for t, rx in NAME_RULES:
@@ -70,6 +72,20 @@ def classify(r):
     if z[2] >= 1200 and (z[2] + z[3]) >= total * 0.5 and total < 90 * 60:
         return "tempo"
     return None
+
+
+def is_quality(r, hr=None, typical=None):
+    """A quality session: a real block above easy effort — VO2 max reps, threshold, tempo /
+    marathon pace (incl. a fast-finish long run), fight-conditioning rounds. Judged from the run's
+    name, else Garmin's zone times (see classify); with neither, an average effort of 0.85+
+    (heart-rate reserve or pace). Speed work (hills, strides, sprints) is not a quality session."""
+    t = classify(r)
+    if t:
+        return t in QUALITY
+    if _zones(r):
+        return False
+    import readiness as rd
+    return rd.run_effort(r, hr, typical) >= 0.85
 
 
 def history(until=None, days=42):
@@ -107,7 +123,7 @@ def week_plan_types(monday, slots=1):
     while wk <= monday:
         sun = wk + timedelta(days=6)
         for c in schedule.projected_club_runs(wk, wk + timedelta(days=7)):
-            if c.get("hard") and c["date"] > today.isoformat():
+            if c.get("quality") and c["date"] > today.isoformat():
                 t = c.get("intensity") or "speed"
                 if c["date"] > done.get(t, ""):
                     done[t] = c["date"]

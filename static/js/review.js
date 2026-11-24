@@ -10,7 +10,7 @@ function rvCard(w) {
     : `${grDate(w.week_start, {day: 'numeric', month: 'short'})} – ${grDate(w.week_end, {day: 'numeric', month: 'short', year: 'numeric'})}`;
   const chg = w.km_change_pct == null ? '' : `${w.km_change_pct > 0 ? '+' : ''}${w.km_change_pct}% vs week before`;
   const next = w.next_week ? `<div class="rv-next"><div class="eyebrow">Next week's plan</div>
-      <div>${w.next_week.phase ? grEsc(w.next_week.phase) + ' · ' : ''}<strong>${w.next_week.km}</strong> km · ${w.next_week.hard_runs} hard run${w.next_week.hard_runs === 1 ? '' : 's'}${w.next_week.long_km ? ` · long run ${w.next_week.long_km} km` : ''}${w.next_week.strength ? ` · ${w.next_week.strength} strength` : ''}</div>
+      <div>${w.next_week.phase ? grEsc(w.next_week.phase) + ' · ' : ''}<strong>${w.next_week.km}</strong> km · ${w.next_week.quality_runs} quality run${w.next_week.quality_runs === 1 ? '' : 's'}${w.next_week.long_km ? ` · long run ${w.next_week.long_km} km` : ''}${w.next_week.strength ? ` · ${w.next_week.strength} strength` : ''}</div>
       ${(w.next_week.why || []).length ? `<p class="why-line"><strong>Why:</strong> ${w.next_week.why.map(grEsc).join(' · ')}</p>` : ''}</div>` : '';
   return `<section class="card rv-week${w.current ? ' is-current' : ''}">
     <div class="card-header-row"><h2 class="card-title" style="margin:0;">${title}</h2>
@@ -19,7 +19,7 @@ function rvCard(w) {
       ${rvStat('Total load', `${w.load.total}`, `runs ${w.load.running} · ${grEsc(w.load_label || 'classes & gym')} ${w.load.martial_arts_and_gym}${w.chronic_load ? ` · <span title="Median of the ${w.usual_weeks} weeks with exercise in the 6 before this one (weeks off are ignored)">usual ${w.chronic_load}</span>` : ''}`)}
       ${rvStat('Time exercising', grHours(w.time.total_min), rvTimeSplit(w.time))}
       ${rvStat('Running', `${w.km} km`, `${w.runs} run${w.runs === 1 ? '' : 's'}${chg ? ' · ' + chg : ''}`)}
-      ${rvStat('Hard / easy', `${w.hard_runs} / ${w.easy_runs}`, `${w.hard_km} km hard${w.easy_avg_hr ? ` · easy avg ${w.easy_avg_hr} bpm` : ''}`)}
+      ${rvStat('Quality / easy', `${w.quality_runs} / ${w.easy_runs}`, `${w.quality_km} km quality${w.easy_avg_hr ? ` · easy avg ${w.easy_avg_hr} bpm` : ''}`)}
       ${rvStat('Longest run', w.longest_km ? `${w.longest_km} km` : '—')}
       ${rvStat('Martial arts', `${w.sessions}`, `${w.sessions_hard} hard${w.session_rating ? ` · avg ${w.session_rating}/10` : ''}`)}
       ${rvStat('Strength', `${w.strength_days}`, 'sessions logged')}

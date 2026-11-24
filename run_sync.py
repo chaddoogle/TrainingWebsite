@@ -7,7 +7,8 @@ you've already run) gets one run event in your primary calendar, category "Georg
 
   - a run event already there that day (one you added from the calendar, or one this
     made) is updated to the planned run: title "🏃 <type> – <km> km", the steps in the
-    description and the slot resized to the run's length. Its time stays where you put it.
+    description and the slot resized to the run's length. Its time stays where you put it, unless
+    it would then end after that weekday's finish-by time (`run_finish_by`): then it starts earlier.
   - none there: one is added at your usual start time for that weekday.
   - the plan drops a run from a day: an event this added (tracked in `plan_run_events`)
     is removed if it's still ahead and you haven't moved it.
@@ -33,6 +34,30 @@ def enabled():
 
 def set_enabled(on):
     db.set_setting("plan_to_outlook", "1" if on else "0")
+
+
+def finish_by():
+    """{weekday 0–6: "HH:MM"}: runs that day must be over by then (Settings → Plan in Outlook)."""
+    try:
+        v = json.loads(db.get_setting("run_finish_by", "{}") or "{}")
+    except ValueError:
+        return {}
+    return {int(k): t for k, t in v.items() if t}
+
+
+def set_finish_by(by_weekday):
+    db.set_setting("run_finish_by", json.dumps({str(k): t for k, t in by_weekday.items() if t}))
+
+
+def _fit(day, start, mins):
+    """Start time ("HH:MM") so a run of `mins` minutes is over by that weekday's finish-by time."""
+    from datetime import datetime as _dt
+    lim = finish_by().get(date.fromisoformat(day).weekday())
+    if not lim:
+        return start
+    end = _dt.strptime(start, "%H:%M") + timedelta(minutes=mins)
+    latest = _dt.strptime(lim, "%H:%M")
+    return (latest - timedelta(minutes=mins)).strftime("%H:%M") if end > latest else start
 
 
 def title(w):
@@ -113,15 +138,17 @@ def sync(only_day=None):
             t, desc, mins = title(w), description(w), minutes(w)
             if evs:
                 ev = evs[0]
-                same = ((ev.get("subject") or "") == t and abs(_duration(ev) - mins) <= 2
+                start = _fit(d, _start(ev)[11:16], mins)          # finish by that day's limit
+                same = ((ev.get("subject") or "") == t and abs(_duration(ev) - mins) <= 2 and start == _start(ev)[11:16]
                         and (ev.get("bodyPreview") or "").replace("\r", "").startswith(desc[:40]))
                 if not same:
-                    outlook.update_event(ev["id"], ev.get("_account_id"), t, desc, start_str=_start(ev), duration_min=mins, category=CATEGORY)
+                    outlook.update_event(ev["id"], ev.get("_account_id"), t, desc, start_str=f"{d}T{start}", duration_min=mins, category=CATEGORY)
                     out["updated"] += 1
+                    ev["start"]["dateTime"] = f"{d}T{start}:00"
                 if d in mine and mine[d]["id"] == ev["id"]:
                     mine[d]["start"] = _start(ev)
                 continue
-            start = weather.usual_start(date.fromisoformat(d))
+            start = _fit(d, weather.usual_start(date.fromisoformat(d)), mins)
             if d == today.isoformat() and start <= __import__("datetime").datetime.now().strftime("%H:%M"):
                 continue                      # too late today to add one
             ev = outlook.create_event(t, d, start, mins, desc, category=CATEGORY)

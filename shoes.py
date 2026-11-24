@@ -433,7 +433,7 @@ def _last_shoe_before(day):
 def suggest_for(day, workout, clothing=None, prev_shoe=None):
     """Which pair to wear for a planned run: {"shoe_id", "name", "nick", "why"} or None.
 
-    Hard sessions → your speed / race shoes; long runs → the most cushioned pair with
+    Quality sessions → your speed / race shoes; long runs → the most cushioned pair with
     miles left; easy runs → spread the miles (nearly-worn pairs only get short easy
     runs); ice or a wet long run → trail / grip shoes. Avoids yesterday's pair so the
     foam can recover, and never picks a retired or worn-out pair if there's another."""

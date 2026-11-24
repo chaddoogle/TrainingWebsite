@@ -222,7 +222,7 @@ def settings():
         goal=goal,
         styles=training_style.STYLES,
         weather_location=weather.location()["name"],
-        kit_items=weather.KIT, kit_owned=weather.kit(), gym_to_outlook=gym_sync.enabled(), plan_to_outlook=run_sync.enabled(),
+        kit_items=weather.KIT, kit_owned=weather.kit(), gym_to_outlook=gym_sync.enabled(), plan_to_outlook=run_sync.enabled(), run_finish_by=run_sync.finish_by(),
         hevy_connected=hevy.is_connected(), hevy_push=hevy.push_enabled(),
         hevy_csv_last=db.get_setting("hevy_csv_last", ""),
         style=training_style.current_key(),
@@ -1243,6 +1243,22 @@ def api_plan_choice():
 def api_settings_plan_outlook():
     run_sync.set_enabled(bool(_json_body().get("enabled")))
     return jsonify({"ok": True, "enabled": run_sync.enabled()})
+
+
+@app.route("/api/settings/run-finish-by", methods=["POST"])
+def api_settings_run_finish_by():
+    import re
+    raw = _json_body().get("finish_by") or {}
+    clean = {int(k): v for k, v in raw.items() if str(k).isdigit() and 0 <= int(k) <= 6 and re.fullmatch(r"\d{2}:\d{2}", v or "")}
+    run_sync.set_finish_by(clean)
+    cal = {}
+    if outlook.is_connected():
+        outlook.clear_events_cache()
+        try:
+            cal = run_sync.sync()
+        except Exception as e:
+            cal = {"errors": [str(e)]}
+    return jsonify({"ok": True, "finish_by": run_sync.finish_by(), "calendar": cal})
 
 
 @app.route("/api/strength/gym", methods=["POST"])

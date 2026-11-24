@@ -207,7 +207,7 @@ def _day_context(day):
         for k in kinds)
     ready = ctx["readiness"] is None or ctx["readiness"] >= st["ready"]
     # Hard days hard, easy days easy: in Balanced/Aggressive a hard class the
-    # same day doesn't stop a hard run — it makes that day the hard day.
+    # same day doesn't stop a quality run — it makes that day the hard day.
     block_same = bool(same_hard) and not st["same_day_hard_ok"]
     after = st["day_after_hard_ok"]
     block_prev = bool(prev_hard) and not (after is True or (after == "if_ready" and ready and not same_hard))
@@ -217,7 +217,7 @@ def _day_context(day):
         ctx["notes"].append(f"{label(same_hard)} that day")
     ctx["mt_block"] = block_same or block_prev
     ctx["prev_hard"], ctx["same_hard"] = label(prev_hard), label(same_hard)
-    ctx["hard_day"] = bool(same_hard) and not block_same      # pair a hard run with the class
+    ctx["hard_day"] = bool(same_hard) and not block_same      # pair a quality run with the class
     return ctx
 
 
@@ -243,10 +243,10 @@ def get_suggestions_with_context(for_date=None):
         workout, label = None, None
     if label:
         ctx["plan"] = label
-        # The week's plan decides how many hard runs there are (1 in base, 2 later)
+        # The week's plan decides how many quality runs there are
         try:
             wp = plan.week_plan(day)
-            ctx["plan_hard_runs"] = wp.get("hard_runs") if wp else None
+            ctx["plan_quality_runs"] = wp.get("quality_runs") if wp else None
             ctx["plan_rest"] = bool(wp) and not workout and any(
                 x["date"] == day.isoformat() and x["rest"] for x in wp["days"])
         except Exception:
@@ -282,10 +282,10 @@ def _adjust(suggestions, ctx):
     moderate = not low and score is not None and score < st["ready"]
     # "This week" rules only make sense for days in the current week
     quality_done = _quality_runs_this_week() if ctx.get("same_week") else 0
-    hard_cap = ctx["plan_hard_runs"] if ctx.get("plan_hard_runs") is not None else st["hard_runs"]
+    quality_cap = ctx["plan_quality_runs"] if ctx.get("plan_quality_runs") is not None else st["quality_runs"]
     if ctx.get("plan_rest"):
         low = True               # the plan has a rest day here: offer easy options only
-    why = _why_line(ctx, low, moderate, quality_done, hard_cap, injury)
+    why = _why_line(ctx, low, moderate, quality_done, quality_cap, injury)
 
     out = []
     for s in suggestions:
@@ -302,11 +302,11 @@ def _adjust(suggestions, ctx):
             continue
         if injury == "reduce" and s.get("distance_km"):
             s["distance_km"] = min(s["distance_km"], 6.0)
-        if hard and quality_done >= hard_cap and not s.get("from_plan"):
+        if hard and quality_done >= quality_cap and not s.get("from_plan"):
             s["priority"] += 3
-            s["tips"] = [f"You've already done {quality_done} hard run{'s' if quality_done > 1 else ''} this week — "
-                         f"{hard_cap} is the target ({st['label']})"] + s["tips"]
-        if hard and ctx.get("hard_day") and not quality_done >= hard_cap:
+            s["tips"] = [f"You've already done {quality_done} quality run{'s' if quality_done > 1 else ''} this week — "
+                         f"{quality_cap} is the target ({st['label']})"] + s["tips"]
+        if hard and ctx.get("hard_day") and not quality_done >= quality_cap:
             s["priority"] -= 0.5           # pair it with the class: run in the morning, class in the evening
             s["tips"] = ["Run it in the morning and keep tomorrow easy"] + s["tips"]
         if s["type"] == "Long Run" and low:
@@ -353,7 +353,7 @@ def _adjust(suggestions, ctx):
     return uniq[:16]
 
 
-def _why_line(ctx, low, moderate, quality_done, hard_cap, injury):
+def _why_line(ctx, low, moderate, quality_done, quality_cap, injury):
     """Plain-English reason for today's suggestions."""
     st = ctx.get("style") or training_style.current()
     bits = []
@@ -366,9 +366,9 @@ def _why_line(ctx, low, moderate, quality_done, hard_cap, injury):
         when = "today" if what == ctx.get("same_hard") and ctx.get("same_hard") else "yesterday"
         bits.append(f"Easy: {what} {when}" + (" and readiness isn't at Ready" if when == "yesterday" and st["day_after_hard_ok"] == "if_ready" else ""))
     elif ctx.get("hard_day"):
-        bits.append(f"{ctx['same_hard'].capitalize()} today, so this is a hard day: hard run in the morning, easy tomorrow")
+        bits.append(f"{ctx['same_hard'].capitalize()} today, so this is a hard day: quality run in the morning, easy tomorrow")
     elif ctx.get("prev_hard"):
-        bits.append(f"{ctx['prev_hard'].capitalize()} yesterday, but readiness is good, so a hard run is fine")
+        bits.append(f"{ctx['prev_hard'].capitalize()} yesterday, but readiness is good, so a quality run is fine")
     if ctx.get("plan_rest"):
         bits.append("Rest day in your plan: rest, or something very easy if you want to move")
     if score is not None:
@@ -379,8 +379,8 @@ def _why_line(ctx, low, moderate, quality_done, hard_cap, injury):
         elif not low:
             bits.append(f"Readiness {score} is Ready")
     if ctx.get("same_week"):
-        bits.append(f"{quality_done}/{hard_cap} hard runs done this week" if hard_cap else
-                    f"{quality_done} hard run{'s' if quality_done != 1 else ''} done; no more planned this week")
+        bits.append(f"{quality_done}/{quality_cap} quality runs done this week" if quality_cap else
+                    f"{quality_done} quality run{'s' if quality_done != 1 else ''} done; no more planned this week")
     return " · ".join(bits) + (f" ({st['label']})" if bits else "")
 
 
@@ -393,7 +393,7 @@ def _quality_runs_this_week():
     hr = rd.hr_profile()
     paces = [r["avg_pace_sec_km"] for r in db.get_recent_runs(days=56) if r.get("avg_pace_sec_km")]
     typical = median(paces) if paces else None
-    return sum(1 for r in runs if rd.is_hard_run(r, hr, typical))
+    return sum(1 for r in runs if rd.is_quality_run(r, hr, typical))
 
 
 def runner_profile():
@@ -612,6 +612,10 @@ def _finish(sg):
         sg["steps"] = [ws.step("easy", ws.km(sg["distance_km"]), sg.get("target_pace") or "easy")]
     if sg.get("distance_km") and sg.get("pace_sec_km") and not sg.get("time_based"):
         sg["duration_min"] = round(sg["distance_km"] * sg["pace_sec_km"] / 60)
+    if sg.get("steps") and sg.get("pace_sec_km"):          # structured runs: the steps say how long it takes
+        mins = ws.duration_min(sg["steps"], sg["pace_sec_km"])
+        if mins:
+            sg["duration_min"] = mins
     lvl = sg.get("intensity_level") or TYPE_INTENSITY.get(sg["type"], 2)
     sg["intensity_level"], sg["intensity"] = lvl, INTENSITY[lvl]
 
@@ -636,7 +640,7 @@ def _variants(p, z, basis):
                     "description": desc, "tips": tips, "basis": basis, "priority": prio})
 
     add("Recovery Run", "💤", 25, easy_mid + 20, f"{_fmt_pace(easy_mid + 20)[:-4]} or slower /km", 1,
-        "25 minutes very easy — for the day after a hard session.", ["Go by feel, not pace"], 6)
+        "25 minutes very easy — for the day after a quality session.", ["Go by feel, not pace"], 6)
     add("Easy 30 min", "🟢", 30, easy_mid, _fmt_range(*z["easy"]), 2,
         "A short easy run when you're busy.", ["Conversational the whole way"], 6)
     add("Easy 45 min", "🟢", 45, easy_mid, _fmt_range(*z["easy"]), 2,
