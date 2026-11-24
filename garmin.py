@@ -66,6 +66,19 @@ def sync_activities():
         })
         if inserted:
             added += 1
+    # Running form (cadence, stride, ground contact, vertical oscillation / ratio, power) for Running → Analysis
+    try:
+        num = lambda v: round(float(v), 1) if v not in (None, "", 0) else None
+        conn = db.get_db()
+        conn.executemany(
+            "UPDATE activities SET avg_cadence = ?, stride_cm = ?, gct_ms = ?, vo_cm = ?, vert_ratio = ?, avg_power = ? WHERE garmin_id = ?",
+            [(num(a.get("averageRunningCadenceInStepsPerMinute")), num(a.get("avgStrideLength")), num(a.get("avgGroundContactTime")),
+              num(a.get("avgVerticalOscillation")), num(a.get("avgVerticalRatio")), num(a.get("avgPower")), a.get("activityId"))
+             for a in activities if a.get("activityId")])
+        conn.commit()
+        conn.close()
+    except Exception as e:
+        print(f"[garmin] form: {e}")
     # Garmin's own name for each run, so names.py can make it match Strava's
     try:
         conn = db.get_db()

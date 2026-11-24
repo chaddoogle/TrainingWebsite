@@ -13,3 +13,12 @@
 
 <!-- The marathon keeps its full tracker (goal race, Strava's prediction, race results) -->
 {% include "panels/_marathon_card.html" %}
+
+<!-- Race pacing plan (pacing.py): shown with the marathon card -->
+<section class="card" id="pacingCard" style="display:none;">
+  <div class="card-header-row">
+    <h2 class="card-title">&#9201;&#65039; Race pacing plan</h2>
+    <div class="an-metrics" id="paceToggle"></div>
+  </div>
+  <div id="paceBody"><p class="muted">Loading…</p></div>
+</section>

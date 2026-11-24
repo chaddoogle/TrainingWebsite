@@ -117,9 +117,8 @@ def weeks(n=12):
         sun = mon + timedelta(days=6)
         rng = lambda d: mon.isoformat() <= d <= sun.isoformat()
         wr = [r for r in runs if rng(r["date"])]
-        efforts = [(r, rd.run_effort(r, hr, typical)) for r in wr]
-        hard = [r for r, e in efforts if e >= 0.8]
-        easy = [r for r, e in efforts if e < 0.8]
+        hard = [r for r in wr if rd.is_hard_run(r, hr, typical)]
+        easy = [r for r in wr if r not in hard]
         easy_hr = [r["avg_hr"] for r in easy if r.get("avg_hr")]
         z2_top = None
         if hr:

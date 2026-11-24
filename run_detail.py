@@ -196,8 +196,9 @@ def _from_garmin(act):
         det = c.get_activity_details(act["garmin_id"], maxchart=STREAM_POINTS, maxpoly=ROUTE_POINTS) or {}
         poly = (det.get("geoPolylineDTO") or {}).get("polyline") or []
         out["route"] = [[p["lat"], p["lon"]] for p in poly if p.get("lat") is not None]
-        keys = [m.get("key") for m in det.get("metricDescriptors") or []]
-        ix = {k: i for i, k in enumerate(keys)}
+        # each descriptor says which column it is (metricsIndex); the order can vary by device
+        ix = {m.get("key"): (m["metricsIndex"] if isinstance(m.get("metricsIndex"), int) else i)
+              for i, m in enumerate(det.get("metricDescriptors") or [])}
         rows = []
         for m in det.get("activityDetailMetrics") or []:
             v = m.get("metrics") or []

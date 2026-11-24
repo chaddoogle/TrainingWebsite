@@ -153,7 +153,7 @@ def dashboard():
 
 # ── Top-level sections (templates/section.html + templates/panels/<tab>.html) ──
 RUNNING_TABS = [("runs", "&#127939; Runs"), ("overview", "&#128200; Overview"), ("predictions", "&#127919; Predictions"),
-                ("pbs", "&#127942; PBs"), ("review", "&#128197; Weekly review")]
+                ("pbs", "&#127942; PBs"), ("review", "&#128197; Weekly review"), ("analysis", "&#128202; Analysis")]
 
 
 @app.route("/body")
@@ -176,7 +176,7 @@ def calendar():
 def running():
     """Tabs: runs (+ shoes), overview (stats, charts, PRs, balance), marathon, PBs, weekly review."""
     return render_template("section.html", title="Running", tabs=RUNNING_TABS,
-                           scripts=["app.js", "dashboard.js", "review.js", "pbs.js", "predictions.js", "activities.js", "shoes.js"])
+                           scripts=["app.js", "dashboard.js", "review.js", "pbs.js", "predictions.js", "activities.js", "shoes.js", "analysis.js"])
 
 
 @app.route("/strength")
@@ -1197,6 +1197,19 @@ def api_gyms():
     if request.method == "POST":
         gyms.set_gyms(_json_body().get("gyms") or [])
     return jsonify({"ok": True, "gyms": gyms.get_gyms(), "equipment": gyms.EQUIPMENT})
+
+
+@app.route("/api/pacing")
+def api_pacing():
+    import pacing
+    return jsonify(pacing.for_target(request.args.get("target", "goal")))
+
+
+@app.route("/api/analysis")
+def api_analysis():
+    import analysis
+    return jsonify({"ok": True, "zones": analysis.zones(int(request.args.get("weeks", 12))),
+                    "form": analysis.form(int(request.args.get("form_weeks", 26))), "mix": analysis.mix()})
 
 
 @app.route("/api/plan/choice", methods=["POST", "DELETE"])

@@ -129,6 +129,13 @@ def init_db():
         "ALTER TABLE activities ADD COLUMN relative_effort INTEGER",
         "ALTER TABLE activities ADD COLUMN hr_zone_secs TEXT",
         "ALTER TABLE activities ADD COLUMN garmin_load INTEGER",
+        # Running form from Garmin's summary (running dynamics)
+        "ALTER TABLE activities ADD COLUMN avg_cadence REAL",
+        "ALTER TABLE activities ADD COLUMN stride_cm REAL",
+        "ALTER TABLE activities ADD COLUMN gct_ms REAL",
+        "ALTER TABLE activities ADD COLUMN vo_cm REAL",
+        "ALTER TABLE activities ADD COLUMN vert_ratio REAL",
+        "ALTER TABLE activities ADD COLUMN avg_power REAL",
         "ALTER TABLE events ADD COLUMN outlook_event_id TEXT",
         "ALTER TABLE events ADD COLUMN outlook_account_id INTEGER",
         "ALTER TABLE events ADD COLUMN source TEXT DEFAULT 'app'",

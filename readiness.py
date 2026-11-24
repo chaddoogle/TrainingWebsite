@@ -109,6 +109,15 @@ def hr_profile():
     return {"max_hr": max_hr, "rest_hr": rest_hr, "zones": zones, "source": "karvonen"}
 
 
+def is_hard_run(r, hr=None, typical=None):
+    """Hard by effort (tempo / interval), or a club run the sport plugin calls hard (e.g. hill
+    sprints, whose average effort hides the hard reps)."""
+    import sports
+    if r.get("club_run") and (sports.hook("club_run_kind", r["club_run"], default=None) or {}).get("hard"):
+        return True
+    return run_effort(r, hr, typical) >= 0.8
+
+
 def run_effort(run, hr=None, typical_pace=None):
     """0–1 effort for a run: heart-rate reserve if known, else pace-based."""
     if hr and run.get("avg_hr"):

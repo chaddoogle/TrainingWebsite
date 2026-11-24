@@ -108,7 +108,10 @@ def projected_club_runs(start, end):
         st = datetime.fromisoformat(s["start"])
         m = re.search(r"(\d+(?:\.\d+)?)\s?k(?:m)?\b", s.get("subject") or "", re.I)
         km = float(m.group(1)) if m else None
+        import sports
+        kind = sports.hook("club_run_kind", s.get("subject"), default=None) or {}
         for d in _occurrences(s, start, end):
             out.append({"date": d.isoformat(), "time": st.strftime("%H:%M"), "title": s.get("subject"),
-                        "calendar": s["calendar"], "km": km})
+                        "calendar": s["calendar"], "km": km, "hard": bool(kind.get("hard")),
+                        "label": kind.get("label"), "intensity": kind.get("intensity")})
     return out

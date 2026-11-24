@@ -27,6 +27,8 @@ async function loadPredictions(name) {
   document.getElementById('predCard').style.display = isMarathon ? 'none' : '';
   const mt = document.getElementById('marathonCard');
   if (mt) mt.style.display = isMarathon ? '' : 'none';
+  const pc = document.getElementById('pacingCard');
+  if (pc) { pc.style.display = isMarathon ? '' : 'none'; if (isMarathon) loadPacing(); }
   if (isMarathon) { if (typeof loadMarathon === 'function') loadMarathon(); return; }
 
   const css = getComputedStyle(document.documentElement), v = n => css.getPropertyValue(n).trim();
@@ -86,3 +88,25 @@ async function loadPredictions(name) {
 }
 
 document.addEventListener('DOMContentLoaded', () => loadPredictions());
+
+// Race pacing plan for the target race (pacing.py): goal or predicted time
+let paceTarget = 'goal';
+async function loadPacing(which) {
+  if (which) paceTarget = which;
+  const d = await (await fetch(`/api/pacing?target=${paceTarget}`)).json();
+  const body = document.getElementById('paceBody');
+  if (!d.ok) { body.innerHTML = `<p class="muted">${grEsc(d.error || 'No pacing plan yet.')}</p>`; document.getElementById('paceToggle').innerHTML = ''; return; }
+  document.getElementById('paceToggle').innerHTML = [['goal', d.goal && `Goal ${d.goal}`], ['predicted', d.predicted && `Predicted ${d.predicted}`]]
+    .filter(x => x[1]).map(([k, l]) => `<button class="btn btn-ghost btn-sm${d.which === k ? ' is-active' : ''}" onclick="loadPacing('${k}')">${grEsc(l)}</button>`).join('');
+  const blocks = [];
+  for (let i = 0; i < d.rows.length; i += 5) blocks.push(d.rows.slice(i, i + 5));
+  body.innerHTML = `<p style="margin:0.2rem 0 0.6rem;"><strong>${grEsc(d.event)}</strong> · ${grEsc(d.total)} ·
+      <strong>${grEsc(d.avg_pace)} /km</strong> average <span class="muted">(watch shows ~${grEsc(d.watch_pace)} — GPS reads ~0.5 % long)</span></p>
+    <div class="pace-checks">${d.checkpoints.map(c => `<div class="metric"><span class="metric-label">${grEsc(c.label)}</span><span class="metric-value">${grEsc(c.time)}</span></div>`).join('')}</div>
+    <p class="why-line">First 2 km ~5 s/km slower (crowded start), the rest a touch quicker to make it up. Gels: ${d.gels.map(g => `${grEsc(g.time)} (km ${g.km})`).join(' · ')}.
+      ${d.weather ? `Race-day forecast: ${Math.round(d.weather.feels)}°C feels-like, ${d.weather.rain_chance}% rain.` : grEsc(d.weather_note || '')}</p>
+    <details class="run-options"><summary>Every km</summary>
+      <table class="st-table pace-table"><thead><tr><th>km</th><th>Pace</th><th>Watch</th><th>Time</th></tr></thead><tbody>
+      ${d.rows.map(r => `<tr${Number.isInteger(r.km) && r.km % 5 === 0 ? ' class="pace-5k"' : ''}><td>${r.km}</td><td>${grEsc(r.pace)}</td><td class="muted">${grEsc(r.watch_pace)}</td><td>${grEsc(r.split)}</td></tr>`).join('')}
+      </tbody></table></details>`;
+}
