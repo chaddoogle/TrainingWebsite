@@ -76,6 +76,20 @@ def class_factor(kind):
     return max(0.2, min(1.5, pct / 100))
 
 
+CLUB_HARD_RE = re.compile(r"\b(hills?|sprints?|intervals?|fartlek|track|reps)\b", re.I)
+
+
+def club_run_kind(title):
+    """Club runs in your Muay Thai calendars: hill sprints and the like are hard (they count as
+    the week's quality session); plain club runs ("Muay Thai Run 5k") are easy."""
+    m = CLUB_HARD_RE.search(title or "")
+    if not m:
+        return {"hard": False}
+    word = m.group(1).lower()
+    return {"hard": True, "intensity": "speed",
+            "label": "Hill sprints" if word.startswith("hill") else "Sprints" if word.startswith("sprint") else "Club intervals"}
+
+
 def classify_event(subject):
     return "fight" if FIGHT_RE.search(subject or "") else None
 
