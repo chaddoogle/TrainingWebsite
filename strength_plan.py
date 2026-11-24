@@ -251,7 +251,12 @@ def _pick(kind, slot, options, anchored, monday, gym, hurt, logged):
     return None, None
 
 
-def _session(kind, phase, injuries, weakest, light=False, day=None):
+CONDITIONING_SLOTS = {"finisher"}   # energy-system work: left out on days with a quality run or hard class
+
+
+def _session(kind, phase, injuries, weakest, light=False, day=None, hard_day=False):
+    """`hard_day`: the same day already has a quality run or a hard class, so the conditioning
+    finisher is dropped (that cardio is already done — more would only add fatigue)."""
     day = day or date.today().isoformat()
     d = date.fromisoformat(day)
     monday = d - timedelta(days=d.weekday())
@@ -260,6 +265,9 @@ def _session(kind, phase, injuries, weakest, light=False, day=None):
     logged = _logged(monday)
     names, notes, swapped, key = [], [], [], set()     # key: main lifts + the jump, kept in short sessions
     for slot, options, anchored in _slots()[kind]:
+        if hard_day and slot in CONDITIONING_SLOTS:
+            notes.append("No conditioning finisher: you've a quality run or hard class that day already")
+            continue
         options = [o for o in options if o in _lib()]
         default = next((o for o in options if not _lib()[o][5]), None)
         o, note = _pick(kind, slot, options, anchored, monday, gym, hurt, logged)
@@ -350,9 +358,60 @@ def _done(kind, day):
             "description": "", "why": "Logged" + (" in Hevy" if ws else "") + " — counts as this week's " + (kind if kind in ("A", "B") else "extra") + " session"}
 
 
+# ── Sessions you add to a day yourself (day card → "Add to this day") ─────────
+_CTX = {}     # monday → (phase, injuries, weakest, light): for suggestions on days with no session
+
+
+def choices():
+    """{date: {"kind": "A"|"B", "light": bool}} sessions you've added to days (from today on)."""
+    import json
+    try:
+        c = json.loads(db.get_setting("strength_choice", "{}") or "{}")
+    except ValueError:
+        return {}
+    return {d: v for d, v in c.items() if d >= date.today().isoformat()}
+
+
+def set_choice(day, kind, light=False):
+    import json
+    c = choices()
+    if kind in ("A", "B"):
+        c[day] = {"kind": kind, "light": bool(light)}
+    else:
+        c.pop(day, None)
+    db.set_setting("strength_choice", json.dumps(c))
+
+
+def options(day, out_day=None, next_day=None):
+    """Strength sessions you could do on `day` (ISO): A, B and a short one, plus a note on why the
+    plan left the day free. Uses the context of that week's plan (phase, injuries, weak spots)."""
+    d = date.fromisoformat(day)
+    monday = d - timedelta(days=d.weekday())
+    phase, injuries, weakest, light = _CTX.get(monday.isoformat(), ("base", [], [], False))
+    out = []
+    for kind, short in (("A", False), ("B", False), ("B" if light else "A", True)):
+        hard_day = bool(((out_day or {}).get("workout") or {}).get("hard")) or any(x.get("hard") for x in (out_day or {}).get("sessions") or [])
+        s = _session(kind, phase, injuries, weakest, light=short or light, day=day, hard_day=hard_day)
+        if short:
+            s["type"] = s["type"].split(" · ")[0] + " · short (~25 min)"
+            s["duration_min"] = 25
+        s["light"] = short or light
+        out.append(s)
+    notes = []
+    tw = (next_day or {}).get("workout") or {}
+    if tw.get("type", "").startswith("Long") or tw.get("hard"):
+        notes.append(f"Tomorrow is {tw.get('type')}: the plan keeps the day before it free of heavy lifting — the short session or B is the safer pick.")
+    w = (out_day or {}).get("workout") or {}
+    if w.get("type", "").startswith("Long"):
+        notes.append("Today is your long run: lift after it (or 6+ h apart), or keep it to the short session.")
+    return {"options": out, "notes": notes}
+
+
 def add_to_week(out_days, sessions, phase, cluster, fight_days, fight_weeks_out, injuries, weakest, fight_dates=()):
     """Put strength sessions on plan days. Mutates out_days (adds 'strength'). Returns (n_planned, why lines)."""
     days = [x["date"] for x in out_days]
+    _CTX[days[0]] = (phase, list(injuries), list(weakest), phase == "taper" or (fight_weeks_out is not None and fight_weeks_out <= 1))
+    picked = {d: c for d, c in choices().items() if d in days}
     by = {x["date"]: x for x in out_days}
     nxt = lambda d: (date.fromisoformat(d) + timedelta(days=1)).isoformat()
     gym = [s for s in sessions if s.get("kind") == "gym"]
@@ -369,7 +428,7 @@ def add_to_week(out_days, sessions, phase, cluster, fight_days, fight_weeks_out,
         why.append(f"{len(gym)} gym session{'s' if len(gym) > 1 else ''} already in your calendar count towards {target} strength a week")
     if done_days:
         why.append(f"{len(done_days)} strength session{'s' if len(done_days) > 1 else ''} done this week")
-    if not need:
+    if not need and not picked:
         return len(gym) + len(done_days), why
 
     def role(d):
@@ -418,9 +477,23 @@ def add_to_week(out_days, sessions, phase, cluster, fight_days, fight_weeks_out,
             placed.append(("B", b))
     if need == 1 and light and not done_days:
         placed = [("A", placed[0][1])] if placed else []
+    if not need:
+        placed = []
+    # Sessions you added to a day win: that kind moves there (and nothing else stays on that day)
+    for d, c in sorted(picked.items()):
+        if d in done_days:
+            continue
+        placed = [(k, x) for k, x in placed if k != c["kind"] and x != d] + [(c["kind"], d)]
 
     for kind, d in placed:
-        s = _session(kind, phase, injuries, weakest, light=light, day=d)
+        mine = picked.get(d)
+        s = _session(kind, phase, injuries, weakest, light=light or bool(mine and mine.get("light")), day=d,
+                     hard_day=d in hard_run or d in hard_mt or d == long_day)
+        if mine:
+            if mine.get("light"):
+                s["type"] = s["type"].split(" · ")[0] + " · short (~25 min)"
+                s["duration_min"] = 25
+            s["chosen"] = True
         if kind == "A":
             s["why"] = ("Same day as your hard session — keeps the hard days hard and the easy days easy. "
                         "Lift after running (or 6+ h apart)" if cluster and (d in hard_run or d in hard_mt)
@@ -433,6 +506,8 @@ def add_to_week(out_days, sessions, phase, cluster, fight_days, fight_weeks_out,
             s["why"] += f". Swapped out {', '.join(s['swapped'])} because of your injury"
         if s["gym_notes"]:
             s["why"] += ". " + "; ".join(s["gym_notes"])
+        if s.get("chosen"):
+            s["why"] = "You added this to the day" + (". " + "; ".join(s["gym_notes"]) if s["gym_notes"] else "")
         by[d]["strength"] = s
     if placed:
         why.append(f"{len(placed)} strength session{'s' if len(placed) > 1 else ''} planned"

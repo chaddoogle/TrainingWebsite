@@ -23,6 +23,7 @@ import marathon
 import review
 import weather
 import gym_sync
+import strength_plan
 import intensity
 import run_sync
 import gyms
@@ -1265,6 +1266,42 @@ def api_settings_run_finish_by():
         except Exception as e:
             cal = {"errors": [str(e)]}
     return jsonify({"ok": True, "finish_by": run_sync.finish_by(), "calendar": cal})
+
+
+@app.route("/api/strength/options")
+def api_strength_options():
+    """Strength sessions you could do on a day with none planned (A, B, a short one)."""
+    import plan
+    day = request.args.get("date") or _date_cls.today().isoformat()
+    d = _date_cls.fromisoformat(day)
+    wp = plan.week_plan(d) or {}
+    by = {x["date"]: x for x in wp.get("days", [])}
+    nxt = (d + timedelta(days=1)).isoformat()
+    return jsonify({"ok": True, **strength_plan.options(day, by.get(day), by.get(nxt))})
+
+
+@app.route("/api/strength/choice", methods=["POST", "DELETE"])
+def api_strength_choice():
+    """Add a strength session to a day ({date, kind: A|B, light}), or DELETE ?date= to undo.
+    The plan moves that session there and Outlook follows on the next gym sync."""
+    b = _json_body() if request.method == "POST" else {}
+    day = b.get("date") or request.args.get("date")
+    if _date_cls.fromisoformat(day) < _date_cls.today():
+        raise ValueError("Can't change a past day")
+    if request.method == "DELETE":
+        strength_plan.set_choice(day, None)
+    else:
+        if b.get("kind") not in ("A", "B"):
+            raise ValueError("kind must be A or B")
+        strength_plan.set_choice(day, b["kind"], bool(b.get("light")))
+    cal = {}
+    if outlook.is_connected() and gym_sync.enabled():
+        outlook.clear_events_cache()
+        try:
+            cal = gym_sync.sync()
+        except Exception as e:
+            cal = {"errors": [str(e)]}
+    return jsonify({"ok": True, "calendar": cal})
 
 
 @app.route("/api/strength/gym", methods=["POST"])

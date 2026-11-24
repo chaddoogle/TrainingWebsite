@@ -49,15 +49,30 @@ def set_finish_by(by_weekday):
     db.set_setting("run_finish_by", json.dumps({str(k): t for k, t in by_weekday.items() if t}))
 
 
-def _fit(day, start, mins):
-    """Start time ("HH:MM") so a run of `mins` minutes is over by that weekday's finish-by time."""
+def _fit(day, start, mins, after_min=0):
+    """Start time ("HH:MM") so a run of `mins` minutes — plus `after_min` for what follows it, e.g.
+    getting to the gym and lifting — is over by that weekday's finish-by time."""
     from datetime import datetime as _dt
     lim = finish_by().get(date.fromisoformat(day).weekday())
     if not lim:
         return start
-    end = _dt.strptime(start, "%H:%M") + timedelta(minutes=mins)
+    end = _dt.strptime(start, "%H:%M") + timedelta(minutes=mins + after_min)
     latest = _dt.strptime(lim, "%H:%M")
-    return (latest - timedelta(minutes=mins)).strftime("%H:%M") if end > latest else start
+    return (latest - timedelta(minutes=mins + after_min)).strftime("%H:%M") if end > latest else start
+
+
+def _gym_after(day_entry, gym_events, run_start):
+    """Minutes the day's strength session needs after the run (travel + session), or 0 if there's
+    none, it's done, or it's already in Outlook 6+ h before the run."""
+    import gym_times
+    st = (day_entry or {}).get("strength")
+    if not st or st.get("done"):
+        return 0
+    for ev in gym_events:
+        if _start(ev)[11:16] and run_start and gym_times._m(_start(ev)[11:16]) + _duration(ev) + gym_times.TRAVEL \
+                <= gym_times._m(run_start) - gym_times.RUN_GAP:
+            return 0
+    return gym_times.TRAVEL + (st.get("duration_min") or 45)
 
 
 def title(w):
@@ -108,11 +123,12 @@ def sync(only_day=None):
     today = date.today()
     monday = today - timedelta(days=today.weekday())
     end = monday + timedelta(days=7 * WEEKS)
-    days = {}
+    days, entries = {}, {}
     for w in range(WEEKS):
         for x in (plan.week_plan(monday + timedelta(days=7 * w)) or {}).get("days", []):
             if x["date"] >= today.isoformat():
                 days[x["date"]] = x.get("workout")
+                entries[x["date"]] = x
     if only_day:
         days = {only_day: days.get(only_day)}
 
@@ -138,7 +154,8 @@ def sync(only_day=None):
             t, desc, mins = title(w), description(w), minutes(w)
             if evs:
                 ev = evs[0]
-                start = _fit(d, _start(ev)[11:16], mins)          # finish by that day's limit
+                gyms_today = [g for g in events if "George Runs Gym" in (g.get("categories") or []) and _start(g)[:10] == d]
+                start = _fit(d, _start(ev)[11:16], mins, _gym_after(entries.get(d), gyms_today, _start(ev)[11:16]))   # run (+ gym after) by the limit
                 same = ((ev.get("subject") or "") == t and abs(_duration(ev) - mins) <= 2 and start == _start(ev)[11:16]
                         and (ev.get("bodyPreview") or "").replace("\r", "").startswith(desc[:40]))
                 if not same:
@@ -148,7 +165,7 @@ def sync(only_day=None):
                 if d in mine and mine[d]["id"] == ev["id"]:
                     mine[d]["start"] = _start(ev)
                 continue
-            start = _fit(d, weather.usual_start(date.fromisoformat(d)), mins)
+            start = _fit(d, weather.usual_start(date.fromisoformat(d)), mins, _gym_after(entries.get(d), [], None))
             if d == today.isoformat() and start <= __import__("datetime").datetime.now().strftime("%H:%M"):
                 continue                      # too late today to add one
             ev = outlook.create_event(t, d, start, mins, desc, category=CATEGORY)
