@@ -50,6 +50,12 @@ This lets the app put planned runs and gym sessions in your calendar, and read c
 
 No developer app is needed for Garmin. You log in with your Garmin Connect account from the app's Settings page. Garmin adds sleep, HRV, training readiness, VO2 max and race predictions.
 
+### 4. Hevy (optional)
+
+If you log lifts in Hevy, export them (Profile → Settings → Export & Import Data → Export workouts) and drop the CSV onto the app's **Settings → Hevy** card. Drop the whole export again whenever you like; sets already imported are skipped.
+
+With **Hevy Pro** you can sync automatically instead: copy your API key from Hevy's **Settings → Developer** into the same card (under "Have Hevy Pro?"). Workouts then come in on each sync, and the plan's strength sessions are sent to Hevy as routines with target weights.
+
 ## Run it
 
 ```bash

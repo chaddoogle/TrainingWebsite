@@ -23,6 +23,7 @@ import marathon
 import review
 import weather
 import gym_sync
+import hevy
 import shoes
 import names
 import fitness
@@ -220,6 +221,8 @@ def settings():
         styles=training_style.STYLES,
         weather_location=weather.location()["name"],
         kit_items=weather.KIT, kit_owned=weather.kit(), gym_to_outlook=gym_sync.enabled(),
+        hevy_connected=hevy.is_connected(), hevy_push=hevy.push_enabled(),
+        hevy_csv_last=db.get_setting("hevy_csv_last", ""),
         style=training_style.current_key(),
         sport_settings_template=sports.get("SETTINGS_TEMPLATE"), sport_settings_scripts=sports.get("SETTINGS_SCRIPTS", []),
         **(sports.hook("settings_context") or {}),
@@ -1161,7 +1164,29 @@ def api_strength():
         by_day.setdefault(st["date"], []).append({**st, "name": names.get(st["lift_key"], st["lift_key"])})
     return jsonify({"ok": True, **strength.ratings(days), "muscles": strength.MUSCLES,
                     "levels": strength.LEVELS, "log": [{"date": d, "sets": v} for d, v in list(by_day.items())[:40]],
-                    "catalog": strength.lift_catalog(), "lifter_name": db.get_setting("lifter_name", "")})
+                    "catalog": strength.lift_catalog(), "lifter_name": db.get_setting("lifter_name", ""),
+                    "targets": strength.targets(days),
+                    "hevy": {"connected": hevy.is_connected(), "last_sync": db.get_setting("hevy_last_sync", ""),
+                             "csv_last": db.get_setting("hevy_csv_last", ""),
+                             "unknown": json.loads(db.get_setting("hevy_unknown", "[]") or "[]")}})
+
+
+@app.route("/api/hevy/key", methods=["POST", "DELETE"])
+def api_hevy_key():
+    if request.method == "DELETE":
+        hevy.disconnect()
+        return jsonify({"ok": True})
+    try:
+        hevy.connect(_json_body().get("key"))
+    except RuntimeError as e:
+        return jsonify({"ok": False, "error": str(e)})
+    return jsonify({"ok": True, **hevy.sync(full=True)})
+
+
+@app.route("/api/hevy/push-plan", methods=["POST"])
+def api_hevy_push_plan():
+    hevy.set_push_enabled(bool(_json_body().get("on")))
+    return jsonify({"ok": True, "on": hevy.push_enabled()})
 
 
 @app.route("/api/strength/import", methods=["POST"])
@@ -1196,6 +1221,8 @@ def api_strength_import_csv():
     except ValueError as e:
         return jsonify({"ok": False, "error": str(e)}), 400
     added = strength.add_sets(rows, source=fmt)
+    if fmt == "hevy":
+        db.set_setting("hevy_csv_last", _date_cls.today().isoformat())
     return jsonify({"ok": True, "format": fmt, "added": added, "duplicates": len(rows) - added, "unknown": unknown})
 
 
@@ -1458,15 +1485,19 @@ def _sync_steps(apps):
     if "strava" in apps and strava.is_connected():
         steps.append({"id": "names", "label": "Run names (club runs, Garmin follows Strava)"})
         steps.append({"id": "pbs", "label": "Personal bests"})
+    if "hevy" in apps and hevy.is_connected():
+        steps.append({"id": "hevy_workouts", "label": "Hevy workouts"})
+        if hevy.push_enabled():
+            steps.append({"id": "hevy_routines", "label": "Strength plan to Hevy"})
     return steps
 
 
 @app.route("/api/sync/steps")
 def api_sync_steps():
-    apps = [a for a in (request.args.get("apps") or "strava,garmin,outlook").split(",") if a]
+    apps = [a for a in (request.args.get("apps") or "strava,garmin,outlook,hevy").split(",") if a]
     return jsonify({"steps": _sync_steps(apps),
                     "connected": {"strava": strava.is_connected(), "garmin": garmin.is_connected(),
-                                  "outlook": outlook.is_connected()}})
+                                  "outlook": outlook.is_connected(), "hevy": hevy.is_connected()}})
 
 
 @app.route("/api/sync/step/<step>", methods=["POST"])
@@ -1518,6 +1549,10 @@ def api_sync_step(step):
             if r.get("errors"):
                 return jsonify({"ok": False, "error": "; ".join(r["errors"][:3])})
             return jsonify({"ok": True, **r})
+        if step == "hevy_workouts":
+            return jsonify({"ok": True, **hevy.sync()})
+        if step == "hevy_routines":
+            return jsonify({"ok": True, **hevy.push_plan()})
         if step == "outlook_runs":
             # Missed runs are only removed when every connected run app synced without errors this time
             return jsonify({"ok": True, **_reconcile_calendar(remove_missed=bool(data.get("remove_missed")))})

@@ -243,6 +243,34 @@
   <p style="color:var(--text-muted); margin:0.5rem 0 0; font-size:0.85rem;">This week and next, at the suggested gym time, whenever the app syncs with Outlook. Move or delete them in Outlook and the app leaves them alone. <span id="gymOutlookMsg"></span></p>
 </div>
 
+<!-- Hevy -->
+<div class="card">
+  <h2 class="card-title">&#127947; Hevy</h2>
+  {% if hevy_connected %}
+  <p style="margin:0 0 0.6rem;"><strong>Connected with an API key.</strong> <span class="muted" style="font-size:0.85rem;">Your Hevy workouts come into the Strength tab each sync.</span></p>
+  <label class="kit-item" style="display:inline-flex;"><input type="checkbox" id="hevyPush" {% if hevy_push %}checked{% endif %} onchange="saveHevyPush()"> Send my planned Strength A / B sessions to Hevy as routines</label>
+  <p style="color:var(--text-muted); margin:0.5rem 0 0.8rem; font-size:0.85rem;">Two routines in a folder called "{{ app_name }}", with the plan's sets, reps and target weights. They're updated when the plan changes. <span id="hevyPushMsg"></span></p>
+  <button class="btn btn-ghost btn-sm" onclick="hevyDisconnect()">Disconnect</button>
+  {% else %}
+  <label class="drop-zone" id="hevyDrop" ondragover="hevyDrag(event, true)" ondragleave="hevyDrag(event, false)" ondrop="hevyDropFile(event)">
+    <input type="file" accept=".csv,text/csv" onchange="hevyCsv(this.files[0]); this.value='';" hidden>
+    <strong>Drop your Hevy CSV here</strong> <span class="muted">or click to choose it</span>
+    <span class="muted" style="display:block; font-size:0.8rem; margin-top:0.25rem;">
+      {% if hevy_csv_last %}Last imported {{ hevy_csv_last }}. {% endif %}Drop the whole export each time: workouts already in are skipped.</span>
+  </label>
+  <p style="color:var(--text-muted); margin:0.5rem 0 0; font-size:0.85rem;">In Hevy: Profile → Settings → Export &amp; Import Data → Export workouts, then send the file to this computer.</p>
+  <details style="margin-top:0.6rem; font-size:0.85rem;">
+    <summary class="muted">Have Hevy Pro? Sync automatically with an API key</summary>
+    <p class="muted" style="margin:0.4rem 0;">Hevy → Settings → Developer → copy the API key. Workouts then sync on their own and the plan's strength sessions go to Hevy as routines.</p>
+    <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+      <input type="password" id="hevyKey" placeholder="Hevy API key" style="flex:1; min-width:14rem;">
+      <button class="btn btn-primary btn-sm" id="hevyConnectBtn" onclick="hevyConnect()">Connect</button>
+    </div>
+  </details>
+  {% endif %}
+  <p id="hevyMsg" class="muted" style="font-size:0.85rem; margin:0.5rem 0 0;"></p>
+</div>
+
 <!-- About -->
 <div class="card">
   <h2 class="card-title">About</h2>

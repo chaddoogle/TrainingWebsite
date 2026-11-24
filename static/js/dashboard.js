@@ -279,7 +279,7 @@ async function renderDayDetail(dateStr) {
     html += `<div class="day-section"><div class="eyebrow">Strength</div>
       <div class="sug-mini"><div style="font-weight:700;">${st.icon} ${grEsc(st.type)} <span class="muted" style="font-weight:400;">· ~${st.duration_min} min</span></div>
         ${gymTimeLine(st.gym_time)}
-        <ul class="st-plan-list">${st.exercises.map(e => `<li><strong>${grEsc(e.name)}</strong> — ${grEsc(e.dose)}</li>`).join('')}</ul>
+        <ul class="st-plan-list">${st.exercises.map(e => `<li><strong>${grEsc(e.name)}</strong> — ${grEsc(e.dose)}${e.target ? ` <span class="st-target" title="${grEsc(e.target.rule)}">· ${grEsc(e.target.target.text)}</span>` : ''}</li>`).join('')}</ul>
         <p class="plan-desc" style="margin:0.3rem 0 0;">${grEsc(st.description)}</p>${whyLine(st.why)}
         <a href="/strength" class="btn btn-ghost btn-sm">Log it in Strength →</a></div></div>`;
   }

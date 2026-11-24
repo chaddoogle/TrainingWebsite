@@ -42,7 +42,8 @@ def _title(s):
 
 
 def _description(s):
-    lines = [f"• {e['name']} — {e['dose']}" for e in s.get("exercises", [])]
+    lines = [f"• {e['name']} — {e['dose']}" + (f" · {e['target']['target']['text']}" if e.get("target") else "")
+             for e in s.get("exercises", [])]
     out = "\n".join(lines) + "\n\n" + (s.get("description") or "")
     if s.get("why"):
         out += f"\n\nWhy this day: {s['why']}."

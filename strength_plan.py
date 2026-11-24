@@ -94,10 +94,15 @@ def _session(kind, phase, injuries, weakest, light=False):
         # Keep the intensity, cut the volume: drop a set, fewer exercises
         items = [(n, d.replace("4 ×", "3 ×").replace("3 ×", "2 ×", 1) if phase == "taper" or light else d.replace("4 ×", "3 ×"))
                  for n, d in items[: 4 if light else 5]]
+    exercises = [{"name": n, "dose": d} for n, d in items]
+    try:
+        import strength
+        strength.targets_for_exercises(exercises)     # weights from your log (Strength tab, Hevy)
+    except Exception:
+        pass
     title = "Strength A · Power & strength" if kind == "A" else "Strength B · Injury-proofing & core"
     mins = 30 if light else (45 if kind == "A" else 40)
-    return {"type": title, "kind": kind, "icon": "🏋️", "duration_min": mins, "exercises":
-            [{"name": n, "dose": d} for n, d in items],
+    return {"type": title, "kind": kind, "icon": "🏋️", "duration_min": mins, "exercises": exercises,
             "swapped": sorted(drop) if drop else [],
             "description": ("Explosive work first while you're fresh, then heavy and crisp — stop with 1–2 reps in reserve."
                             if kind == "A" else

@@ -17,6 +17,7 @@ Estimated 1RM: Epley, weight × (1 + reps / 30), using up to 12 reps. For
 bodyweight lifts (pull-ups, dips) the load is bodyweight + any added weight.
 """
 
+import math
 import re
 import sqlite3
 import subprocess
@@ -796,3 +797,117 @@ def ratings(days=120):
 
 def lift_catalog():
     return [{"key": k, "name": v[0], "bodyweight": v[2], "standard": k in STANDARD_LIFTS} for k, v in LIFTS.items()]
+
+
+# ── Progression targets ───────────────────────────────────────────────────────
+# Double progression: stay at a weight and add reps until you reach the top of the
+# rep range, then add the smallest sensible jump and drop back to the bottom.
+# Missing the bottom of the range two sessions running backs off 10 %. When the plan
+# asks for a different rep range from what you've been doing, the weight comes from
+# your estimated 1RM instead (Epley, 5 % in reserve).
+
+LOWER_BARBELL = {"squat", "front_squat", "deadlift", "trap_bar", "rdl", "hip_thrust", "leg_press", "calf_press", "shrug"}
+NO_TARGET = re.compile(r"single[- ]leg|glute bridge|isometric|med[- ]ball|box jump|copenhagen|pallof|nordic|neck|tibialis",
+                       re.I)
+
+
+def parse_dose(dose):
+    """'4 × 3–5, heavy' → (4, 3, 5); '3 × 8 each leg' → (3, 8, 8); timed or distance doses → None."""
+    m = re.match(r"\s*(\d+)\s*[×x]\s*(\d+)(?:\s*[–-]\s*(\d+))?(?![\d.])(?!\s*(?:s|m|sec|secs|min|mins)\b)", dose or "")
+    if not m:
+        return None
+    lo = int(m[2])
+    return int(m[1]), lo, int(m[3] or lo)
+
+
+def _step(key, weight):
+    name = LIFTS[key][0].lower()
+    if "per hand" in name or "dumbbell" in name:
+        return 2.0
+    if "machine" in name:
+        return 5.0
+    if key in LOWER_BARBELL and weight >= 80:
+        return 5.0
+    return 2.5
+
+
+def _round_to(w, step, down=False):
+    q = w / step
+    return max(0.0, (math.floor(q) if down else round(q)) * step)
+
+
+def _range_for(reps):
+    return (3, 5) if reps <= 5 else (6, 8) if reps <= 8 else (8, 12) if reps <= 12 else (12, 20)
+
+
+def _history(days=120):
+    """{lift: [(date, [(weight, reps, sets)])]} newest session first."""
+    out = {}
+    for s in get_sets(days=days):          # newest first
+        if s["lift_key"] not in LIFTS:
+            continue
+        sess = out.setdefault(s["lift_key"], [])
+        if not sess or sess[-1][0] != s["date"]:
+            sess.append((s["date"], []))
+        sess[-1][1].append((s["weight_kg"], s["reps"], s["sets"] or 1))
+    return out
+
+
+def _top(rows):
+    w = max(r[0] for r in rows)
+    at = [r for r in rows if r[0] == w]
+    return w, max(r[1] for r in at), sum(r[2] for r in at)
+
+
+def _target(key, sessions, bw, dose=None):
+    name, _, is_bw, _, _ = LIFTS[key]
+    if is_bw and not bw:
+        bw = 0
+    day, rows = sessions[0]
+    w, reps, n_sets = _top(rows)
+    parsed = parse_dose(dose) if dose else None
+    sets, lo, hi = parsed if parsed else (max(n_sets, 1), *_range_for(reps))
+    step = _step(key, w)
+    load = lambda x: x + bw if is_bw else x
+    recent = [r for d, rr in sessions if (date.fromisoformat(day) - date.fromisoformat(d)).days <= 42 for r in rr]
+    best = max(e1rm(load(r[0]), r[1]) for r in recent)
+    if parsed and not lo - 1 <= reps <= hi + 2:
+        t_w = _round_to(best / (1 + lo / 30) * 0.95 - (bw if is_bw else 0), step, down=True)
+        t_r, rule = lo, f"new rep range: from your estimated 1RM ({best:.0f} kg)"
+    elif reps >= hi:
+        t_w = _round_to(w + step, step) if w % step == 0 else w + step
+        t_r, rule = lo, f"you hit {reps} reps at {w:g} kg: add {t_w - w:g} kg"
+    elif reps < lo and len(sessions) > 1 and _top(sessions[1][1])[1] < lo and _top(sessions[1][1])[0] >= w:
+        t_w, t_r, rule = _round_to(w * 0.9, step, down=True), lo, f"short of {lo} reps twice: back off 10 %"
+    else:
+        t_w, t_r, rule = w, max(lo, min(reps + 1, hi)), "same weight, one more rep"
+    t_w = max(t_w, 0.0)
+    shown = (f"BW + {t_w:g} kg" if t_w else "BW") if is_bw else f"{t_w:g} kg"
+    return {"key": key, "name": name, "e1rm": round(best, 1),
+            "last": {"date": day, "weight_kg": w, "reps": reps, "sets": n_sets},
+            "target": {"weight_kg": t_w, "reps": t_r, "sets": sets, "rep_range": [lo, hi], "text": f"{shown} × {t_r}"},
+            "rule": rule}
+
+
+def targets(days=120):
+    """Next-session target for every lift trained in the last `days` days, most recent first."""
+    hist, bw = _history(days), bodyweight()
+    out = [_target(k, s, bw) for k, s in hist.items()]
+    return sorted(out, key=lambda t: t["last"]["date"], reverse=True)
+
+
+def targets_for_exercises(exercises, days=120):
+    """Adds 'lift' and 'target' to plan exercises ({name, dose}) that match a lift you've logged."""
+    hist, bw = None, None
+    for ex in exercises:
+        if NO_TARGET.search(ex["name"]):
+            continue
+        key = lift_for_name(ex["name"])
+        if not key or not parse_dose(ex.get("dose")):
+            continue
+        if hist is None:
+            hist, bw = _history(days), bodyweight()
+        if key in hist:
+            ex["lift"] = key
+            ex["target"] = _target(key, hist[key], bw, ex["dose"])
+    return exercises

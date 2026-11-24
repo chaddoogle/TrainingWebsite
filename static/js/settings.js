@@ -124,3 +124,53 @@ async function saveGymOutlook() {
 }
 
 
+
+async function hevyConnect() {
+  const btn = document.getElementById('hevyConnectBtn'), msg = document.getElementById('hevyMsg');
+  btn.disabled = true; msg.textContent = 'Checking the key and reading your workouts…';
+  try {
+    const r = await (await fetch('/api/hevy/key', {method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({key: document.getElementById('hevyKey').value})})).json();
+    if (!r.ok) { msg.textContent = r.error || 'Could not connect'; btn.disabled = false; return; }
+    msg.textContent = `Connected: ${r.workouts} workouts, ${r.sets_added} sets imported.`;
+    setTimeout(() => location.reload(), 1200);
+  } catch (e) { msg.textContent = 'Could not connect'; btn.disabled = false; }
+}
+
+async function hevyDisconnect() {
+  if (!confirm('Disconnect Hevy? Workouts already imported stay.')) return;
+  await fetch('/api/hevy/key', {method: 'DELETE'});
+  location.reload();
+}
+
+async function saveHevyPush() {
+  const on = document.getElementById('hevyPush').checked;
+  const r = await (await fetch('/api/hevy/push-plan', {method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({on})})).json();
+  document.getElementById('hevyPushMsg').textContent = r.ok ? (on ? 'On — sent at the next sync.' : 'Off — routines already in Hevy stay.') : (r.error || 'Could not save');
+}
+
+function hevyDrag(e, on) {
+  e.preventDefault();
+  document.getElementById('hevyDrop').classList.toggle('drag', on);
+}
+
+function hevyDropFile(e) {
+  hevyDrag(e, false);
+  const f = e.dataTransfer.files[0];
+  if (f) hevyCsv(f);
+}
+
+async function hevyCsv(f) {
+  if (!f) return;
+  const msg = document.getElementById('hevyMsg');
+  msg.textContent = 'Importing…';
+  const fd = new FormData(); fd.append('file', f);
+  try {
+    const r = await (await fetch('/api/strength/import-csv', {method: 'POST', body: fd})).json();
+    if (!r.ok) { msg.textContent = r.error || 'Could not import that file'; return; }
+    msg.innerHTML = `Imported ${r.added} new sets${r.duplicates ? ` (${r.duplicates} already there)` : ''}.`
+      + (r.unknown.length ? ` Not rated: ${grEsc(r.unknown.slice(0, 6).join(', '))}${r.unknown.length > 6 ? '…' : ''}.` : '')
+      + ' <a href="/strength">See Strength</a>';
+  } catch (e) { msg.textContent = 'Could not import that file'; }
+}

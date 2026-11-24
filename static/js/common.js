@@ -79,7 +79,7 @@ document.addEventListener('click', () => document.querySelectorAll('.sync-menu.o
 
 // opts.auto: the quiet sync run on page load — no reload unless new activities came in
 async function grSync(apps, opts = {}) {
-  apps = apps || ['strava', 'garmin', 'outlook'];
+  apps = apps || ['strava', 'garmin', 'outlook', 'hevy'];
   const auto = !!opts.auto;
   document.querySelectorAll('.sync-menu.open').forEach(m => m.classList.remove('open'));
   const btns = document.querySelectorAll('.sync-split button');
