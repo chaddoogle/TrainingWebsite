@@ -122,6 +122,22 @@ async function loadStrength() {
       ${other.map(l => `<tr><td>${grEsc(l.name)}</td><td>${grEsc(l.best_set)} <span class="muted" style="font-size:0.72rem;">${grDate(l.date)}</span></td><td>${l.bodyweight_lift ? '—' : l.e1rm + ' kg'}</td></tr>`).join('')}
       </tbody></table></details>` : '');
 
+  const tc = document.getElementById('stTargetsCard');
+  if (tc) {
+    tc.style.display = (d.targets || []).length ? '' : 'none';
+    document.getElementById('stTargets').innerHTML = `<table class="st-table">
+      <thead><tr><th>Lift</th><th>Last time</th><th>Next time</th><th>Why</th></tr></thead><tbody>
+      ${(d.targets || []).map(t => `<tr><td>${grEsc(t.name)}</td>
+        <td>${t.last.weight_kg ? `${t.last.weight_kg} kg` : 'BW'} × ${t.last.reps}${t.last.sets > 1 ? ` <span class="muted">(${t.last.sets} sets)</span>` : ''}<div class="muted" style="font-size:0.72rem;">${grDate(t.last.date)}</div></td>
+        <td><strong>${grEsc(t.target.text)}</strong> <span class="muted" style="font-size:0.75rem;">(${t.target.rep_range[0]}–${t.target.rep_range[1]} reps)</span></td>
+        <td class="muted" style="font-size:0.78rem;">${grEsc(t.rule)}</td></tr>`).join('')}
+      </tbody></table>`;
+    const h = d.hevy || {};
+    document.getElementById('stHevyStatus').innerHTML = h.connected
+      ? `Hevy connected${h.last_sync ? ` · synced ${grDate(h.last_sync.slice(0, 10))}` : ''}${(h.unknown || []).length ? ` · <span title="${grEsc(h.unknown.join(', '))}">${h.unknown.length} Hevy exercises not rated</span>` : ''}`
+      : (h.csv_last ? `Hevy CSV imported ${grDate(h.csv_last)} · ` : '') + '<a href="/settings">Drop a new Hevy CSV</a>';
+  }
+
   document.getElementById('stLog').innerHTML = !d.log.length ? '<p class="muted">Nothing logged yet.</p>' : d.log.map(day => `
     <div class="st-log-day"><div class="eyebrow">${grDate(day.date, {weekday: 'short', day: 'numeric', month: 'short', year: 'numeric'})}</div>
       ${day.sets.map(s => `<div class="st-log-set"><span>${grEsc(s.name)}</span>
