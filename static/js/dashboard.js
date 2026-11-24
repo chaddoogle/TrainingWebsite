@@ -376,7 +376,10 @@ async function renderDayDetail(dateStr) {
         ${gymTimeLine(st.gym_time)}${gymPicker(st, dateStr)}
         <ul class="st-plan-list">${st.exercises.map(e => `<li><strong>${grEsc(e.name)}</strong> — ${grEsc(e.dose)}${e.target ? ` <span class="st-target" title="${grEsc(e.target.rule)}">· ${grEsc(e.target.target.text)}</span>` : ''}</li>`).join('')}</ul>
         <p class="plan-desc" style="margin:0.3rem 0 0;">${grEsc(st.description)}</p>${whyLine(st.why)}
-        <a href="/strength" class="btn btn-ghost btn-sm">Log it in Strength →</a></div></div>`;
+        <a href="/strength" class="btn btn-ghost btn-sm">Log it in Strength →</a>
+        ${st.chosen ? `<button class="btn btn-ghost btn-sm" onclick="chooseStrength('${dateStr}', null)">↩ Remove from this day</button>` : ''}</div></div>`;
+  } else if (!isPast) {
+    html += `<div class="day-section"><div class="eyebrow">Strength</div><div id="dayStr"><span class="muted">No session planned.</span></div></div>`;
   }
   if (typeof grSportDetail === 'function') html += grSportDetail(d, isPast);   // sport plugin (e.g. sports/triathlon/static/tri.js)
   html += `</div></div>`;   // .day-cols
@@ -392,6 +395,7 @@ async function renderDayDetail(dateStr) {
       if (card) card.insertAdjacentHTML('beforeend',
         `<div class="chip" style="margin-top:0.6rem;">Not ${isToday ? 'today' : 'this day'}: ${grEsc(notes.join('; ') || 'swapped for an easier session')} — see the options below</div>`);
     }
+    if (!d.plan_strength) loadStrengthOptions(dateStr);
     const box = document.getElementById('daySug');
     if (!box) return;
     const others = (data.suggestions || []).filter(x => !(d.plan && x.from_plan)).slice(0, 8);
@@ -409,6 +413,38 @@ async function renderDayDetail(dateStr) {
         <button class="btn btn-primary btn-sm" onclick="chooseRun('${dateStr}', ${i})">Do this instead</button></details>`).join('')}
     </details>`;
   }
+}
+
+// Strength sessions you could add on a day with none planned (strength_plan.options)
+const dayStrOptions = {};
+async function loadStrengthOptions(dateStr) {
+  const box = document.getElementById('dayStr');
+  if (!box) return;
+  const r = await (await fetch(`/api/strength/options?date=${dateStr}`)).json();
+  if (selectedDay !== dateStr || !r.ok) return;
+  dayStrOptions[dateStr] = r.options;
+  box.innerHTML = `<details class="run-options">
+      <summary>No session planned — ${r.options.length} you could do</summary>
+      ${(r.notes || []).map(n => `<div class="chip" style="margin:0.3rem 0;">${grEsc(n)}</div>`).join('')}
+      ${r.options.map((s, i) => `<details class="run-option"><summary>
+          <span>🏋️ <strong>${grEsc(s.type)}</strong></span><span class="muted">~${s.duration_min} min${s.gym ? ' · ' + grEsc(s.gym) : ''}</span>
+          <span class="run-option-short muted">${grEsc(s.exercises.slice(0, 4).map(e => e.name).join(' · '))}${s.exercises.length > 4 ? ' …' : ''}</span></summary>
+        <ul class="st-plan-list">${s.exercises.map(e => `<li><strong>${grEsc(e.name)}</strong> — ${grEsc(e.dose)}${e.target ? ` <span class="st-target" title="${grEsc(e.target.rule)}">· ${grEsc(e.target.target.text)}</span>` : ''}</li>`).join('')}</ul>
+        <p class="plan-desc" style="margin:0.3rem 0;">${grEsc(s.description)}</p>
+        <button class="btn btn-primary btn-sm" onclick="chooseStrength('${dateStr}', ${i})">Add to this day</button></details>`).join('')}
+    </details>`;
+}
+
+async function chooseStrength(dateStr, idx) {
+  const s = idx == null ? null : (dayStrOptions[dateStr] || [])[idx];
+  const res = await fetch(`/api/strength/choice${s ? '' : '?date=' + dateStr}`, s
+    ? {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({date: dateStr, kind: s.kind, light: !!s.light})}
+    : {method: 'DELETE'});
+  const r = await res.json();
+  if (!r.ok) { alert(r.error || 'Could not change the session'); return; }
+  _curWeek = null;
+  await loadWeek();
+  loadTodayPlan();
 }
 
 // Pick a different run for a day (or null = back to the plan); the Outlook run event follows

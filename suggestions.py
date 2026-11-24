@@ -264,7 +264,7 @@ def _adjust(suggestions, ctx):
     hr_targets = {
         "Recovery Run": f"under {z[1]['high']} bpm" if z else None,
         "Easy Run": f"under {z[2]['high']} bpm" if z else None,
-        "Long Run": f"under {z[2]['high']} bpm" if z else None,
+        "Long Run": (lambda b: f"{b[0]}–{b[1]} bpm (60–75 % of max)" if b else None)(rd.maxhr_bpm(*rd.LONG_MAXHR)),
         "Mileage Builder": f"under {z[2]['high']} bpm" if z else None,
         "Tempo Run": f"{z[4]['low']}–{z[4]['high']} bpm" if z else None,
         "Interval Session": f"{z[4]['high']}+ bpm by the end of each rep" if z else None,
@@ -483,12 +483,12 @@ def _base_suggestions():
         "type": "Long Run",
         "icon": "🔵",
         "distance_km": long_km,
-        "target_pace": _fmt_range(*z["long"]),
+        "target_pace": _long_target(z).split(" · ")[0],
         "pace_sec_km": round(sum(z["long"]) / 2),
         "effort": "Easy, steady (5/10)",
         "description": (f"Your long runs are usually about {usual:.1f} km — this nudges it to {long_km} km at easy pace."
                         if long_km > usual else f"A steady {long_km} km at easy pace."),
-        "steps": [ws.step("easy", ws.km(long_km), _fmt_range(*z["long"]), label="Long run, easy")],
+        "steps": [ws.step("easy", ws.km(long_km), _long_target(z), label="Long run, RPE 3 → 4–5")],
         "tips": [
             "Slower than feels necessary for the first half",
             "Take water if it's over 75 minutes",
@@ -551,6 +551,20 @@ def _base_suggestions():
         _finish(sg)
     suggestions.sort(key=lambda x: x["priority"])
     return suggestions
+
+
+def _long_target(z):
+    """Long-run target (same as the plan's): ≥ 90 s/mile slower than goal marathon pace, 60–75 % of max HR."""
+    try:
+        import plan
+        ev = plan.target_event()
+        gs, d = plan.goal_seconds(ev), plan.race_distance(ev) if ev else None
+        mp = gs / d if gs and d and d >= 42 else None
+    except Exception:
+        mp = None
+    slow = max(mp + rd.LONG_SLOWER_THAN_MP, z["long"][0]) if mp else z["long"][0]
+    band = rd.maxhr_bpm(*rd.LONG_MAXHR)
+    return f"{_fmt_pace(slow)[:-4]} /km or slower" + (f" · {band[0]}–{band[1]} bpm" if band else "")
 
 
 def _long_run_cap(goal):

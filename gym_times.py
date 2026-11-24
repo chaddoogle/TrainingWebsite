@@ -9,9 +9,9 @@ and picks a free slot (with travel time either side) between waking up and ~2 h 
 usual bedtime (from Garmin sleep), within 06:00–22:00.
 
 What makes a good slot:
-  A · Power & strength (heavy, explosive): ideally 6+ h after the day's run, else straight
-      after it; never in the few hours before a quality run or hard class, which it would blunt.
-  B · Injury-proofing: away from the run (not just before it), anywhere else is fine.
+  On a day with a run, weights go AFTER the run (straight after is best), or before it only if
+  the gym is over 6+ h before the run starts (RUN_GAP) — never in between.
+  Never in the few hours before a quality run or hard class, which it would blunt.
 Ties go to your usual time of day for training (evenings on weekdays, late morning at weekends).
 """
 
@@ -19,6 +19,7 @@ import time
 from datetime import date, timedelta
 
 TRAVEL = 20            # min to get to / from the gym, either side
+RUN_GAP = 6 * 60       # weights before the day's run only if they're over this long before it
 DAY_START, DAY_END = 6 * 60, 22 * 60
 STEP = 15
 _cache = {}
@@ -136,6 +137,8 @@ def suggest(day, entry, sessions):
             return None
         if any(t - TRAVEL < b and e + TRAVEL > a for a, b, *_ in busy):
             return None
+        if run and not (t >= run[1] + TRAVEL or e + TRAVEL <= run[0] - RUN_GAP):
+            return None                    # weights after the run, or 6+ h before it
         s = abs(t - habit) / 60            # mild pull towards your usual training time
         for a, b, label, hard, is_run in busy:
             gap_before = a - e             # gym finishes this long before it starts
@@ -144,12 +147,12 @@ def suggest(day, entry, sessions):
                 s += 40 - gap_before / 6   # don't blunt a quality run / hard class
             if is_run and 0 <= gap_before < 3 * 60:
                 s += 15                    # legs fresh for the run
-        if run and kind == "A":
+        if run:
             after = t - run[1]
-            if after >= 6 * 60:
-                s -= 8                     # best: a long gap after running
-            elif 0 <= after <= 90:
-                s -= 4                     # fine: straight after the run
+            if 0 <= after <= 90:
+                s -= 6                     # best: straight after the run
+            elif after >= RUN_GAP:
+                s -= 3                     # fine: a long gap after running
             elif after > 0:
                 s += 3                     # awkward middle gap
         return s
@@ -157,7 +160,8 @@ def suggest(day, entry, sessions):
     slots = [(score(t), t) for t in range(DAY_START, DAY_END, STEP)]
     slots = sorted((s, t) for s, t in slots if s is not None)
     if not slots:
-        return {"time": None, "why": "No free slot in your calendar that day — move something or lift another day"}
+        return {"time": None, "why": ("No free slot after your run (or 6+ h before it) — move the run earlier, or lift another day"
+                                       if run else "No free slot in your calendar that day — move something or lift another day")}
     best = slots[0][1]
     alts = []
     for s, t in slots[1:]:
