@@ -31,109 +31,123 @@ import database as db
 import gyms
 import sports
 
-# name: (dose, equipment needed ('a|b' = either), areas it loads, lift key it logs as or None,
-#        (Hevy template id, Hevy type) or None, rehab-only?)
+# Hevy exercise title: (dose, equipment needed ('a|b' = either), areas it loads, lift key it logs as or None,
+#        (Hevy template id, Hevy type), rehab-only?). Only exercises in Hevy's database, named exactly as
+#        Hevy names them, so a planned session can be done and logged in Hevy as it stands.
 LIBRARY = {
     # A: jumps & throws
-    "Box jumps": ("4 × 3, full reset between reps", ["box"], ["knee", "ankle", "achilles", "calf", "shin"], None, ("56092DD1", "reps_only"), False),
-    "Broad jumps": ("4 × 3, stick the landing", [], ["knee", "ankle", "achilles", "calf", "shin"], None, None, False),
-    "Squat jumps": ("4 × 4, reset each rep", [], ["knee", "ankle", "achilles", "calf"], None, ("70D4EBBF", "reps_only"), False),
-    "Rotational med-ball throws": ("3 × 5 each side", ["med_ball"], ["lower back"], None, None, False),
-    "Med-ball slam": ("4 × 5", ["med_ball"], ["shoulder"], None, None, False),
-    "Kettlebell swing": ("4 × 8, explosive", ["kettlebell"], ["lower back", "back"], None, ("F8A0FCCA", "weight_reps"), False),
-    "Med-ball chest pass": ("4 × 5", ["med_ball"], ["shoulder", "wrist"], None, None, False),
+    "Box Jump": ("4 × 3, full reset between reps", ["box"], ["knee", "ankle", "achilles", "calf", "shin"], None, ("56092DD1", "reps_only"), False),
+    "Lateral Box Jump": ("4 × 3 each side", ["box"], ["knee", "ankle", "achilles", "calf", "shin"], None, ("07EBC4DC", "reps_only"), False),
+    "Jump Squat": ("4 × 4, reset each rep", [], ["knee", "ankle", "achilles", "calf"], None, ("70D4EBBF", "reps_only"), False),
+    "Jumping Lunge": ("3 × 4 each leg", [], ["knee", "ankle", "achilles", "calf", "hip"], None, ("5CC07A1F", "reps_only"), False),
+    "Ball Slams": ("4 × 5, max effort", ["med_ball"], ["shoulder"], None, ("F51D9080", "weight_reps"), False),
+    "Kettlebell Swing": ("4 × 8, explosive", ["kettlebell"], ["lower back", "back"], None, ("F8A0FCCA", "weight_reps"), False),
+    "Wall Ball": ("3 × 8", ["med_ball"], ["knee", "shoulder"], None, ("A1F47ACC", "weight_reps"), False),
+    "Cable Twist (Down to up)": ("3 × 6 each side, fast", ["cable"], ["lower back"], None, ("92D858EA", "weight_reps"), False),
+    "Landmine 180": ("3 × 6 each side, fast", ["landmine|barbell"], ["lower back", "shoulder"], None, ("923874CA", "weight_reps"), False),
+    "Russian Twist (Weighted)": ("3 × 10 each side", [], ["lower back"], None, ("2982AA23", "weight_reps"), False),
     # A: hinge
-    "Trap-bar deadlift": ("4 × 3–5, heavy, 2–3 min rest", ["trap_bar"], ["lower back", "back", "hamstring"], "trap_bar", ("B923B230", "weight_reps"), False),
-    "Deadlift": ("4 × 3–5, heavy, 2–3 min rest", ["barbell"], ["lower back", "back", "hamstring"], "deadlift", ("C6272009", "weight_reps"), False),
-    "Romanian deadlift": ("3 × 5–6", ["barbell"], ["lower back", "back", "hamstring"], "rdl", ("2B4B7310", "weight_reps"), False),
-    "Dumbbell RDL": ("3 × 6–8", ["dumbbells"], ["lower back", "back", "hamstring"], None, ("72CFFAD5", "weight_reps"), False),
-    "Hip thrust": ("4 × 6–8", ["barbell", "bench"], ["hip"], "hip_thrust", ("D57C2EC7", "weight_reps"), False),
+    "Deadlift (Trap bar)": ("4 × 3–5, heavy, 2–3 min rest", ["trap_bar"], ["lower back", "back", "hamstring"], "trap_bar", ("B923B230", "weight_reps"), False),
+    "Deadlift (Barbell)": ("4 × 3–5, heavy, 2–3 min rest", ["barbell"], ["lower back", "back", "hamstring"], "deadlift", ("C6272009", "weight_reps"), False),
+    "Romanian Deadlift (Barbell)": ("3 × 5–6", ["barbell"], ["lower back", "back", "hamstring"], "rdl", ("2B4B7310", "weight_reps"), False),
+    "Romanian Deadlift (Dumbbell)": ("3 × 6–8", ["dumbbells"], ["lower back", "back", "hamstring"], None, ("72CFFAD5", "weight_reps"), False),
+    "Hip Thrust (Barbell)": ("4 × 6–8", ["barbell", "bench"], ["hip"], "hip_thrust", ("D57C2EC7", "weight_reps"), False),
     # A: squat / single leg
-    "Rear-foot-elevated split squat": ("3 × 5 each leg", ["bench", "dumbbells|barbell"], ["knee", "hip"], "split_squat", ("0F24286A", "weight_reps"), False),
-    "Front squat": ("4 × 3–5", ["barbell"], ["knee", "lower back", "back"], "front_squat", ("5046D0A9", "weight_reps"), False),
-    "Back squat": ("4 × 3–5", ["barbell"], ["knee", "lower back", "back"], "squat", ("D04AC939", "weight_reps"), False),
-    "Leg press": ("4 × 5", ["leg_press"], ["knee"], "leg_press", ("C7973E0E", "weight_reps"), False),
-    "Goblet squat": ("3 × 8", ["dumbbells|kettlebell"], ["knee"], None, ("3D0C7C75", "weight_reps"), False),
-    "Walking lunges": ("3 × 8 each leg", ["dumbbells|kettlebell"], ["knee", "hip"], None, None, False),
+    "Bulgarian Split Squat (Barbell)": ("3 × 5 each leg", ["bench", "barbell"], ["knee", "hip"], "split_squat", ("0F24286A", "weight_reps"), False),
+    "Bulgarian Split Squat (Dumbbell)": ("3 × 6 each leg", ["bench", "dumbbells"], ["knee", "hip"], None, ("B5D3A742", "weight_reps"), False),
+    "Front Squat": ("4 × 3–5", ["barbell"], ["knee", "lower back", "back"], "front_squat", ("5046D0A9", "weight_reps"), False),
+    "Squat (Barbell)": ("4 × 3–5", ["barbell"], ["knee", "lower back", "back"], "squat", ("D04AC939", "weight_reps"), False),
+    "Leg Press (Machine)": ("4 × 5", ["leg_press"], ["knee"], "leg_press", ("C7973E0E", "weight_reps"), False),
+    "Leg Press Horizontal (Machine)": ("4 × 5", ["leg_press"], ["knee"], "leg_press", ("0EB695C9", "weight_reps"), False),
+    "Goblet Squat": ("3 × 8", ["dumbbells|kettlebell"], ["knee"], None, ("3D0C7C75", "weight_reps"), False),
+    "Reverse Lunge (Dumbbell)": ("3 × 8 each leg", ["dumbbells"], ["knee", "hip"], None, ("FFDA283B", "weight_reps"), False),
     # A: push
-    "Push press": ("4 × 3–5", ["barbell"], ["shoulder", "wrist", "lower back"], "push_press", ("542F3CD5", "weight_reps"), False),
-    "Overhead press": ("4 × 4–6", ["barbell"], ["shoulder", "wrist"], "ohp", ("7B8D84E8", "weight_reps"), False),
-    "Landmine press": ("3 × 6 each side", ["landmine|barbell"], ["shoulder"], "landmine", ("1837BA23", "weight_reps"), False),
-    "Dumbbell shoulder press": ("3 × 6–8", ["dumbbells"], ["shoulder", "wrist"], "db_shoulder", ("878CD1D0", "weight_reps"), False),
-    "Bench press": ("4 × 4–6", ["barbell", "bench"], ["shoulder", "wrist"], "bench", ("79D0BB3A", "weight_reps"), False),
-    "Weighted dips": ("3 × 5–8", ["dip_bars"], ["shoulder", "wrist"], "dip", ("10347BAC", "bodyweight_weighted"), False),
-    "Push-ups": ("3 × 10–15", [], ["shoulder", "wrist"], None, ("392887AA", "reps_only"), False),
+    "Push Press": ("4 × 3–5", ["barbell"], ["shoulder", "wrist", "lower back"], "push_press", ("542F3CD5", "weight_reps"), False),
+    "Overhead Press (Barbell)": ("4 × 4–6", ["barbell"], ["shoulder", "wrist"], "ohp", ("7B8D84E8", "weight_reps"), False),
+    "Single Arm Landmine Press (Barbell)": ("3 × 6 each side", ["landmine|barbell"], ["shoulder"], "landmine", ("1837BA23", "weight_reps"), False),
+    "Shoulder Press (Dumbbell)": ("3 × 6–8", ["dumbbells"], ["shoulder", "wrist"], "db_shoulder", ("878CD1D0", "weight_reps"), False),
+    "Bench Press (Barbell)": ("4 × 4–6", ["barbell", "bench"], ["shoulder", "wrist"], "bench", ("79D0BB3A", "weight_reps"), False),
+    "Bench Press (Dumbbell)": ("3 × 6–8", ["dumbbells", "bench"], ["shoulder", "wrist"], "db_bench", ("3601968B", "weight_reps"), False),
+    "Triceps Dip (Weighted)": ("3 × 5–8", ["dip_bars"], ["shoulder", "wrist"], "dip", ("10347BAC", "bodyweight_weighted"), False),
+    "Push Up": ("3 × 10–15", [], ["shoulder", "wrist"], None, ("392887AA", "reps_only"), False),
     # A: pull
-    "Weighted pull-ups": ("3 × 4–6", ["pullup_bar"], ["shoulder"], "pullup", ("729237D1", "bodyweight_weighted"), False),
-    "Chin-ups": ("3 × 5–8", ["pullup_bar"], ["shoulder"], "pullup", ("29083183", "reps_only"), False),
-    "Lat pulldown": ("3 × 6–8", ["cable"], ["shoulder"], "pulldown", ("6A6C31A5", "weight_reps"), False),
-    "Barbell row": ("3 × 6–8", ["barbell"], ["lower back", "back"], "row", ("55E6546F", "weight_reps"), False),
-    "Dumbbell row": ("3 × 8 each side", ["dumbbells", "bench"], [], None, ("F1E57334", "weight_reps"), False),
-    "Seated cable row": ("3 × 8", ["cable"], [], "row_db", ("0393F233", "weight_reps"), False),
-    # B: single-leg hinge / posterior chain
-    "Single-leg RDL": ("3 × 8 each leg", ["dumbbells|kettlebell"], ["hamstring", "lower back"], None, ("937292AB", "weight_reps"), False),
-    "Single-leg glute bridge": ("3 × 12 each leg", [], ["hip"], None, ("CBC0D834", "reps_only"), False),
-    "Back extension": ("3 × 10", ["back_extension"], ["lower back", "back"], None, ("4F5866F8", "reps_only"), False),
-    "Glute bridge": ("3 × 12", [], [], None, ("CDA23948", "reps_only"), True),
+    "Pull Up (Weighted)": ("3 × 4–6", ["pullup_bar"], ["shoulder"], "pullup", ("729237D1", "bodyweight_weighted"), False),
+    "Chin Up": ("3 × 5–8", ["pullup_bar"], ["shoulder"], "pullup", ("29083183", "reps_only"), False),
+    "Lat Pulldown (Cable)": ("3 × 6–8", ["cable"], ["shoulder"], "pulldown", ("6A6C31A5", "weight_reps"), False),
+    "Bent Over Row (Barbell)": ("3 × 6–8", ["barbell"], ["lower back", "back"], "row", ("55E6546F", "weight_reps"), False),
+    "Dumbbell Row": ("3 × 8 each side", ["dumbbells", "bench"], [], None, ("F1E57334", "weight_reps"), False),
+    "Seated Cable Row - V Grip (Cable)": ("3 × 8", ["cable"], [], "row_db", ("0393F233", "weight_reps"), False),
+    "Chest Supported Incline Row (Dumbbell)": ("3 × 8", ["dumbbells", "bench"], [], None, ("914F3A96", "weight_reps"), False),
+    # B: posterior chain
+    "Single Leg Romanian Deadlift (Dumbbell)": ("3 × 8 each leg", ["dumbbells"], ["hamstring", "lower back"], None, ("937292AB", "weight_reps"), False),
+    "Single Leg Glute Bridge": ("3 × 12 each leg", [], ["hip"], None, ("CBC0D834", "reps_only"), False),
+    "Single Leg Hip Thrust": ("3 × 10 each leg", ["bench"], ["hip"], None, ("487B3755", "reps_only"), False),
+    "Back Extension (Hyperextension)": ("3 × 10", ["back_extension"], ["lower back", "back"], None, ("4F5866F8", "reps_only"), False),
     # B: calves / soleus
-    "Bent-knee calf raise (soleus)": ("3 × 15, slow", ["calf_machine|dumbbells"], ["achilles", "calf", "ankle"], "calf_raise", ("062AB91A", "weight_reps"), False),
-    "Single-leg calf raise": ("3 × 12 each leg, slow", [], ["achilles", "calf", "ankle"], None, ("238BA231", "reps_only"), False),
-    "Isometric calf hold": ("4 × 30 s", [], [], None, None, True),
+    "Seated Calf Raise": ("3 × 15, slow (soleus)", ["calf_machine"], ["achilles", "calf", "ankle"], "calf_raise", ("062AB91A", "weight_reps"), False),
+    "Single Leg Standing Calf Raise": ("3 × 12 each leg, 3 s down off a step", [], ["achilles", "calf", "ankle"], None, ("238BA231", "reps_only"), False),
+    "Standing Calf Raise (Dumbbell)": ("3 × 12, slow", ["dumbbells"], ["achilles", "calf", "ankle"], None, ("6DA40660", "weight_reps"), False),
+    "Standing Calf Raise (Machine)": ("3 × 10, heavy", ["calf_machine"], ["achilles", "calf", "ankle"], "calf_raise", ("E05C2C38", "weight_reps"), False),
+    "Standing Calf Raise": ("4 × 1, hold 30–45 s half-way up (isometric)", [], [], None, ("06745E58", "reps_only"), True),
     # B: hamstrings
-    "Nordic hamstring curl": ("3 × 5, slow lowering", ["nordic"], ["hamstring", "knee"], None, ("108D7A14", "reps_only"), False),
-    "Lying leg curl": ("3 × 8–10, slow lowering", ["leg_curl"], ["hamstring", "knee"], "leg_curl", ("B8127AD1", "weight_reps"), False),
-    "Isometric hamstring bridge": ("4 × 30 s", [], [], None, None, True),
-    # B: adductors
-    "Copenhagen plank": ("3 × 20 s each side", ["bench"], ["groin", "hip"], None, None, False),
-    "Adductor machine": ("3 × 12", ["adductor"], ["groin"], None, ("8BEBFED6", "weight_reps"), False),
-    "Adductor squeeze (ball)": ("3 × 20 s", [], [], None, None, True),
-    # B: anti-rotation core
-    "Pallof press": ("3 × 10 each side", ["cable|band"], [], None, ("CC55119B", "weight_reps"), False),
-    "Dead bug": ("3 × 8 each side, slow", [], [], None, ("D8911FC4", "reps_only"), False),
-    "Side plank": ("3 × 30 s each side", [], ["shoulder"], None, ("E3EDA509", "duration"), False),
+    "Nordic Hamstrings Curls": ("3 × 5, slow lowering", ["nordic"], ["hamstring", "knee"], None, ("108D7A14", "reps_only"), False),
+    "Lying Leg Curl (Machine)": ("3 × 8–10, slow lowering", ["leg_curl"], ["hamstring", "knee"], "leg_curl", ("B8127AD1", "weight_reps"), False),
+    "Glute Ham Raise": ("3 × 6", ["back_extension"], ["hamstring", "knee"], None, ("68B83EE0", "reps_only"), False),
+    "Glute Bridge": ("4 × 1, hold 30 s, heels far out (isometric)", [], [], None, ("CDA23948", "reps_only"), True),
+    # B: adductors / abductors
+    "Hip Adduction (Machine)": ("3 × 12", ["adductor"], ["groin"], None, ("8BEBFED6", "weight_reps"), False),
+    "Hip Adduction (Cable)": ("3 × 12 each side", ["cable"], ["groin"], None, ("22578A94", "weight_reps"), False),
+    "Lateral Lunge": ("3 × 8 each side", [], ["groin", "knee"], None, ("F2A37357", "reps_only"), False),
+    "Hip Abduction (Machine)": ("3 × 12–15", ["adductor"], ["hip"], "hip_abductor", ("F4B4C6EE", "weight_reps"), False),
+    "Hip Abduction (Cable)": ("3 × 12 each side", ["cable"], ["hip"], None, ("C469EA70", "weight_reps"), False),
+    "Lateral Band Walks": ("3 × 12 steps each way", ["band"], ["hip"], None, ("EC02979E", "reps_only"), False),
+    "Clamshell": ("3 × 15 each side", ["band"], [], None, ("CC016611", "reps_only"), False),
+    # B: trunk
+    "Cable Core Pallof Press": ("3 × 10 each side", ["cable"], [], None, ("CC55119B", "weight_reps"), False),
+    "Dead Bug": ("3 × 8 each side, slow", [], [], None, ("D8911FC4", "reps_only"), False),
+    "Side Plank": ("3 × 30 s each side", [], ["shoulder"], None, ("E3EDA509", "duration"), False),
+    "Bird Dog": ("3 × 8 each side, slow", [], [], None, ("BD0AD077", "reps_only"), False),
+    "Ab Wheel": ("3 × 8", ["ab_wheel"], ["lower back", "shoulder"], None, ("99D5F10E", "reps_only"), False),
     # B: neck
-    "Neck harness": ("2 × 15 each direction", ["neck_harness"], ["neck"], None, None, False),
-    "Band neck work": ("2 × 15 each direction", ["band"], ["neck"], None, None, False),
-    "Lying neck curls & extensions": ("2 × 15 each direction", ["bench"], ["neck"], None, ("22FEDCA4", "reps_only"), False),
-    # B: shins
-    "Tibialis raises": ("2 × 20", [], ["shin"], None, None, False),
+    "Lying Neck Curls (Weighted)": ("2 × 15", ["bench"], ["neck"], None, ("31B8DA0F", "weight_reps"), False),
+    "Lying Neck Extension (Weighted)": ("2 × 15", ["bench"], ["neck"], None, ("D6A73CF2", "weight_reps"), False),
+    "Lying Neck Curls": ("2 × 20", [], ["neck"], None, ("22FEDCA4", "reps_only"), False),
+    "Lying Neck Extension": ("2 × 20", [], ["neck"], None, ("0910BD28", "reps_only"), False),
+    # B: feet / ankles
+    "Jump Rope": ("3 × 60 s, light and quick", ["jump_rope"], ["achilles", "calf", "ankle"], None, ("040BA2E3", "duration"), False),
     # weak-spot extras
-    "Trap-bar shrug": ("3 × 8", ["trap_bar|barbell"], ["neck"], "shrug", None, False),
-    "Standing calf raise": ("3 × 10, heavy", ["calf_machine|barbell"], ["achilles", "calf", "ankle"], "calf_raise", ("E53CCBE5", "weight_reps"), False),
-    "Ab wheel rollout": ("3 × 8", ["ab_wheel"], ["lower back", "shoulder"], None, ("99D5F10E", "reps_only"), False),
-    "Chest-supported row": ("3 × 8", ["dumbbells", "bench"], [], None, ("914F3A96", "weight_reps"), False),
-    "Dumbbell bench press": ("3 × 6", ["dumbbells", "bench"], ["shoulder", "wrist"], "db_bench", ("3601968B", "weight_reps"), False),
-    "Farmer's carry": ("3 × 30 m", ["dumbbells|kettlebell|trap_bar"], ["wrist"], None, ("50C613D0", "short_distance_weight"), False),
+    "Shrug (Barbell)": ("3 × 8", ["barbell"], ["neck"], "shrug", ("0B841777", "weight_reps"), False),
+    "Farmers Walk": ("3 × 30 m", ["dumbbells|kettlebell|trap_bar"], ["wrist"], None, ("50C613D0", "short_distance_weight"), False),
 }
 
 # Variations in order of preference (the 4-week rotation steps through them; rehab-only last).
 SLOTS = {
-    "A": [("jump", ["Box jumps", "Broad jumps", "Squat jumps"], False),
-          ("throw", ["Rotational med-ball throws", "Med-ball slam", "Kettlebell swing", "Med-ball chest pass"], False),
-          ("hinge", ["Trap-bar deadlift", "Deadlift", "Romanian deadlift", "Dumbbell RDL", "Hip thrust"], True),
-          ("squat", ["Rear-foot-elevated split squat", "Front squat", "Back squat", "Leg press", "Goblet squat", "Walking lunges"], True),
-          ("push", ["Push press", "Overhead press", "Landmine press", "Dumbbell shoulder press", "Bench press", "Weighted dips", "Push-ups"], True),
-          ("pull", ["Weighted pull-ups", "Chin-ups", "Lat pulldown", "Barbell row", "Seated cable row", "Dumbbell row"], True)],
-    "B": [("hinge", ["Single-leg RDL", "Single-leg glute bridge", "Back extension", "Glute bridge"], False),
-          ("calf", ["Bent-knee calf raise (soleus)", "Single-leg calf raise", "Isometric calf hold"], False),
-          ("hamstring", ["Nordic hamstring curl", "Lying leg curl", "Isometric hamstring bridge"], False),
-          ("adductor", ["Copenhagen plank", "Adductor machine", "Adductor squeeze (ball)"], False),
-          ("core", ["Pallof press", "Dead bug", "Side plank"], False),
-          ("neck", ["Neck harness", "Band neck work", "Lying neck curls & extensions"], False),
-          ("shin", ["Tibialis raises"], False)],
+    "A": [("jump", ["Box Jump", "Jump Squat", "Lateral Box Jump"], False),
+          ("throw", ["Ball Slams", "Kettlebell Swing", "Wall Ball", "Landmine 180"], False),
+          ("hinge", ["Deadlift (Trap bar)", "Deadlift (Barbell)", "Romanian Deadlift (Barbell)", "Romanian Deadlift (Dumbbell)", "Hip Thrust (Barbell)"], True),
+          ("squat", ["Bulgarian Split Squat (Barbell)", "Front Squat", "Squat (Barbell)", "Leg Press (Machine)", "Bulgarian Split Squat (Dumbbell)", "Goblet Squat", "Reverse Lunge (Dumbbell)"], True),
+          ("push", ["Push Press", "Overhead Press (Barbell)", "Single Arm Landmine Press (Barbell)", "Shoulder Press (Dumbbell)", "Bench Press (Barbell)", "Triceps Dip (Weighted)", "Push Up"], True),
+          ("pull", ["Pull Up (Weighted)", "Chin Up", "Lat Pulldown (Cable)", "Bent Over Row (Barbell)", "Seated Cable Row - V Grip (Cable)", "Dumbbell Row"], True)],
+    "B": [("hinge", ["Single Leg Romanian Deadlift (Dumbbell)", "Single Leg Glute Bridge", "Back Extension (Hyperextension)"], False),
+          ("calf", ["Seated Calf Raise", "Single Leg Standing Calf Raise", "Standing Calf Raise (Dumbbell)", "Standing Calf Raise"], False),
+          ("hamstring", ["Nordic Hamstrings Curls", "Lying Leg Curl (Machine)", "Glute Ham Raise", "Glute Bridge"], False),
+          ("adductor", ["Hip Adduction (Machine)", "Hip Adduction (Cable)", "Lateral Lunge"], False),
+          ("core", ["Cable Core Pallof Press", "Dead Bug", "Side Plank", "Bird Dog"], False),
+          ("neck", ["Lying Neck Curls (Weighted)", "Lying Neck Extension (Weighted)", "Lying Neck Curls", "Lying Neck Extension"], False)],
 }
 
 WEAK_EXTRAS = {
-    "glutes": "Hip thrust", "hamstrings": "Nordic hamstring curl", "lower_back": "Back extension",
-    "traps": "Trap-bar shrug", "quads": "Front squat", "calves": "Standing calf raise", "abs": "Ab wheel rollout",
-    "upper_back": "Chest-supported row", "lats": "Weighted pull-ups", "chest": "Dumbbell bench press",
-    "shoulders": "Landmine press", "triceps": "Weighted dips", "biceps": "Chin-ups", "forearms": "Farmer's carry",
+    "glutes": "Hip Thrust (Barbell)", "hamstrings": "Nordic Hamstrings Curls", "lower_back": "Back Extension (Hyperextension)",
+    "traps": "Shrug (Barbell)", "quads": "Front Squat", "calves": "Standing Calf Raise (Machine)", "abs": "Ab Wheel",
+    "upper_back": "Chest Supported Incline Row (Dumbbell)", "lats": "Pull Up (Weighted)", "chest": "Bench Press (Dumbbell)",
+    "shoulders": "Single Arm Landmine Press (Barbell)", "triceps": "Triceps Dip (Weighted)", "biceps": "Chin Up",
+    "forearms": "Farmers Walk",
 }
 
 
 def _lib():
-    """The exercise library: LIBRARY plus the sport plugin's STRENGTH_LIBRARY."""
-    return {**LIBRARY, **(sports.get("STRENGTH_LIBRARY") or {})}
+    """The exercise library: LIBRARY plus the sport plugin's STRENGTH_LIBRARY, only exercises with a Hevy template."""
+    return {n: v for n, v in {**LIBRARY, **(sports.get("STRENGTH_LIBRARY") or {})}.items() if v[4]}
 
 
 def _slots():
@@ -192,6 +206,18 @@ def _logged(monday):
         return {}
 
 
+def _hevy_title(lift_key):
+    """The Hevy exercise name you've logged a lift under (from Hevy CSV imports), or None."""
+    try:
+        conn = db.get_db()
+        row = conn.execute("SELECT raw FROM lifts WHERE lift_key = ? AND source = 'hevy' AND raw LIKE 'hevy:%' "
+                           "ORDER BY date DESC LIMIT 1", (lift_key,)).fetchone()
+        conn.close()
+    except Exception:
+        return None
+    return row["raw"].split(":")[1] if row else None
+
+
 def _usable(name, gym, hurt):
     _, needs, loads, *_ = _lib()[name]
     return gyms.has(gym, needs) and not (set(loads) & hurt)
@@ -199,6 +225,7 @@ def _usable(name, gym, hurt):
 
 def _pick(kind, slot, options, anchored, monday, gym, hurt, logged):
     """(exercise, note) for one slot."""
+    options = [o for o in options if o in _lib()]        # Hevy exercises only
     normal = [o for o in options if not _lib()[o][5]]
     # 1. your own lift for a main slot
     if anchored:
@@ -233,6 +260,7 @@ def _session(kind, phase, injuries, weakest, light=False, day=None):
     logged = _logged(monday)
     names, notes, swapped, key = [], [], [], set()     # key: main lifts + the jump, kept in short sessions
     for slot, options, anchored in _slots()[kind]:
+        options = [o for o in options if o in _lib()]
         default = next((o for o in options if not _lib()[o][5]), None)
         o, note = _pick(kind, slot, options, anchored, monday, gym, hurt, logged)
         if note:
@@ -244,6 +272,7 @@ def _session(kind, phase, injuries, weakest, light=False, day=None):
             if anchored or slot == "jump":
                 key.add(o)
     items = [(n, _lib()[n][0]) for n in names]
+    lift_of = {n: _lib()[n][3] for n in names}
     if not light and phase not in ("peak", "taper"):
         # extras while there's room: your weakest muscle group, then (A) a lift you log a lot that no slot covers
         used_lifts = {_lib()[n][3] for n in names if _lib()[n][3]}
@@ -251,19 +280,23 @@ def _session(kind, phase, injuries, weakest, light=False, day=None):
                       and _lib()[WEAK_EXTRAS[w]][3] not in used_lifts and _usable(WEAK_EXTRAS[w], gym, hurt)), None)
         if extra and len(items) < MAX_EXERCISES:
             items.append((extra, _lib()[extra][0] + " (weak spot)"))
+            lift_of[extra] = _lib()[extra][3]
             used_lifts.add(_lib()[extra][3])
         if kind == "A" and len(items) < MAX_EXERCISES:
-            import strength
-            slot_lifts = {_lib()[o][3] for _, opts, _ in _slots()["A"] for o in opts if _lib()[o][3]} | used_lifts
-            yours = sorted(((k, n) for k, n in logged.items() if k not in slot_lifts and k in strength.LIFTS), key=lambda x: -x[1])
-            if yours:
-                items.append((strength.LIFTS[yours[0][0]][0], "3 × 8–12 (from your log)"))
+            # a lift you log a lot that no slot covers, under the name you log it as in Hevy
+            slot_lifts = {_lib()[o][3] for _, opts, _ in _slots()["A"] for o in opts if o in _lib() and _lib()[o][3]} | used_lifts
+            for k, _ in sorted(logged.items(), key=lambda x: -x[1]):
+                title = _hevy_title(k) if k not in slot_lifts else None
+                if title:
+                    items.append((title, "3 × 8–12 (from your log)"))
+                    lift_of[title] = k
+                    break
     if light or phase == "taper":
         # short and sharp: the jump and the main lifts, one set fewer
         items = [(n, d_.replace("4 ×", "3 ×").replace("3 ×", "2 ×", 1)) for n, d_ in items if n in key or not key][:4]
     elif phase == "peak":
         items = [(n, d_.replace("4 ×", "3 ×")) for n, d_ in items]       # same exercises, a set fewer
-    exercises = [{"name": n, "dose": d_} for n, d_ in items]
+    exercises = [{"name": n, "dose": d_, "lift": lift_of.get(n)} for n, d_ in items]
     try:
         import strength
         strength.targets_for_exercises(exercises)     # weights from your log (Strength tab, Hevy)
@@ -281,6 +314,42 @@ def _session(kind, phase, injuries, weakest, light=False, day=None):
                 "Controlled tempo. The areas runners and fighters most often get hurt: calves, hamstrings, hips, core, neck.")}
 
 
+def _lifted_days(days):
+    """Days among `days` (up to today) with lifts logged."""
+    try:
+        import strength
+        today = date.today().isoformat()
+        end = (date.fromisoformat(days[-1]) + timedelta(days=1)).isoformat()
+        return [d for d in strength.strength_sessions(date.fromisoformat(days[0]), date.fromisoformat(end)) if d <= today]
+    except Exception:
+        return []
+
+
+def _done(kind, day):
+    """A done session: what you logged that day (the Hevy workout when there is one)."""
+    import strength
+    nxt = (date.fromisoformat(day) + timedelta(days=1)).isoformat()
+    ws = strength.get_workouts(day, nxt)
+    names = {k: v[0] for k, v in strength.LIFTS.items()}
+    if ws:
+        w = ws[0]
+        mins = None
+        if w.get("start") and w.get("end_time"):
+            h1, m1 = map(int, w["start"].split(":"))
+            h2, m2 = map(int, w["end_time"].split(":"))
+            mins = h2 * 60 + m2 - h1 * 60 - m1
+        workout = {"title": w["title"], "start": w["start"], "end": w.get("end_time"),
+                   "lines": (w.get("summary") or "").split("\n") if w.get("summary") else []}
+    else:
+        sets = [x for x in strength.get_sets(days=400) if x["date"] == day]
+        lifts = list(dict.fromkeys(names.get(x["lift_key"], x["lift_key"]) for x in sets))
+        workout, mins = {"title": "Lifting", "start": None, "end": None, "lines": lifts}, None
+    label = f"Strength {kind}" if kind in ("A", "B") else "Extra strength session"
+    return {"type": f"{label} · done", "kind": kind, "icon": "🏋️", "done": True, "duration_min": mins or 60,
+            "exercises": [], "workout": workout, "gym": None, "gym_notes": [], "swapped": [],
+            "description": "", "why": "Logged" + (" in Hevy" if ws else "") + " — counts as this week's " + (kind if kind in ("A", "B") else "extra") + " session"}
+
+
 def add_to_week(out_days, sessions, phase, cluster, fight_days, fight_weeks_out, injuries, weakest, fight_dates=()):
     """Put strength sessions on plan days. Mutates out_days (adds 'strength'). Returns (n_planned, why lines)."""
     days = [x["date"] for x in out_days]
@@ -288,12 +357,20 @@ def add_to_week(out_days, sessions, phase, cluster, fight_days, fight_weeks_out,
     nxt = lambda d: (date.fromisoformat(d) + timedelta(days=1)).isoformat()
     gym = [s for s in sessions if s.get("kind") == "gym"]
     target = _target(phase, fight_weeks_out)
-    need = max(target - len(gym), 0)
+    # Days you've already lifted this week (Strength tab / Hevy) count as done sessions: A first, then B
+    gym_days = {s["date"] for s in gym}
+    done_days = [d for d in _lifted_days(days) if d not in gym_days]
+    done_kinds = ["A", "B", "+", "+", "+", "+", "+"][:len(done_days)]
+    for kind, d in zip(done_kinds, done_days):
+        by[d]["strength"] = _done(kind, d)
+    need = max(target - len(gym) - len(done_days), 0)
     why = []
     if gym:
         why.append(f"{len(gym)} gym session{'s' if len(gym) > 1 else ''} already in your calendar count towards {target} strength a week")
+    if done_days:
+        why.append(f"{len(done_days)} strength session{'s' if len(done_days) > 1 else ''} done this week")
     if not need:
-        return len(gym), why
+        return len(gym) + len(done_days), why
 
     def role(d):
         w = by[d]["workout"]
@@ -306,6 +383,8 @@ def add_to_week(out_days, sessions, phase, cluster, fight_days, fight_weeks_out,
     def blocked(d):
         n = nxt(d)
         after_fight = any(0 <= (date.fromisoformat(d) - date.fromisoformat(f)).days <= 3 for f in fight_dates)
+        if done_days and d <= max(done_days):
+            return True          # plan what's left after the session you've done
         return (after_fight or fight_days.get(d) in ("rest", "race", "taper") or fight_days.get(n) in ("race",)
                 or d == long_day or n == long_day or n in hard_run or any(s["date"] == d and s.get("kind") == "gym" for s in sessions))
 
@@ -316,6 +395,14 @@ def add_to_week(out_days, sessions, phase, cluster, fight_days, fight_weeks_out,
     placed = []
     # A: a hard day (quality run or hard class), else any open day
     cands = [d for d in days if not blocked(d)]
+    if "A" in done_kinds:
+        # A is done: B on an easier day, 2+ days after it and 2+ days before the long run
+        a_day = done_days[0]
+        cands_b = [d for d in cands if (date.fromisoformat(d) - date.fromisoformat(a_day)).days >= 2
+                   and (gap_to_long(d) >= 2 or gap_to_long(d) < 0)]
+        if cands_b and "B" not in done_kinds and not light:
+            placed.append(("B", min(cands_b, key=lambda d: (1 if d in hard_run or d in hard_mt else 0, -abs(gap_to_long(d))))))
+        cands = []
     if cands:
         if cluster:
             a = min(cands, key=lambda d: (0 if d in hard_run else 1 if d in hard_mt else 3, abs(gap_to_long(d) - 3)))
@@ -329,7 +416,7 @@ def add_to_week(out_days, sessions, phase, cluster, fight_days, fight_weeks_out,
         if cands_b:
             b = min(cands_b, key=lambda d: (1 if d in hard_run or d in hard_mt else 0, -abs(gap_to_long(d))))
             placed.append(("B", b))
-    if need == 1 and light:
+    if need == 1 and light and not done_days:
         placed = [("A", placed[0][1])] if placed else []
 
     for kind, d in placed:
@@ -352,4 +439,4 @@ def add_to_week(out_days, sessions, phase, cluster, fight_days, fight_weeks_out,
                    + (" (one short one for the taper)" if light else "")
                    + (f"; extra work for your weakest areas ({', '.join(_muscle_name(w) for w in weakest[:2])})"
                       if weakest and not light else ""))
-    return len(placed) + len(gym), why
+    return len(placed) + len(gym) + len(done_days), why

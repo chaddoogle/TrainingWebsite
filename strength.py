@@ -154,8 +154,70 @@ def init_table():
             raw        TEXT,
             UNIQUE (date, lift_key, weight_kg, reps, sets, raw)
         )""")
+    # Whole workouts with their times (Hevy CSV / API), for the calendar and Outlook
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS strength_workouts (
+            id                 TEXT PRIMARY KEY,   -- "hevy:<title>:<start>" (CSV) or "hevyapi:<id>"
+            date               TEXT NOT NULL,
+            start              TEXT,               -- HH:MM local
+            end_time           TEXT,
+            title              TEXT,
+            summary            TEXT,               -- one line per exercise
+            source             TEXT,
+            outlook_event_id   TEXT,
+            outlook_account_id INTEGER
+        )""")
     conn.commit()
     conn.close()
+
+
+def save_workouts(workouts):
+    """Insert or refresh workouts ({id, date, start, end_time, title, summary, source}); keeps Outlook links."""
+    conn = db.get_db()
+    for w in workouts:
+        conn.execute("""INSERT INTO strength_workouts (id, date, start, end_time, title, summary, source)
+                        VALUES (:id, :date, :start, :end_time, :title, :summary, :source)
+                        ON CONFLICT(id) DO UPDATE SET date=excluded.date, start=excluded.start, end_time=excluded.end_time,
+                          title=excluded.title, summary=excluded.summary""", w)
+    conn.commit()
+    conn.close()
+
+
+def delete_workout(workout_id):
+    conn = db.get_db()
+    conn.execute("DELETE FROM strength_workouts WHERE id = ?", (workout_id,))
+    conn.commit()
+    conn.close()
+
+
+def get_workouts(since=None, until=None):
+    conn = db.get_db()
+    rows = conn.execute("SELECT * FROM strength_workouts WHERE date >= ? AND date < ? ORDER BY date, start",
+                        (since or "0000", until or "9999")).fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
+
+
+def set_workout_event(workout_id, event_id, account_id):
+    conn = db.get_db()
+    conn.execute("UPDATE strength_workouts SET outlook_event_id = ?, outlook_account_id = ? WHERE id = ?",
+                 (event_id, account_id, workout_id))
+    conn.commit()
+    conn.close()
+
+
+def summarise(exercises):
+    """'Deadlift (Barbell): 100 kg × 5, 100 kg × 5' lines from [(title, [(weight, reps, type)])]."""
+    lines = []
+    for title, sets in exercises:
+        parts = []
+        for w, r, kind in sets:
+            if kind == "warmup":
+                continue
+            parts.append((f"{w:g} kg × {r}" if w else f"{r} reps") if r else (f"{w:g} kg" if w else "done"))
+        if parts:
+            lines.append(f"{title}: {', '.join(parts)}")
+    return "\n".join(lines)
 
 
 def add_sets(rows, source="manual"):
@@ -669,6 +731,51 @@ def parse_csv(text):
     return rows, sorted(unknown), fmt
 
 
+def workouts_from_csv(text):
+    """Whole workouts (title, start/end, every exercise) from a Hevy CSV export; [] for other formats."""
+    import csv
+    import io
+    text = text.lstrip("\ufeff")
+    reader = csv.DictReader(io.StringIO(text))
+    if "exercise_title" not in [c.strip().lower() for c in (reader.fieldnames or [])]:
+        return []
+    by = {}
+    for r in reader:
+        r = {k.strip().lower(): v for k, v in r.items() if k}
+        key = (r.get("title") or "Workout", r.get("start_time") or "")
+        w = by.setdefault(key, {"end": r.get("end_time") or "", "ex": {}})
+        try:
+            wt = float(r.get("weight_kg") or 0)
+            reps = int(float(r.get("reps") or 0))
+        except ValueError:
+            wt, reps = 0, 0
+        w["ex"].setdefault(r.get("exercise_title") or "?", []).append((wt, reps, (r.get("set_type") or "normal").lower()))
+    out = []
+    for (title, start), w in by.items():
+        try:
+            st = _datetime_from(start)
+        except ValueError:
+            continue
+        try:
+            en = _datetime_from(w["end"])
+        except ValueError:
+            en = None
+        out.append({"id": f"hevy:{title}:{start}", "date": st.date().isoformat(), "start": st.strftime("%H:%M"),
+                    "end_time": en.strftime("%H:%M") if en and en > st else None, "title": title,
+                    "summary": summarise(list(w["ex"].items())), "source": "hevy"})
+    return out
+
+
+def _datetime_from(value):
+    v = (value or "").strip()
+    for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M", "%d %b %Y, %H:%M", "%d %b %Y %H:%M"):
+        try:
+            return datetime.strptime(v, fmt)
+        except ValueError:
+            pass
+    raise ValueError(f"Unrecognised date and time: {v}")
+
+
 # ── Apple Notes (macOS only) ──────────────────────────────────────────────────
 
 def apple_notes_available():
@@ -900,9 +1007,12 @@ def targets_for_exercises(exercises, days=120):
     """Adds 'lift' and 'target' to plan exercises ({name, dose}) that match a lift you've logged."""
     hist, bw = None, None
     for ex in exercises:
-        if NO_TARGET.search(ex["name"]):
+        if "lift" in ex:                 # the plan says which lift it logs as (None = no target)
+            key = ex["lift"]
+        elif NO_TARGET.search(ex["name"]):
             continue
-        key = lift_for_name(ex["name"])
+        else:
+            key = lift_for_name(ex["name"])
         if not key or not parse_dose(ex.get("dose")):
             continue
         if hist is None:

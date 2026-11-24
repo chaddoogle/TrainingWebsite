@@ -117,7 +117,26 @@ def _store(workouts):
         conn.commit()
         conn.close()
         added += strength.add_sets(rows, source="hevy_api")
+        strength.save_workouts([_workout(w)])
+        conn = db.get_db()      # the API version replaces a CSV-imported copy of the same day
+        conn.execute("DELETE FROM strength_workouts WHERE source = 'hevy' AND date = ? AND outlook_event_id IS NULL", (day,))
+        conn.commit()
+        conn.close()
     return added, unknown
+
+
+def _local(iso):
+    return datetime.fromisoformat(iso.replace("Z", "+00:00")).astimezone() if iso else None
+
+
+def _workout(w):
+    import strength
+    st, en = _local(w["start_time"]), _local(w.get("end_time"))
+    ex = [(e.get("title") or "?", [(float(x.get("weight_kg") or 0), int(x.get("reps") or 0), x.get("type") or "normal")
+                                   for x in e.get("sets") or []]) for e in w.get("exercises") or []]
+    return {"id": f"hevyapi:{w['id']}", "date": st.date().isoformat(), "start": st.strftime("%H:%M"),
+            "end_time": en.strftime("%H:%M") if en and en > st else None, "title": w.get("title") or "Workout",
+            "summary": strength.summarise(ex), "source": "hevy_api"}
 
 
 def _pages(path, field, params=None):
@@ -145,6 +164,7 @@ def sync(full=False):
             if ev.get("type") == "deleted" and ev.get("id"):
                 conn = db.get_db()
                 _forget(conn, ev["id"])
+                conn.execute("DELETE FROM strength_workouts WHERE id = ?", (f"hevyapi:{ev['id']}",))
                 conn.commit()
                 conn.close()
                 deleted += 1
@@ -165,6 +185,10 @@ def _sets(ex, kind):
     blank = {"type": "normal", "weight_kg": None, "reps": None, "distance_meters": None, "duration_seconds": None,
              "custom_metric": None, "rep_range": None}
     timed = re.match(r"\s*(\d+)\s*[×x]\s*(\d+)\s*(s|sec|secs|m)\b", ex["dose"])
+    if kind == "distance_duration":
+        if timed and timed[3] == "m":
+            return [{**blank, "distance_meters": int(timed[2])} for _ in range(int(timed[1]))]
+        return None
     if kind in ("duration", "short_distance_weight"):
         if not timed:
             return None
@@ -240,7 +264,7 @@ def push_plan():
     for w in range(2):
         for x in (plan.week_plan(monday + timedelta(days=7 * w)) or {}).get("days", []):
             s = x.get("strength")
-            if s and x["date"] >= today.isoformat() and s["kind"] not in nxt:
+            if s and not s.get("done") and x["date"] >= today.isoformat() and s["kind"] not in nxt:
                 nxt[s["kind"]] = (x["date"], s)
     try:
         saved = json.loads(db.get_setting("hevy_routines", "{}") or "{}")

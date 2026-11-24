@@ -24,6 +24,7 @@ function getCalColor(key) {
 
 // Which legend/colour bucket an Outlook event belongs to
 function eventColorKey(ev) {
+  if ((ev.categories || []).includes('George Runs Gym')) return 'gym';
   if (ev._activity || actByEventId[ev.id] || (ev.subject || '').startsWith('✅')) return 'done';
   if (isRunEvent(ev) && (sessionKinds[ev._calendar] || isLockedCalendar(ev._calendar))) return 'planned';
   if (sessionKinds[ev._calendar]) return sessionKinds[ev._calendar];

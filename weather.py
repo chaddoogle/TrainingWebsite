@@ -149,6 +149,9 @@ def set_kit(keys):
     return keys
 
 
+RAIN_JACKET_MAX = 10   # °C (feels like, after effort): above this the rain jacket stays at home
+
+
 def _layers_needed(t):
     """How many layers on top for a feels-like temperature (after effort adjustment)."""
     return 1 if t >= 7 else 2 if t >= 2 else 3 if t >= -3 else 4
@@ -159,10 +162,21 @@ def outfit(t, rain, wind, dark, uv, long_run, owned):
     gaps: kit that would help and you don't have."""
     extras, gaps = [], []
     need = _layers_needed(t)
+    # A rain jacket doesn't breathe: it runs much warmer than a running layer, so it's only for cold
+    # rain (below RAIN_JACKET_MAX) or as a wind layer when it's properly cold, and it counts as two layers.
     wet = rain and t < 15
     shell = "windproof" if "windproof" in owned and not wet else "rain_jacket" if "rain_jacket" in owned \
         else "windproof" if "windproof" in owned else "gilet" if "gilet" in owned else None
     want_shell = need >= 3 or wet or (wind and t < 12)
+    if shell == "rain_jacket" and want_shell and need < 3 and not (wet and t < RAIN_JACKET_MAX) and not (wind and t < 5):
+        alt = "windproof" if "windproof" in owned else "gilet" if "gilet" in owned else None
+        if alt:
+            shell = alt
+        else:
+            want_shell = False
+            extras.append("Rain jacket left at home: it runs too hot at this temperature" + (", you'll just get a bit wet" if wet else ""))
+            if wet:
+                gaps.append("a light, breathable running jacket for mild rain")
 
     # Inner layers, warmest-first choices for the base
     if t >= 18 and "vest" in owned:
@@ -174,7 +188,7 @@ def outfit(t, rain, wind, dark, uv, long_run, owned):
     else:
         base = "tshirt" if "tshirt" in owned else next(iter(owned & {"long_sleeve", "vest", "thermal"}), "tshirt")
     inner = [base]
-    n_inner = need - (1 if want_shell and shell else 0)
+    n_inner = need - (0 if not (want_shell and shell) else 2 if shell == "rain_jacket" else 1)
     while len(inner) < max(n_inner, 1):
         nxt = next((k for k in ("long_sleeve", "gilet", "thermal") if k in owned and k not in inner), None)
         if nxt is None and "tshirt" in owned:

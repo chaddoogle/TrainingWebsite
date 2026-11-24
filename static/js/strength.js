@@ -177,6 +177,7 @@ async function stUploadCsv(input) {
   input.value = '';
   if (!r.ok) { msg.textContent = r.error; return; }
   msg.textContent = `${r.format === 'hevy' ? 'Hevy' : 'Strong'}: imported ${r.added} sets${r.duplicates ? ` (${r.duplicates} already there)` : ''}.`
+    + (r.outlook && (r.outlook.added || r.outlook.replaced_planned) ? ` Added ${r.outlook.added + r.outlook.replaced_planned} workout(s) to Outlook.` : '')
     + (r.unknown.length ? ` Not rated: ${r.unknown.slice(0, 8).join(', ')}${r.unknown.length > 8 ? '…' : ''}` : '');
   loadStrength();
 }
