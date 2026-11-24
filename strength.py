@@ -650,7 +650,7 @@ def parse_csv(text):
         raise ValueError("This doesn't look like a Hevy or Strong export (no exercise column found).")
     rows, unknown = [], set()
     for r in reader:
-        key = match_exercise(r.get(ex))
+        key = lift_for_name(r.get(ex))
         if not key:
             if r.get(ex):
                 unknown.add(r[ex])
