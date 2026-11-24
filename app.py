@@ -23,6 +23,7 @@ import marathon
 import review
 import weather
 import gym_sync
+import intensity
 import run_sync
 import gyms
 import hevy
@@ -372,6 +373,7 @@ def api_activities():
         allrows = [dict(r) for r in conn.execute("SELECT * FROM activities WHERE type = 'Run' ORDER BY date DESC")]
         conn.close()
         mine = [r for r in shoes.annotate(allrows) if r["shoe_id"] == sid]
+        intensity.annotate(mine[offset:offset + limit])
         return jsonify({"activities": mine[offset:offset + limit], "total": len(mine)})
     if request.args.get("shoe_issues"):
         # Only runs with no shoe or a Strava/Garmin mismatch (Shoes card filter)
@@ -379,6 +381,7 @@ def api_activities():
         allrows = [dict(r) for r in conn.execute("SELECT * FROM activities WHERE type = 'Run' ORDER BY date DESC")]
         conn.close()
         bad = [r for r in shoes.annotate(allrows) if r["shoe_issue"]]
+        intensity.annotate(bad[offset:offset + limit])
         return jsonify({"activities": bad[offset:offset + limit], "total": len(bad)})
     rows = db.get_activities(limit=limit, offset=offset, activity_type=activity_type)
     for r in rows:
@@ -387,6 +390,7 @@ def api_activities():
             if src != "estimate":
                 r["relative_effort"], r["relative_effort_source"] = load, src
     shoes.annotate(rows)
+    intensity.annotate(rows)                    # quality / speed / easy / junk
     total = db.get_activity_count(activity_type=activity_type)
     return jsonify({"activities": rows, "total": total})
 
@@ -397,6 +401,7 @@ def run_page(activity_id):
     act = db.get_activity(activity_id)
     if not act:
         return redirect(url_for("running"))
+    intensity.annotate([act])
     return render_template("run.html", act=act)
 
 
@@ -807,6 +812,7 @@ def api_week():
                 if src != "estimate":
                     r["relative_effort"], r["relative_effort_source"] = load, src
             by_date[r["date"]]["runs"].append(r)
+    intensity.annotate([r for d in days for r in d["runs"]])
 
     for w in db.get_wellness_range(monday.isoformat(), end.isoformat()):
         by_date[w["date"]]["wellness"] = w
@@ -1209,7 +1215,7 @@ def api_pacing():
 def api_analysis():
     import analysis
     return jsonify({"ok": True, "zones": analysis.zones(int(request.args.get("weeks", 12))),
-                    "form": analysis.form(int(request.args.get("form_weeks", 26))), "mix": analysis.mix()})
+                    "form": analysis.form(int(request.args.get("form_weeks", 26))), "mix": analysis.mix(), "junk": analysis.junk()})
 
 
 @app.route("/api/plan/choice", methods=["POST", "DELETE"])

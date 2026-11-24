@@ -832,3 +832,14 @@ button.sleep-col, button.bal-col { background: none; border: none; padding: 0; f
 .pace-checks { display: flex; flex-wrap: wrap; gap: 0.6rem 1.4rem; margin: 0.4rem 0; }
 .pace-table { max-width: 520px; margin-top: 0.5rem; }
 .pace-table .pace-5k td { font-weight: 700; }
+
+/* Run kinds (intensity.run_kind) */
+.kind-badge { display: inline-block; font-size: 0.7rem; font-weight: 700; padding: 0.12rem 0.5rem; border-radius: 999px; margin-right: 0.35rem;
+  border: 1px solid transparent; white-space: nowrap; }
+.kind-quality { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); }
+.kind-speed { background: color-mix(in srgb, var(--warning) 18%, transparent); color: var(--warning); }
+.kind-easy { background: color-mix(in srgb, var(--success) 15%, transparent); color: var(--success); }
+.kind-junk { background: color-mix(in srgb, var(--danger) 18%, transparent); color: var(--danger); border-color: var(--danger); }
+.pill-junk { background: color-mix(in srgb, var(--danger) 18%, transparent) !important; color: var(--danger) !important; }
+.run-kind-line { margin: 0.3rem 0 0; font-size: 0.85rem; }
+.an-junk { font-size: 0.82rem; margin: 0.2rem 0; }

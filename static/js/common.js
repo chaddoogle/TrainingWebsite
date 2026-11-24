@@ -29,6 +29,15 @@ function grDate(str, opts) {
 }
 
 // Strava/Garmin-style activity card
+// Quality / speed / easy / junk (intensity.run_kind): junk = too fast for easy, too easy for quality
+const GR_KIND = {quality: 'Quality', speed: 'Speed', easy: 'Easy', junk: '⚠ Junk'};
+const GR_TYPE = {vo2: 'VO2 max', threshold: 'Threshold', tempo: 'Tempo'};
+function grKindBadge(a) {
+  if (!a.run_kind) return '';
+  const label = GR_KIND[a.run_kind] + (a.run_kind === 'quality' && GR_TYPE[a.run_type] ? ` · ${GR_TYPE[a.run_type]}` : '');
+  return `<span class="kind-badge kind-${grEsc(a.run_kind)}" title="${grEsc(a.run_kind_why || '')}">${grEsc(label)}</span>`;
+}
+
 function grRunCard(a) {
   const metrics = [
     ['Distance', `${a.distance_km}<small> km</small>`],
@@ -47,7 +56,7 @@ function grRunCard(a) {
         <div class="run-title">${a.id ? `<a href="/run/${a.id}" onclick="event.stopPropagation()" title="Splits, map, charts and weather">${grEsc(a.name)}</a>` : grEsc(a.name)}</div>
         <div class="run-sub">${when}</div>
       </div>
-      <span class="badge badge-${grEsc(a.source)}">${grEsc(a.source)}</span>
+      ${grKindBadge(a)}<span class="badge badge-${grEsc(a.source)}">${grEsc(a.source)}</span>
     </div>
     <div class="run-metrics">
       ${metrics.map(([l, v]) => `<div class="metric"><span class="metric-label">${l}</span><span class="metric-value">${v}</span></div>`).join('')}

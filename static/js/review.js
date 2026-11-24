@@ -19,7 +19,8 @@ function rvCard(w) {
       ${rvStat('Total load', `${w.load.total}`, `runs ${w.load.running} · ${grEsc(w.load_label || 'classes & gym')} ${w.load.martial_arts_and_gym}${w.chronic_load ? ` · <span title="Median of the ${w.usual_weeks} weeks with exercise in the 6 before this one (weeks off are ignored)">usual ${w.chronic_load}</span>` : ''}`)}
       ${rvStat('Time exercising', grHours(w.time.total_min), rvTimeSplit(w.time))}
       ${rvStat('Running', `${w.km} km`, `${w.runs} run${w.runs === 1 ? '' : 's'}${chg ? ' · ' + chg : ''}`)}
-      ${rvStat('Quality / easy', `${w.quality_runs} / ${w.easy_runs}`, `${w.quality_km} km quality${w.easy_avg_hr ? ` · easy avg ${w.easy_avg_hr} bpm` : ''}`)}
+      ${rvStat('Quality / easy', `${w.quality_runs} / ${w.easy_runs}`, `${w.quality_km} km quality${w.speed_runs ? ` · ${w.speed_runs} speed` : ''}${w.easy_avg_hr ? ` · easy avg ${w.easy_avg_hr} bpm` : ''}`)}
+      ${w.junk_runs ? rvStat('⚠ Junk runs', `${w.junk_runs}`, w.junk.map(j => `<a href="/run/${j.id}" title="${grEsc(j.why)}">${grEsc(j.name)}</a>`).join(' · ')) : ''}
       ${rvStat('Longest run', w.longest_km ? `${w.longest_km} km` : '—')}
       ${rvStat('Martial arts', `${w.sessions}`, `${w.sessions_hard} hard${w.session_rating ? ` · avg ${w.session_rating}/10` : ''}`)}
       ${rvStat('Strength', `${w.strength_days}`, 'sessions logged')}
