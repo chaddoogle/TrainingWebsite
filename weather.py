@@ -11,7 +11,7 @@ time for that weekday (median of your last 90 days of runs), otherwise 07:00.
 Conditions are averaged over the run's planned duration.
 
 Clothing rule of thumb: dress for about 10 °C warmer than it feels, because
-you heat up within a few minutes. Hard sessions run warmer still (+3 °C), and
+you heat up within a few minutes. Quality sessions run warmer still (+3 °C), and
 long runs (90 min+) get a note to carry a layer and fluids.
 """
 
@@ -259,7 +259,7 @@ def clothing(day, workout, start=None):
     rain = c["rain_chance"] >= 50 or c["rain_mm"] >= 1
     windy = c["wind"] >= 25
     top, bottoms, extras, gaps = outfit(effective, rain, windy, c["dark"], c["uv"], minutes >= 90, kit())
-    why = [f"Feels like {c['feels']:g}°C at {start}" + (" (hard session, so a layer lighter)" if hard else "")]
+    why = [f"Feels like {c['feels']:g}°C at {start}" + (" (quality session, so a layer lighter)" if hard else "")]
     if rain:
         why.append(f"{c['rain_chance']}% chance of rain")
     if windy:

@@ -12,7 +12,7 @@ conditioning intervals; in the final 2 weeks long runs are capped; the last
 5 days are easy/short and the day before is rest.
 
 Each week is laid out around your repeating Muay Thai / kickboxing / gym
-sessions: the long run goes on a weekend day away from hard sessions and easy
+sessions: the long run goes on a weekend day away from hard classes and easy
 runs fill the rest. Where the quality session goes depends on the training
 style (training_style.py): Conservative keeps it away from hard classes;
 Balanced/Aggressive put it on the same day as a hard class ("hard days hard,
@@ -145,6 +145,15 @@ def _hr(zone_lo, zone_hi=None):
     return f"{z[zone_lo]['low']}–{z[zone_hi]['high']} bpm"
 
 
+def _hr_reach(zone):
+    """Heart rate for hard reps: it lags, so go by pace and expect to reach the zone by each rep's end."""
+    hr = rd.hr_profile()
+    if not hr:
+        return None
+    z = {zn["zone"]: zn for zn in hr["zones"]}
+    return f"reach {z[zone]['low']}+ bpm by the end of each rep"
+
+
 def goal_seconds(ev):
     g = (ev or {}).get("goal_time")
     if not g:
@@ -157,7 +166,7 @@ def goal_seconds(ev):
 
 def predicted_seconds(p, dist):
     """Race-time prediction. For the marathon, use the tracker's blended estimate
-    (races, hard runs, Garmin, pace vs HR, with the marathon fade correction)
+    (races, quality runs, Garmin, pace vs HR, with the marathon fade correction)
     so the dashboard shows one number; plain Riegel from 5K fitness otherwise."""
     if dist >= 40:
         try:
@@ -187,10 +196,24 @@ def mp_block_km(weeks_left, long_km, phase):
     return sug._round_km(min(km, long_km * 0.5), 1.0) if km else 0
 
 
-def _workout(kind, km, z, p, phase, dist, mp_km=0, hard_runs=1):
-    w = _workout_base(kind, km, z, p, phase, dist, mp_km, hard_runs)
+def _workout(kind, km, z, p, phase, dist, mp_km=0, quality_runs=1):
+    w = _workout_base(kind, km, z, p, phase, dist, mp_km, quality_runs)
     if not w.get("steps"):
         w["steps"] = _steps(w, kind, km, z, p, phase, dist, mp_km)
+    return _timed(w, z)
+
+
+def _timed(w, z):
+    """The session's length from its steps (warm-up + reps + recoveries + cool-down), so the
+    Outlook event and clothing window fit the session — not the other way round."""
+    import workout_steps as ws
+    mins = ws.duration_min(w.get("steps"), sum(z["easy"]) / 2)
+    if mins:
+        w["duration_min"] = mins
+    if w.get("intensity") in ("vo2", "threshold", "tempo"):      # interval sessions: distance from the steps too
+        km = ws.distance_km(w.get("steps"), sum(z["easy"]) / 2)
+        if km:
+            w["distance_km"] = km
     return w
 
 
@@ -233,15 +256,17 @@ def _steps(w, kind, km, z, p, phase, dist, mp_km):
         block = sug._round_km(min(max(km * 0.5, 3), 10))
         wu, cd = ws.split_wu_cd(km, block)
         return [ws.step("warm", ws.km(wu), E), ws.step("work", ws.km(block), T, label="Tempo"), ws.step("cool", ws.km(cd), E)]
-    if t == "Club Run" and w.get("hard"):
+    if t == "Club Run" and w.get("club_label"):
         return [ws.step("warm", "10 min", E, label="Warm-up (jog to the hill)"),
-                ws.step("work", "the club session", "hard · follow the coach", label=w.get("club_label") or "Club session"),
+                ws.step("work", "the club session", "hard · follow the coach" if w.get("hard") else "fast and short, full recovery · follow the coach",
+                        label=w.get("club_label") or "Club session"),
                 ws.step("cool", "10 min", E)]
     return [ws.step("easy", ws.km(km), E, label="Club run" if t == "Club Run" else None)]
 
 
 # Each intensity's session, dose by phase: (reps, rep, recovery)
-VO2_DOSE = {"base": (6, "2 min", "2 min jog"), "build": (5, "3 min", "2 min 30 s jog"), "peak": (5, "1 km", "2 min jog")}
+# VO2 max: reps of ~3–5 min (heart rate takes ~2 min to climb), 15–20 min of work in all
+VO2_DOSE = {"base": (5, "3 min", "2 min jog"), "build": (5, "4 min", "2 min 30 s jog"), "peak": (5, "1 km", "2 min jog")}
 THR_DOSE = {"base": (3, "8 min", "2 min jog"), "build": (3, "10 min", "2 min jog"), "peak": (4, "10 min", "2 min jog")}
 TEMPO_MIN = {"base": 20, "build": 25, "peak": 30}
 
@@ -256,14 +281,14 @@ def _intensity_workout(kind, km, z, p, phase):
         steps = [ws.step("warm", "15 min", E), ws.step("work", rep, f"{I} · 3–5K effort", label="VO2 max", reps=reps, recovery=rec),
                  ws.step("cool", "10 min", E)]
         return {"type": "VO2 Max Intervals", "icon": "🔴", "distance_km": km, "hard": True, "intensity": "vo2",
-                "target_pace": I, "pace_sec_km": round(easy_mid * 0.9), "target_hr": _hr(5, 5), "effort": "Hard (8–9/10)",
+                "target_pace": I, "pace_sec_km": round(easy_mid * 0.9), "target_hr": _hr_reach(5), "effort": "Hard (8–9/10)",
                 "description": f"Warm up, {reps} × {rep} at 3–5K effort ({I}) with {rec}, cool down. ~{km} km.", "steps": steps}
     if kind == "threshold":
         reps, rep, rec = THR_DOSE[ph]
         steps = [ws.step("warm", "15 min", E), ws.step("work", rep, T, label="Threshold", reps=reps, recovery=rec),
                  ws.step("cool", "10 min", E)]
         return {"type": "Threshold Intervals", "icon": "🟠", "distance_km": km, "hard": True, "intensity": "threshold",
-                "target_pace": T, "pace_sec_km": round(easy_mid * 0.92), "target_hr": _hr(4, 4), "effort": "Comfortably hard (7–8/10)",
+                "target_pace": T, "pace_sec_km": round(easy_mid * 0.92), "target_hr": _hr_reach(4), "effort": "Comfortably hard (7–8/10)",
                 "description": f"Warm up, {reps} × {rep} at threshold ({T}) with {rec}, cool down. ~{km} km.", "steps": steps}
     mins = TEMPO_MIN[ph]
     steps = [ws.step("warm", "15 min", E), ws.step("work", f"{mins} min", T, label="Tempo, continuous"), ws.step("cool", "10 min", E)]
@@ -282,10 +307,12 @@ def _fast_finish(w, km, z, p, dist):
             "description": f"{km} km: easy for {km - fin:g} km, then the last {fin} km at {target}.",
             "why": f"Tempo is due — every intensity at least every 2 weeks, so the long run finishes at {target}",
             "steps": [ws.step("easy", ws.km(km - fin), _fmt_range(*z["long"]), label="Long run, easy"),
-                      ws.step("work", ws.km(fin), target, label="Fast finish")]}
+                      ws.step("work", ws.km(fin), target, label="Fast finish")],
+            "duration_min": ws.duration_min([ws.step("easy", ws.km(km - fin), _fmt_range(*z["long"])),
+                                             ws.step("work", ws.km(fin), target)], sum(z["easy"]) / 2)}
 
 
-def _workout_base(kind, km, z, p, phase, dist, mp_km=0, hard_runs=1):
+def _workout_base(kind, km, z, p, phase, dist, mp_km=0, quality_runs=1):
     easy = z["easy"]
     # Marathon pace: your goal pace if you've set a goal time, else predicted from fitness
     mp = p.get("goal_mp") or p["five_k_sec"] * (42.195 / 5) ** 1.06 / 42.195
@@ -323,11 +350,11 @@ def _workout_base(kind, km, z, p, phase, dist, mp_km=0, hard_runs=1):
         phase = "base"           # hills & strides
     # quality by phase
     if phase == "base":
-        return {"type": "Hills & Strides", "icon": "🟠", "distance_km": km, "hard": True,
+        return {"type": "Hills & Strides", "icon": "🟠", "distance_km": km, "hard": False, "intensity": "speed",
                 "target_pace": _fmt_range(*easy), "pace_sec_km": round(sum(easy) / 2), "target_hr": _hr(2),
                 "effort": "Moderate (6/10)",
                 "description": f"{km} km easy with 6–8 × 30 s uphill efforts and 6 × 20 s strides. Builds strength and form."}
-    if phase in ("build", "peak") and dist == 42.2 and hard_runs >= 2:
+    if phase in ("build", "peak") and dist == 42.2 and quality_runs >= 2:
         # Marathon pace lives in the long run, so midweek is threshold work
         reps = 3 if phase == "build" else 4
         rep_min = 8 if phase == "build" else 10
@@ -514,7 +541,7 @@ def week_plan(any_day=None):
         n = len(exam_days)
         summary["notes"].append(f"📚 {n} exam{'s' if n > 1 else ''} this week — lighter week, nothing hard the day before")
     elif deadline_days:
-        summary["notes"].append(f"📝 {len(deadline_days)} deadline{'s' if len(deadline_days) > 1 else ''} — hard runs kept off those days")
+        summary["notes"].append(f"📝 {len(deadline_days)} deadline{'s' if len(deadline_days) > 1 else ''} — quality runs kept off those days")
 
     # Injuries (this week and next — further out we assume it's settled)
     injury_level = "none"
@@ -535,11 +562,11 @@ def week_plan(any_day=None):
     free_days = [d for d in days if fight_days.get(d) not in ("rest", "race")]
     if injury_level == "stop":
         free_days = []
-    # Hard club runs (e.g. hill sprints) use one of the week's hard-run slots (training style)
-    n_club_hard = sum(1 for d, c in club_runs.items() if c.get("hard") and d in free_days)
-    hard_slots = max(st["hard_runs"] - n_club_hard, 0)
+    # A club run that's a quality session uses one of the week's quality slots; speed work (hill sprints) doesn't
+    n_club_quality = sum(1 for d, c in club_runs.items() if c.get("quality") and d in free_days)
+    quality_slots = max(st["quality_runs"] - n_club_quality, 0)
     quality_needed = (phase not in ("race",) and not any(v == "taper" for v in fight_days.values())
-                      and injury_level in ("none",) and hard_slots >= 1)
+                      and injury_level in ("none",) and quality_slots >= 1)
     import intensity
     rot = intensity.week_plan_types(monday)   # which quality type is due (every intensity every ~14 days)
     long_needed = (phase != "race" and long_km >= 6 and not summary.get("fight_week")
@@ -554,16 +581,16 @@ def week_plan(any_day=None):
     sport_sessions = sports.hook("plan_week", monday, event, phase, blocked) or []
     layout = _layout(free_days, sessions + [{"date": t["date"], "hard": t["hard"]} for t in sport_sessions], long_needed, quality_needed, n_easy,
                      club_days=[d for d in club_runs if d in free_days], avoid_hard=avoid_hard, cluster=cluster,
-                     club_hard={d for d, c in club_runs.items() if c.get("hard")})
+                     club_hard={d for d, c in club_runs.items() if c.get("quality")})   # only quality club runs are hard days
     mp_km = (mp_block_km(weeks_left, long_km, phase)
-             if dist == 42.2 and hard_slots >= 2 and long_needed and not summary.get("fight_conditioning")
+             if dist == 42.2 and quality_slots >= 2 and long_needed and not summary.get("fight_conditioning")
              and injury_level == "none" else 0)
     club_km = sum((club_runs[d]["km"] or p["typical_km"]) for d, r in layout.items() if r == "club")
 
     quality_km = sug._round_km(min(max(p["typical_km"] * 1.1, 6), 16 if dist == 42.2 else 12))
-    if dist == 42.2 and phase == "peak" and st["hard_runs"] < 2:
+    if dist == 42.2 and phase == "peak" and st["quality_runs"] < 2:
         quality_km = sug._round_km(min(max(vol * 0.25, 12), 20))   # marathon-pace runs need some length
-    elif dist == 42.2 and phase in ("build", "peak") and st["hard_runs"] >= 2:
+    elif dist == 42.2 and phase in ("build", "peak") and st["quality_runs"] >= 2:
         quality_km = sug._round_km(min(max(vol * 0.18, 10 if phase == "build" else 12), 16))  # threshold reps + WU/CD
     n_easy_days = sum(1 for v in layout.values() if v == "easy") or 1
     has_quality = "quality" in layout.values()
@@ -593,24 +620,37 @@ def week_plan(any_day=None):
             w.update(type="Club Run", icon="🥊", club=True, time_based=True, start_time=c["time"],
                      duration_min=round(km * CLUB_RUN_SEC_PER_KM / 60),   # a 5k club run = 30 min
                      description=f"{c['title']} at {c['time']} ({c['calendar']}) — fixed in your calendar, counts as one of this week's runs.")
-            if c.get("hard"):
-                w.update(hard=True, club_label=c.get("label"), intensity=c.get("intensity"), effort="Hard (8/10)", target_hr=_hr(4, 5),
-                         description=f"{c['title']} at {c['time']} ({c['calendar']}) — this week's quality session.")
-                w["why"] = (f"Your speed session this week ({(c.get('label') or 'club session').lower()} with the club) — "
-                            + ("the plan's other hard run is mid-week" if quality_needed else "the only hard run this week"))
+            if c.get("quality") or c.get("speed"):
+                q = bool(c.get("quality"))
+                w.update(hard=q, club_label=c.get("label"), intensity=c.get("intensity"),
+                         effort="Comfortably hard to hard (7–8/10)" if q else "Short, fast reps with full recovery — speed / power",
+                         description=f"{c['title']} at {c['time']} ({c['calendar']}) — this week's "
+                                     + ("quality session." if q else "speed / power work."))
+                if q:
+                    w["target_hr"] = _hr(4, 5)
+                w["why"] = (f"A quality session with the club ({(c.get('label') or 'club session').lower()})" if q else
+                            f"Speed work with the club ({(c.get('label') or 'club session').lower()}): short and sharp, not a quality "
+                            "session — no quality slot, no easy day needed after")
                 w["steps"] = _steps(w, "club", km, z, p, phase, dist, 0)
         elif fd == "taper" and role:
             w = _workout("shakeout", min(easy_km, 5), z, p, phase, dist)
         elif role == "long":
             w = _workout("long", long_km, z, p, phase, dist, mp_km=mp_km)
-            w["why"] = (f"Hard run #2: {mp_km:g} km at marathon pace, growing each week towards race day"
+            w["why"] = (f"Quality run #2: {mp_km:g} km at marathon pace, growing each week towards race day"
                         if mp_km else "Long run on the weekend, away from hard classes")
-            if not mp_km and rot["long_finish"] and long_km >= 8 and injury_level == "none" and phase not in ("race",):
+            long_quality = quality_slots >= 2 and quality_needed      # room for a quality long run every week
+            if not mp_km and (long_quality or rot["long_finish"]) and long_km >= 8 and injury_level == "none" and phase not in ("race",):
                 w = _fast_finish(w, long_km, z, p, dist)
+                if long_quality:
+                    w["hard"] = True
+                    w["effort"] = "Steady, then comfortably hard (6–7/10)"
+                    w["why"] = f"Quality session {st['quality_runs']} of {st['quality_runs']}: easy most of the way, then a fast finish at marathon pace"
+            elif mp_km:
+                w["hard"] = True
         elif role == "quality":
             due = rot["quality"][0]
             w = _workout("fight" if summary.get("fight_conditioning") else due, quality_km, z, p, phase, dist,
-                         hard_runs=st["hard_runs"])
+                         quality_runs=st["quality_runs"])
             last = rot["done"].get(due)
             today_hard = [x for x in sessions if x["date"] == d and x["hard"]]
             if today_hard and cluster:
@@ -634,7 +674,7 @@ def week_plan(any_day=None):
                 w["description"] += " Exam day — keep it short and relaxed, or skip it."
             prev_d = (date.fromisoformat(d) - timedelta(days=1)).isoformat()
             if (any(x["date"] == prev_d and x["hard"] for x in sessions) or layout.get(prev_d) in ("quality", "long")
-                    or (layout.get(prev_d) == "club" and (club_runs.get(prev_d) or {}).get("hard"))):
+                    or (layout.get(prev_d) == "club" and (club_runs.get(prev_d) or {}).get("quality"))):
                 w["why"] = "Easy because yesterday was hard: genuinely easy, so the hard days can be hard"
             else:
                 w["why"] = "Easy volume: most of your running should feel like this"
@@ -679,19 +719,21 @@ def week_plan(any_day=None):
                                    + ((x["workout"] or {}).get("type") or "rest day").lower()}
             x["rest"] = False
     summary["days"] = out_days
-    n_hard = sum(1 for x in out_days if x["workout"] and x["workout"].get("hard"))
+    n_quality = sum(1 for x in out_days if x["workout"] and x["workout"].get("hard"))   # workout["hard"] = a quality session
     planned_total = round(sum(x["workout"]["distance_km"] for x in out_days if x["workout"]), 1)
     if summary.get("fight_week") or any(v == "taper" for v in fight_days.values()):
         vol_why = "Fight taper: short, easy runs so you're fresh and making weight"
     summary["why"].insert(0, f"{planned_total} km planned. {vol_why}")
-    if n_hard:
-        summary["why"].append(f"{n_hard} hard run{'s' if n_hard != 1 else ''} this week"
+    if n_quality:
+        summary["why"].append(f"{n_quality} quality run{'s' if n_quality != 1 else ''} this week"
                               + (", paired with hard classes where possible" if cluster else "")
                               + (" (a 2nd, marathon pace in the long run, starts in the build phase)"
-                                 if st["hard_runs"] >= 2 and n_hard < 2 and dist == 42.2 and phase == "base" else ""))
-    summary["hard_runs"] = n_hard
-    # Every intensity every ~2 weeks: what's done (your runs) and what this week plans
+                                 if st["quality_runs"] >= 2 and n_quality < 2 and dist == 42.2 and phase == "base" else ""))
+    summary["quality_runs"] = n_quality
+    # Every intensity every ~2 weeks: what's done (your runs) and what this week plans (this week only)
     try:
+        if not (monday <= date.today() < monday + timedelta(days=7)):
+            raise StopIteration
         mix = intensity.mix()
         planned = {x["workout"].get("intensity") or ("speed" if x["workout"].get("club_label") else None): x["date"]
                    for x in out_days if x["workout"] and x["date"] >= date.today().isoformat()}
@@ -705,6 +747,8 @@ def week_plan(any_day=None):
                 parts.append(f"✗ {m['label']} due")
         summary["intensity_mix"] = mix
         summary["why"].append("Last 2 weeks: " + " · ".join(parts))
+    except StopIteration:
+        pass
     except Exception as e:
         print(f"[intensity] {e}")
     if not long_needed:

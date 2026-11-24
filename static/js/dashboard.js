@@ -307,7 +307,7 @@ async function renderDayDetail(dateStr) {
   if ((d.uni || []).length) {
     html += `<div class="day-section"><div class="eyebrow">Uni</div>` + d.uni.map(u => `
       <div class="day-row"><div><strong>${u.kind === 'exam' ? '📚' : '📝'} ${grEsc(u.title)}</strong>
-      <div class="muted" style="font-size:0.8rem;">${u.time ? grEsc(u.time) : 'All day'} · ${u.kind === 'exam' ? 'Exam — nothing hard today or the day before' : 'Deadline — hard runs kept off today'}</div></div></div>`).join('') + `</div>`;
+      <div class="muted" style="font-size:0.8rem;">${u.time ? grEsc(u.time) : 'All day'} · ${u.kind === 'exam' ? 'Exam — nothing hard today or the day before' : 'Deadline — quality runs kept off today'}</div></div></div>`).join('') + `</div>`;
   }
   html += `<div class="day-cols"><div class="day-col">`;
   // ── Run: what you ran, else the plan as steps, your calendar slot, and other options folded away
@@ -854,7 +854,7 @@ async function loadMarathon() {
     backgroundColor: v(MT_COLORS[key] || '--accent'), spanGaps: true, tension: 0.3, borderWidth: 1.5, pointRadius: 2, ...extra});
   const ds = [{label: 'Best estimate', data: d.trend.map(t => t.best), borderColor: v('--accent'), backgroundColor: v('--accent'),
                borderWidth: 3, tension: 0.3, spanGaps: true, pointRadius: 3}];
-  for (const [k, l] of [['races', 'Races'], ['hard', 'Hard runs'], ['hr', 'Pace vs HR']])
+  for (const [k, l] of [['races', 'Races'], ['hard', 'Quality runs'], ['hr', 'Pace vs HR']])
     if (d.trend.some(t => t[k])) ds.push(line(k, l, {borderDash: [4, 3]}));
   if (d.goal) ds.push({label: `Goal ${d.goal.time.replace(/:00$/, '')}`, data: d.trend.map(() => d.goal.seconds),
                        borderColor: v('--success'), borderWidth: 1.5, pointRadius: 0, borderDash: [2, 3]});

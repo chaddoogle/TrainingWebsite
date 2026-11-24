@@ -48,3 +48,73 @@ def text(steps):
         r = f" ({s['recovery']})" if s.get("recovery") else ""
         out.append(f"{rep}{s['amount']} {s['label'].lower() if not rep else ''}".strip() + t + r)
     return " · ".join(out)
+
+
+def _secs(amount, pace):
+    """Seconds for an amount like '15 min', '30 s', '2 min 30 s', '3 km', '800 m' (distances at `pace` s/km)."""
+    import re
+    a = (amount or "").lower()
+    m = re.fullmatch(r"\s*(\d+(?:\.\d+)?)\s*min(?:\s*(\d+)\s*s)?\s*", a)
+    if m:
+        return float(m[1]) * 60 + float(m[2] or 0)
+    m = re.fullmatch(r"\s*(\d+(?:\.\d+)?)\s*s\s*", a)
+    if m:
+        return float(m[1])
+    m = re.fullmatch(r"\s*(\d+(?:\.\d+)?)\s*km\s*", a)
+    if m:
+        return float(m[1]) * pace
+    m = re.fullmatch(r"\s*(\d+(?:\.\d+)?)\s*m\s*", a)
+    if m:
+        return float(m[1]) / 1000 * pace
+    return None
+
+
+def _pace_of(target, default):
+    """Middle of a pace like '5:28–5:58 /km' or '4:00 /km', else default."""
+    import re
+    ps = [int(m[0]) * 60 + int(m[1]) for m in re.findall(r"(\d+):(\d{2})", target or "")]
+    return sum(ps[:2]) / len(ps[:2]) if ps else default
+
+
+def duration_min(steps, easy_pace):
+    """Minutes the whole session takes, summed from its steps (reps × (rep + recovery)), or None
+    if a step has no length (e.g. "the club session")."""
+    import re
+    total = 0.0
+    for s in steps or []:
+        pace = _pace_of(s.get("target"), easy_pace)
+        one = _secs(s.get("amount"), pace)
+        if one is None:
+            return None
+        reps = s.get("reps")
+        n = (sum(int(x) for x in str(reps).split("–")) / len(str(reps).split("–"))) if reps else 1
+        rec = 0.0
+        if s.get("recovery"):
+            r = re.match(r"\s*([\d.]+\s*(?:min(?:\s*\d+\s*s)?|s|km|m))\b", s["recovery"])
+            rec = _secs(r[1], easy_pace) if r else None
+            if rec is None:     # "jog back down" / "walk back": about the rep's own time
+                rec = one * (1.5 if "walk" in s["recovery"] else 1.2)
+        total += n * one + max(n - 1, 0) * rec
+    return round(total / 60)
+
+
+def distance_km(steps, easy_pace):
+    """Kilometres the session covers, from its steps (timed blocks at their pace, recoveries at
+    easy pace), or None if a step has no length."""
+    import re
+    total = 0.0
+    for s in steps or []:
+        pace = _pace_of(s.get("target"), easy_pace)
+        one = _secs(s.get("amount"), pace)
+        if one is None:
+            return None
+        reps = s.get("reps")
+        n = (sum(int(x) for x in str(reps).split("–")) / len(str(reps).split("–"))) if reps else 1
+        km = one / pace
+        rec_km = 0.0
+        if s.get("recovery"):
+            r = re.match(r"\s*([\d.]+\s*(?:min(?:\s*\d+\s*s)?|s|km|m))\b", s["recovery"])
+            sec = _secs(r[1], easy_pace) if r else one * 1.2
+            rec_km = (sec or 0) / (easy_pace * (1.25 if "jog" in s["recovery"] else 1.0))
+        total += n * km + max(n - 1, 0) * rec_km
+    return round(total * 2) / 2

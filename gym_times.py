@@ -10,7 +10,7 @@ usual bedtime (from Garmin sleep), within 06:00–22:00.
 
 What makes a good slot:
   A · Power & strength (heavy, explosive): ideally 6+ h after the day's run, else straight
-      after it; never in the few hours before a hard run or hard class, which it would blunt.
+      after it; never in the few hours before a quality run or hard class, which it would blunt.
   B · Injury-proofing: away from the run (not just before it), anywhere else is fine.
 Ties go to your usual time of day for training (evenings on weekdays, late morning at weekends).
 """
@@ -141,7 +141,7 @@ def suggest(day, entry, sessions):
             gap_before = a - e             # gym finishes this long before it starts
             gap_after = t - b              # gym starts this long after it ends
             if hard and 0 <= gap_before < 4 * 60:
-                s += 40 - gap_before / 6   # don't blunt a hard run / class
+                s += 40 - gap_before / 6   # don't blunt a quality run / hard class
             if is_run and 0 <= gap_before < 3 * 60:
                 s += 15                    # legs fresh for the run
         if run and kind == "A":

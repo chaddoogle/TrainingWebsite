@@ -231,3 +231,12 @@ async function savePlanOutlook() {
     body: JSON.stringify({enabled: on})})).json();
   document.getElementById('planOutlookMsg').textContent = r.ok ? (on ? 'On — updated at the next sync.' : 'Off — existing events stay.') : (r.error || 'Could not save');
 }
+
+async function saveFinishBy() {
+  const finish_by = {};
+  document.querySelectorAll('.finish-by').forEach(i => { if (i.value) finish_by[i.dataset.wd] = i.value; });
+  const r = await (await fetch('/api/settings/run-finish-by', {method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({finish_by})})).json();
+  const c = r.calendar || {};
+  document.getElementById('finishByMsg').textContent = r.ok ? 'Saved' + (c.updated ? ` — ${c.updated} run event(s) moved in Outlook.` : '.') : (r.error || 'Could not save');
+}

@@ -22,9 +22,9 @@ RUNNING_PARTS = {"foot", "ankle", "achilles", "shin", "calf", "knee", "hamstring
 LEVELS = ["none", "return", "caution", "reduce", "stop"]
 LEVEL_TEXT = {
     "stop": "No running until the pain settles — rest or low-impact (bike, swim, mobility).",
-    "reduce": "Easy runs only, shorter, and no long or hard runs.",
-    "caution": "Easy running is fine; skip hard sessions.",
-    "return": "Coming back: a lighter week with no hard sessions.",
+    "reduce": "Easy runs only, shorter, and no long or quality runs.",
+    "caution": "Easy running is fine; skip quality sessions.",
+    "return": "Coming back: a lighter week with no quality sessions.",
 }
 
 

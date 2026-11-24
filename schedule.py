@@ -112,6 +112,8 @@ def projected_club_runs(start, end):
         kind = sports.hook("club_run_kind", s.get("subject"), default=None) or {}
         for d in _occurrences(s, start, end):
             out.append({"date": d.isoformat(), "time": st.strftime("%H:%M"), "title": s.get("subject"),
-                        "calendar": s["calendar"], "km": km, "hard": bool(kind.get("hard")),
+                        "calendar": s["calendar"], "km": km,
+                        "quality": bool(kind.get("quality") or kind.get("hard")),
+                        "speed": bool(kind.get("intensity")) and not (kind.get("quality") or kind.get("hard")),
                         "label": kind.get("label"), "intensity": kind.get("intensity")})
     return out

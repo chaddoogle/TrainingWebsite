@@ -222,7 +222,7 @@ def _from_hard_runs(end, weekly_km, runs, hr):
     preds.sort(key=lambda x: x[0])
     top = preds[:2]
     r = top[0][1]
-    return {"key": "hard", "label": "Hard training runs", "seconds": sum(p for p, _ in top) / len(top),
+    return {"key": "hard", "label": "Quality training runs", "seconds": sum(p for p, _ in top) / len(top),
             "weight": 1.0 if len(top) > 1 else 0.7,
             "from": f"{r['name']} · {r['distance_km']:g} km in {_short(r['duration_sec'])} on {_day(r['date'])}"
                     + (" and 1 more" if len(top) > 1 else "")}

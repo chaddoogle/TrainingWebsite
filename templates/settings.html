@@ -241,6 +241,16 @@
   <h2 class="card-title">&#128197; Plan in Outlook</h2>
   <label class="kit-item" style="display:inline-flex;"><input type="checkbox" id="planOutlook" {% if plan_to_outlook %}checked{% endif %} onchange="savePlanOutlook()"> Put planned runs in my Outlook calendar</label>
   <p style="color:var(--text-muted); margin:0.5rem 0 0.8rem; font-size:0.85rem;">This week and next. A run event you already have that day is updated to the planned run (or the one you picked on Today), with the steps in the description; otherwise one is added at your usual time. Move them freely — the time stays yours. <span id="planOutlookMsg"></span></p>
+  <div style="margin:0 0 0.9rem;">
+    <div class="eyebrow">Finish runs by</div>
+    <div style="display:flex; flex-wrap:wrap; gap:0.5rem 0.9rem; font-size:0.85rem;">
+      {% for wd in range(7) %}<label class="kit-item" style="display:inline-flex; gap:0.3rem; align-items:center;">{{ ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'][wd] }}
+        <input type="time" class="finish-by" data-wd="{{ wd }}" value="{{ run_finish_by.get(wd, '') }}" style="width:7rem;"></label>{% endfor %}
+    </div>
+    <button class="btn btn-ghost btn-sm" style="margin-top:0.4rem;" onclick="saveFinishBy()">Save</button>
+    <span id="finishByMsg" class="muted" style="font-size:0.82rem;"></span>
+    <p class="muted" style="font-size:0.8rem; margin:0.3rem 0 0;">A run that day starts early enough to be over by then (e.g. before a class); leave blank for no limit.</p>
+  </div>
   <h3 style="font-size:0.95rem; margin:0.4rem 0;">&#127947; Gym sessions</h3>
   <label class="kit-item" style="display:inline-flex;"><input type="checkbox" id="gymOutlook" {% if gym_to_outlook %}checked{% endif %} onchange="saveGymOutlook()"> Add planned strength sessions to my Outlook calendar</label>
   <p style="color:var(--text-muted); margin:0.5rem 0 0; font-size:0.85rem;">This week and next, at the suggested gym time, whenever the app syncs with Outlook. Move or delete them in Outlook and the app leaves them alone. <span id="gymOutlookMsg"></span></p>

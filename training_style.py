@@ -4,14 +4,16 @@ Training style: how hard the plan, the daily suggestions and readiness push.
 Set in Settings (user_settings key "training_style"); "balanced" by default.
 
   conservative  the original rules: every Muay Thai class of an hour or more
-                counts as hard and blocks hard running that day and the next,
-                one hard run a week, readiness "Ready" at 75+.
-  balanced      hard days hard, easy days easy: hard runs go on the same day
+                counts as hard and blocks quality running that day and the next,
+                one quality run a week, readiness "Ready" at 75+.
+  balanced      hard days hard, easy days easy: quality runs go on the same day
                 as a hard class (run AM, class PM), so the days in between stay
                 genuinely easy. A class only counts as hard if you rate it 7+
-                (or it's long enough to score 90+). Two hard runs a week
-                (quality session + marathon-pace block in the long run).
-  aggressive    as balanced, but a hard run is also fine the day after a hard
+                (or it's long enough to score 90+). Two quality sessions a week:
+                a mid-week quality run and a quality long run (fast finish, or a
+                marathon-pace block from the build phase), plus speed work (club
+                hill sprints), which isn't a quality session.
+  aggressive    as balanced, but a quality run is also fine the day after a hard
                 class, a bit more volume, and lower readiness thresholds.
 """
 
@@ -20,27 +22,27 @@ import database as db
 STYLES = {
     "conservative": {
         "label": "Conservative",
-        "desc": "Cautious: martial arts blocks hard runs that day and the next, one hard run a week.",
+        "desc": "Cautious: martial arts blocks quality runs that day and the next, one quality run a week.",
         "marathon_peak_km": 50, "peak_cap_km": 70, "weekly_growth": 1.10,
-        "hard_runs": 1,
+        "quality_runs": 1,
         "hard_re": 55, "hard_rating": None,          # RE 55+ = hard (Sessions tracker "Hard")
         "same_day_hard_ok": False, "day_after_hard_ok": False,
         "ready": 75, "low": 50,
     },
     "balanced": {
         "label": "Balanced",
-        "desc": "Hard days hard, easy days easy: hard runs share a day with hard classes, two hard runs a week.",
+        "desc": "Hard days hard, easy days easy: two quality sessions a week (mid-week + a fast-finish long run), plus speed work.",
         "marathon_peak_km": 60, "peak_cap_km": 75, "weekly_growth": 1.12,
-        "hard_runs": 2,
+        "quality_runs": 2,
         "hard_re": 90, "hard_rating": 7,             # rated 7+/10, or a long class scoring 90+
         "same_day_hard_ok": True, "day_after_hard_ok": "if_ready",
         "ready": 65, "low": 45,
     },
     "aggressive": {
         "label": "Aggressive",
-        "desc": "More volume, hard runs allowed the day after a hard class, lower readiness bar.",
+        "desc": "More volume, quality runs allowed the day after a hard class, lower readiness bar; two quality sessions a week plus speed work.",
         "marathon_peak_km": 68, "peak_cap_km": 85, "weekly_growth": 1.15,
-        "hard_runs": 2,
+        "quality_runs": 2,
         "hard_re": 100, "hard_rating": 8,
         "same_day_hard_ok": True, "day_after_hard_ok": True,
         "ready": 58, "low": 40,

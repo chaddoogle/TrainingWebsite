@@ -36,8 +36,9 @@ A plugin is a package with any of these (all optional):
   after_garmin_sync() extra Garmin work after the runs sync; returns number added
   class_factor(kind)  how much a class of this kind counts vs a run (1.0 = same)
   classify_event(subject)  event type for an Outlook event title, or None
-  club_run_kind(title)     {"hard": bool, "label", "intensity"} for a club run in a class calendar
-                           (hard ones count as the week's quality session), or None
+  club_run_kind(title)     {"quality": bool, "label", "intensity"} for a club run in a class calendar, or None.
+                           "quality" = a quality session (uses a quality slot, a hard day); an
+                           intensity alone (e.g. "speed") just counts in the 14-day mix
   daily_loads(since)  {date: {"load", "minutes", "hard": [kinds]}} extra training load
   plan_week(monday, event, phase, blocked)  extra planned sessions for a week
   scale_run(vols, longs, event)             adjust the running build for an event
