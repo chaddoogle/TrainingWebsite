@@ -174,3 +174,52 @@ async function hevyCsv(f) {
       + ' <a href="/strength">See Strength</a>';
   } catch (e) { msg.textContent = 'Could not import that file'; }
 }
+
+let GR_GYMS = [], GR_EQUIP = [];
+
+async function gymLoad() {
+  if (!document.getElementById('gymList')) return;
+  const r = await (await fetch('/api/settings/gyms')).json();
+  GR_GYMS = r.gyms; GR_EQUIP = r.equipment;
+  gymRender();
+}
+
+function gymCollect() {
+  GR_GYMS = [...document.querySelectorAll('.gym-edit')].map(el => ({
+    name: el.querySelector('.gym-name').value,
+    equipment: [...el.querySelectorAll('input[type=checkbox]:checked')].map(c => c.value)}));
+}
+
+function gymRender() {
+  document.getElementById('gymList').innerHTML = !GR_GYMS.length ? '<p class="muted" style="font-size:0.85rem;">No gyms yet.</p>'
+    : GR_GYMS.map((g, i) => `<div class="gym-edit">
+      <div style="display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap;">
+        <input class="gym-name" value="${grEsc(g.name)}" placeholder="Gym name" style="flex:1; min-width:10rem;">
+        ${i === 0 ? '<span class="chip">default</span>' : `<button class="btn btn-ghost btn-sm" onclick="gymMove(${i})">Make default</button>`}
+        <button class="btn btn-ghost btn-sm" onclick="gymDelete(${i})" title="Remove">&#128465;</button>
+      </div>
+      <div class="gym-equip">${GR_EQUIP.map(([k, l]) => `<label class="kit-item"><input type="checkbox" value="${k}" ${g.equipment.includes(k) ? 'checked' : ''}> ${grEsc(l)}</label>`).join('')}</div>
+    </div>`).join('');
+}
+
+function gymAdd() {
+  gymCollect();
+  GR_GYMS.push({name: GR_GYMS.length ? '' : 'My gym', equipment: GR_GYMS.length ? [] : GR_EQUIP.map(([k]) => k)});
+  gymRender();
+}
+
+function gymDelete(i) { gymCollect(); GR_GYMS.splice(i, 1); gymRender(); }
+
+function gymMove(i) { gymCollect(); GR_GYMS.unshift(GR_GYMS.splice(i, 1)[0]); gymRender(); }
+
+async function gymSave() {
+  gymCollect();
+  const msg = document.getElementById('gymMsg');
+  const r = await (await fetch('/api/settings/gyms', {method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({gyms: GR_GYMS})})).json();
+  if (!r.ok) { msg.textContent = r.error || 'Could not save'; return; }
+  GR_GYMS = r.gyms; gymRender();
+  msg.textContent = 'Saved — the plan uses it from now on.';
+}
+
+gymLoad();

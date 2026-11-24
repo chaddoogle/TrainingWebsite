@@ -196,6 +196,20 @@ function selectDay(dateStr) {
 
 function fmtSleep(sec) { if (!sec) return null; const h = Math.floor(sec/3600), m = Math.round((sec%3600)/60); return `${h}h ${String(m).padStart(2,'0')}m`; }
 
+function gymPicker(st, dateStr) {
+  const names = (weekData && weekData.gyms) || [];
+  const notes = (st.gym_notes || []).map(n => `<div class="plan-line muted" style="font-size:0.8rem;">↺ ${grEsc(n)}</div>`).join('');
+  if (names.length < 2) return st.gym ? `<div class="plan-line muted" style="font-size:0.82rem;">At ${grEsc(st.gym)}</div>${notes}` : notes;
+  return `<div class="plan-line" style="font-size:0.85rem;">At <select onchange="setSessionGym('${dateStr}', '${st.kind}', this.value)">
+    ${names.map(n => `<option value="${grEsc(n)}"${n === st.gym ? ' selected' : ''}>${grEsc(n)}</option>`).join('')}</select></div>${notes}`;
+}
+
+async function setSessionGym(dateStr, kind, gym) {
+  await fetch('/api/strength/gym', {method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({date: dateStr, kind, gym})});
+  loadWeek();
+}
+
 async function renderDayDetail(dateStr) {
   const d = weekData.days.find(x => x.date === dateStr); if (!d) return;
   const el = document.getElementById('dayDetail');
@@ -278,7 +292,7 @@ async function renderDayDetail(dateStr) {
     const st = d.plan_strength;
     html += `<div class="day-section"><div class="eyebrow">Strength</div>
       <div class="sug-mini"><div style="font-weight:700;">${st.icon} ${grEsc(st.type)} <span class="muted" style="font-weight:400;">· ~${st.duration_min} min</span></div>
-        ${gymTimeLine(st.gym_time)}
+        ${gymTimeLine(st.gym_time)}${gymPicker(st, dateStr)}
         <ul class="st-plan-list">${st.exercises.map(e => `<li><strong>${grEsc(e.name)}</strong> — ${grEsc(e.dose)}${e.target ? ` <span class="st-target" title="${grEsc(e.target.rule)}">· ${grEsc(e.target.target.text)}</span>` : ''}</li>`).join('')}</ul>
         <p class="plan-desc" style="margin:0.3rem 0 0;">${grEsc(st.description)}</p>${whyLine(st.why)}
         <a href="/strength" class="btn btn-ghost btn-sm">Log it in Strength →</a></div></div>`;
