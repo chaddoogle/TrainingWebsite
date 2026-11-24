@@ -26,6 +26,9 @@ A plugin is a package with any of these (all optional):
   EVENTS_TITLE / SYNC_LABEL / TIME_LABEL   wording on the Events tab, sync steps, review
   SETTINGS_TEMPLATE   template included on the Settings page
   SETTINGS_SCRIPTS    JS files loaded on the Settings page
+  STRENGTH_LIBRARY    extra exercises for strength_plan (same tuple shape as strength_plan.LIBRARY)
+  STRENGTH_SLOTS      {"A": [(slot, [exercise names], anchored)], "B": [...]} replacing strength_plan.SLOTS
+  STRENGTH_SESSIONS   {"A": {"title", "description", "minutes"}, "B": {...}} session wording
   blueprint           a Flask Blueprint named "sport" (pages, API, templates/, static/)
   init()              create tables etc. at start-up
   settings_context()  extra variables for the Settings template

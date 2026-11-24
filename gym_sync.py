@@ -38,7 +38,7 @@ def is_gym_event(ev):
 
 
 def _title(s):
-    return f"🏋️ Gym · {s['type']}"
+    return f"🏋️ Gym · {s['type']}" + (f" @ {s['gym']}" if s.get("gym") else "")
 
 
 def _description(s):

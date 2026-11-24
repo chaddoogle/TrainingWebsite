@@ -25,32 +25,7 @@ import database as db
 
 BASE = "https://api.hevyapp.com/v1"
 
-# Plan exercise → (Hevy exercise template id, Hevy exercise type). Ids are Hevy's built-in ones.
-TEMPLATES = {
-    "Box jumps": ("56092DD1", "reps_only"),
-    "Trap-bar deadlift": ("B923B230", "weight_reps"),
-    "Rear-foot-elevated split squat": ("0F24286A", "weight_reps"),
-    "Push press": ("542F3CD5", "weight_reps"),
-    "Weighted pull-ups": ("729237D1", "bodyweight_weighted"),
-    "Single-leg RDL": ("937292AB", "weight_reps"),
-    "Bent-knee calf raise (soleus)": ("062AB91A", "weight_reps"),
-    "Nordic hamstring curl": ("108D7A14", "reps_only"),
-    "Pallof press": ("CC55119B", "weight_reps"),
-    "Neck harness / band neck work": ("22FEDCA4", "reps_only"),
-    "Hip thrust": ("D57C2EC7", "weight_reps"),
-    "Leg press": ("C7973E0E", "weight_reps"),
-    "Landmine press": ("1837BA23", "weight_reps"),
-    "Glute bridge": ("CDA23948", "reps_only"),
-    "Back extension": ("4F5866F8", "reps_only"),
-    "Front squat": ("5046D0A9", "weight_reps"),
-    "Standing calf raise": ("E53CCBE5", "weight_reps"),
-    "Ab wheel rollout": ("99D5F10E", "reps_only"),
-    "Chest-supported row": ("914F3A96", "weight_reps"),
-    "Dumbbell bench press": ("3601968B", "weight_reps"),
-    "Weighted dips": ("10347BAC", "bodyweight_weighted"),
-    "Chin-ups": ("29083183", "reps_only"),
-    "Farmer's carry": ("50C613D0", "short_distance_weight"),
-}
+# Plan exercise → (Hevy template id, Hevy type): strength_plan.hevy_templates() (Hevy's built-in ids).
 
 
 def api_key():
@@ -185,7 +160,20 @@ def sync(full=False):
 # ── Plan → routines ───────────────────────────────────────────────────────────
 
 def _sets(ex, kind):
+    import re
     import strength
+    blank = {"type": "normal", "weight_kg": None, "reps": None, "distance_meters": None, "duration_seconds": None,
+             "custom_metric": None, "rep_range": None}
+    timed = re.match(r"\s*(\d+)\s*[×x]\s*(\d+)\s*(s|sec|secs|m)\b", ex["dose"])
+    if kind in ("duration", "short_distance_weight"):
+        if not timed:
+            return None
+        n, v, unit = int(timed[1]), int(timed[2]), timed[3]
+        if kind == "duration" and unit != "m":
+            return [{**blank, "duration_seconds": v} for _ in range(n)]
+        if kind == "short_distance_weight" and unit == "m":
+            return [{**blank, "distance_meters": v} for _ in range(n)]
+        return None
     parsed = strength.parse_dose(ex["dose"])
     if not parsed:
         return None
@@ -194,19 +182,16 @@ def _sets(ex, kind):
     weight = t.get("weight_kg") if kind in ("weight_reps", "bodyweight_weighted") else None
     if kind == "bodyweight_weighted" and weight is None:
         weight = 0
-    reps = t.get("reps") or lo
-    s = {"type": "normal", "weight_kg": weight, "reps": reps, "distance_meters": None, "duration_seconds": None,
-         "custom_metric": None, "rep_range": {"start": lo, "end": hi} if hi != lo else None}
-    if kind == "short_distance_weight":
-        s.update(reps=None, rep_range=None, distance_meters=hi)
-    return [dict(s) for _ in range(n)]
+    return [{**blank, "weight_kg": weight, "reps": t.get("reps") or lo,
+             "rep_range": {"start": lo, "end": hi} if hi != lo else None} for _ in range(n)]
 
 
 def routine_for(day, s, app_name):
     """Hevy routine body for a planned strength session."""
+    import strength_plan
     exercises, extra = [], []
     for ex in s.get("exercises") or []:
-        tpl = TEMPLATES.get(ex["name"])
+        tpl = strength_plan.hevy_templates().get(ex["name"])
         sets = _sets(ex, tpl[1]) if tpl else None
         if not sets:
             extra.append(f"• {ex['name']} — {ex['dose']}")
@@ -214,7 +199,8 @@ def routine_for(day, s, app_name):
         note = ex["dose"] + (f" · target {ex['target']['target']['text']} ({ex['target']['rule']})" if ex.get("target") else "")
         exercises.append({"exercise_template_id": tpl[0], "superset_id": None, "rest_seconds": 150 if s["kind"] == "A" else 75,
                           "notes": note, "sets": sets})
-    notes = f"Planned for {date.fromisoformat(day).strftime('%a %d %b')}. {s.get('description') or ''}"
+    at = f" at {s['gym']}" if s.get("gym") else ""
+    notes = f"Planned for {date.fromisoformat(day).strftime('%a %d %b')}{at}. {s.get('description') or ''}"
     if extra:
         notes += "\n\nAlso (not in Hevy's exercise list):\n" + "\n".join(extra)
     if s.get("why"):

@@ -243,6 +243,18 @@
   <p style="color:var(--text-muted); margin:0.5rem 0 0; font-size:0.85rem;">This week and next, at the suggested gym time, whenever the app syncs with Outlook. Move or delete them in Outlook and the app leaves them alone. <span id="gymOutlookMsg"></span></p>
 </div>
 
+<!-- Gyms -->
+<div class="card">
+  <h2 class="card-title">&#127968; Gyms</h2>
+  <p style="color:var(--text-muted); margin:0 0 0.6rem; font-size:0.85rem;">Tick what each gym has and the planned strength sessions only use that. The first gym is the default; pick another for a session on its day card on Today. With no gyms here, any equipment is assumed.</p>
+  <div id="gymList"></div>
+  <div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.6rem;">
+    <button class="btn btn-ghost btn-sm" onclick="gymAdd()">+ Add a gym</button>
+    <button class="btn btn-primary btn-sm" onclick="gymSave()">Save gyms</button>
+    <span id="gymMsg" class="muted" style="font-size:0.82rem; align-self:center;"></span>
+  </div>
+</div>
+
 <!-- Hevy -->
 <div class="card">
   <h2 class="card-title">&#127947; Hevy</h2>

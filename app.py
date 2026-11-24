@@ -23,6 +23,7 @@ import marathon
 import review
 import weather
 import gym_sync
+import gyms
 import hevy
 import shoes
 import names
@@ -939,7 +940,7 @@ def api_week():
         except Exception as e:
             print(f"[week] totals: {e}")
     return jsonify({
-        "plan": plan_summary, "totals": totals,
+        "plan": plan_summary, "totals": totals, "gyms": [g["name"] for g in gyms.get_gyms()],
         "days": days, "today": today.isoformat(), "start": monday.isoformat(),
         "is_current": monday <= today < end,
         "run_target": target, "runs_done": sum(len(d["runs"]) for d in days),
@@ -1181,6 +1182,25 @@ def api_hevy_key():
     except RuntimeError as e:
         return jsonify({"ok": False, "error": str(e)})
     return jsonify({"ok": True, **hevy.sync(full=True)})
+
+
+@app.route("/api/settings/gyms", methods=["GET", "POST"])
+def api_gyms():
+    if request.method == "POST":
+        gyms.set_gyms(_json_body().get("gyms") or [])
+    return jsonify({"ok": True, "gyms": gyms.get_gyms(), "equipment": gyms.EQUIPMENT})
+
+
+@app.route("/api/strength/gym", methods=["POST"])
+def api_strength_gym():
+    b = _json_body()
+    day, kind = b["date"], b["kind"]
+    _date_cls.fromisoformat(day)
+    if kind not in ("A", "B"):
+        raise ValueError("kind must be A or B")
+    gyms.set_choice(day, kind, b.get("gym") or "")
+    outlook.clear_events_cache()
+    return jsonify({"ok": True})
 
 
 @app.route("/api/hevy/push-plan", methods=["POST"])
