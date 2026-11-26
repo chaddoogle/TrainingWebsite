@@ -137,10 +137,10 @@ SLOTS = {
 }
 
 WEAK_EXTRAS = {
-    "glutes": "Hip Thrust (Barbell)", "hamstrings": "Nordic Hamstrings Curls", "lower_back": "Back Extension (Hyperextension)",
+    "glutes": "Hip Thrust (Barbell)", "hamstrings": "Lying Leg Curl (Machine)", "lower_back": "Back Extension (Hyperextension)",
     "traps": "Shrug (Barbell)", "quads": "Front Squat", "calves": "Standing Calf Raise (Machine)", "abs": "Ab Wheel",
-    "upper_back": "Chest Supported Incline Row (Dumbbell)", "lats": "Pull Up (Weighted)", "chest": "Bench Press (Dumbbell)",
-    "shoulders": "Single Arm Landmine Press (Barbell)", "triceps": "Triceps Dip (Weighted)", "biceps": "Chin Up",
+    "upper_back": "Seated Cable Row - V Grip (Cable)", "lats": "Pull Up (Weighted)", "chest": "Bench Press (Dumbbell)",
+    "shoulders": "Shoulder Press (Dumbbell)", "triceps": "Triceps Dip (Weighted)", "biceps": "Chin Up",
     "forearms": "Farmers Walk",
 }
 
@@ -284,7 +284,8 @@ def _session(kind, phase, injuries, weakest, light=False, day=None, hard_day=Fal
     if not light and phase not in ("peak", "taper"):
         # extras while there's room: your weakest muscle group, then (A) a lift you log a lot that no slot covers
         used_lifts = {_lib()[n][3] for n in names if _lib()[n][3]}
-        extra = next((WEAK_EXTRAS[w] for w in weakest if w in WEAK_EXTRAS and WEAK_EXTRAS[w] not in names
+        bases = {n.split(" (")[0] for n in names}       # "Shrug (Dumbbell)" already covers "Shrug (Barbell)"
+        extra = next((WEAK_EXTRAS[w] for w in weakest if w in WEAK_EXTRAS and WEAK_EXTRAS[w].split(" (")[0] not in bases
                       and _lib()[WEAK_EXTRAS[w]][3] not in used_lifts and _usable(WEAK_EXTRAS[w], gym, hurt)), None)
         if extra and len(items) < MAX_EXERCISES:
             items.append((extra, _lib()[extra][0] + " (weak spot)"))

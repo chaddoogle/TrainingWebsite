@@ -962,6 +962,8 @@ def api_week():
         "session_counts": {k: sum(1 for d in days for m in d["mt"] if m["counted"] and m["kind"] == k)
                            for k in db.SESSION_KINDS},
         "kinds": db.SESSION_KINDS,
+        "class_calendars": {c["calendar_name"]: db.session_kind_for(c["calendar_name"]) or "muaythai"
+                            for c in db.get_tracked_session_calendars()},
     })
 
 
@@ -1261,7 +1263,14 @@ def api_away():
                 away.decline_events()
             except Exception as e:
                 print(f"[away] {e}")
-    return jsonify({"ok": True, "periods": away.periods(), "read_mail": db.get_setting("outlook_mail", "0") == "1"})
+    return jsonify({"ok": True, "periods": away.periods(), "read_mail": db.get_setting("outlook_mail", "0") == "1",
+                    "class_calendars": sorted(c["calendar_name"] for c in db.get_tracked_session_calendars())})
+
+
+@app.route("/api/away/<pid>/calendars", methods=["POST"])
+def api_away_calendars(pid):
+    away.set_calendars(pid, _json_body().get("calendars") or [])
+    return jsonify({"ok": True, "periods": away.periods()})
 
 
 @app.route("/api/away/<pid>", methods=["DELETE"])

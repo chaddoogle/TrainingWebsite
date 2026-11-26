@@ -4,8 +4,10 @@ const HOUR_PX = 60, CAL_START = 6, CAL_END = 23, TOTAL_H = CAL_END - CAL_START;
 // Calendar palette: separate from the app theme so every event type gets its own colour.
 const CAL_LIGHT = document.documentElement.getAttribute('data-theme') === 'light';
 const CAL_TYPE_COLORS = CAL_LIGHT
-  ? {done:'#0a7fd6', planned:'#5b6f88', locked:'#d92d3f', muaythai:'#d92d3f', kickboxing:'#c46a00', gym:'#6a4fe0', event:'#a07800'}
-  : {done:'#2aa7ff', planned:'#7f93ad', locked:'#ff5c6c', muaythai:'#ff5c6c', kickboxing:'#ff9f1c', gym:'#b18cff', event:'#ffd166'};
+  ? {done:'#0a7fd6', planned:'#5b6f88', locked:'#d92d3f', muaythai:'#d92d3f', kickboxing:'#0e9f6e', gym:'#6a4fe0', event:'#a07800'}
+  : {done:'#2aa7ff', planned:'#7f93ad', locked:'#ff5c6c', muaythai:'#ff5c6c', kickboxing:'#34d399', gym:'#b18cff', event:'#ffd166'};
+// A 2nd (3rd…) class calendar of the same kind (e.g. LFF beside EUMT) gets its own colour
+const EXTRA_CAL_COLORS = CAL_LIGHT ? ['#c026d3', '#0f766e', '#4d7c0f'] : ['#e879f9', '#2dd4bf', '#a3e635'];
 const CAL_TYPE_LABELS = {done:'Completed run', planned:'Planned run', locked:'Muay Thai', muaythai:'Muay Thai',
                          kickboxing:'Kickboxing', gym:'Gym', event:'Race / fight'};
 const COLOR_PALETTE = CAL_LIGHT
@@ -16,6 +18,10 @@ let _colorIdx = 0;
 
 function getCalColor(key) {
   if (!key || key === '') key = 'Other';
+  if (key.startsWith('cal:')) {
+    if (!CAL_COLOR_MAP[key]) CAL_COLOR_MAP[key] = EXTRA_CAL_COLORS[Object.keys(CAL_COLOR_MAP).filter(k => k.startsWith('cal:')).length % EXTRA_CAL_COLORS.length];
+    return CAL_COLOR_MAP[key];
+  }
   if (key === 'running') return CAL_TYPE_COLORS.done;
   if (CAL_TYPE_COLORS[key]) return CAL_TYPE_COLORS[key];
   if (!CAL_COLOR_MAP[key]) { CAL_COLOR_MAP[key] = COLOR_PALETTE[_colorIdx % COLOR_PALETTE.length]; _colorIdx++; }
@@ -27,7 +33,11 @@ function eventColorKey(ev) {
   if ((ev.categories || []).includes('George Runs Gym')) return 'gym';
   if (ev._activity || actByEventId[ev.id] || (ev.subject || '').startsWith('✅')) return 'done';
   if (isRunEvent(ev) && (sessionKinds[ev._calendar] || isLockedCalendar(ev._calendar))) return 'planned';
-  if (sessionKinds[ev._calendar]) return sessionKinds[ev._calendar];
+  if (sessionKinds[ev._calendar]) {
+    const k = sessionKinds[ev._calendar];
+    const first = Object.keys(sessionKinds).filter(c => sessionKinds[c] === k).sort()[0];   // e.g. EUMT for Muay Thai
+    return ev._calendar === first ? k : 'cal:' + ev._calendar;
+  }
   if (isLockedCalendar(ev._calendar)) return 'muaythai';
   if (/^[🏁🥊]/u.test(ev.subject || '') && ev.isAllDay) return 'event';
   if (isRunEvent(ev)) return 'planned';
@@ -327,7 +337,7 @@ function updateLegend(events,activities) {
   const el=document.getElementById('calLegend');if(!seen.size){el.innerHTML='';return;}
   const order=['done','planned','muaythai','kickboxing','gym','event'];
   const keys=[...seen].sort((a,b)=>(order.indexOf(a)+1||99)-(order.indexOf(b)+1||99));
-  el.innerHTML=keys.map(name=>{const c=getCalColor(name),label=CAL_TYPE_LABELS[name]||name||'Other';return`<div style="display:flex;align-items:center;gap:0.3rem;"><div style="width:10px;height:10px;border-radius:2px;background:${c};flex-shrink:0;"></div><span style="color:var(--text-muted);">${escHtml(label)}</span></div>`;}).join('');
+  el.innerHTML=keys.map(name=>{const c=getCalColor(name),label=CAL_TYPE_LABELS[name]||(name.startsWith('cal:')?name.slice(4):name)||'Other';return`<div style="display:flex;align-items:center;gap:0.3rem;"><div style="width:10px;height:10px;border-radius:2px;background:${c};flex-shrink:0;"></div><span style="color:var(--text-muted);">${escHtml(label)}</span></div>`;}).join('');
 }
 
 // Add-to-calendar helpers

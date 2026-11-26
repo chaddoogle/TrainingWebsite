@@ -170,6 +170,14 @@ function shiftDashWeek(delta) {
   loadWeek();
 }
 
+// Is this class from a 2nd calendar of its kind (e.g. LFF beside EUMT)? It gets its own colour.
+function extraCal(m) {
+  const kind = m.kind || 'muaythai', all = (weekData && weekData.class_calendars) || {};
+  const first = Object.keys(all).filter(c => all[c] === kind).sort()[0];
+  if (!first) return false;
+  return (m.calendar_name || '') !== first;
+}
+
 function mtStatus(m) {
   const att = m.attended != null ? m.attended : m.assumed_attended;
   if (!m.past) return {cls: 'pill-planned', icon: m.icon || '🥊', txt: m.time || 'MT'};
@@ -219,7 +227,7 @@ async function loadWeek() {
     const showPlan = !past && d.plan && !d.plan.club && !d.runs.length;
     const calRun = showPlan ? d.planned.find(p => !p.club) : null;
     const pills = d.runs.map(r => `<span class="pill pill-run${r.run_kind === 'junk' ? ' pill-junk' : ''}" title="${grEsc(r.run_kind_why || '')}">${r.run_kind === 'junk' ? '⚠' : '🏃'} ${r.distance_km} km</span>`).join('')
-      + d.mt.map(m => { const st = mtStatus(m); return `<span class="pill pill-${m.kind || 'muaythai'} ${st.cls}">${st.icon} ${st.txt}</span>`; }).join('')
+      + d.mt.map(m => { const st = mtStatus(m); return `<span class="pill pill-${m.kind || 'muaythai'}${extraCal(m) ? ' pill-extra' : ''} ${st.cls}" title="${grEsc(m.calendar_name || '')}">${st.icon} ${st.txt}</span>`; }).join('')
       + (past ? [] : d.planned.filter(p => p !== calRun)).map(p => `<span class="pill pill-plan">○ ${grEsc(p.time)} run</span>`).join('')   // a planned run you didn't do just goes
       + (d.uni || []).map(u => `<span class="pill pill-uni">${u.kind === 'exam' ? '📚' : '📝'} ${grEsc(u.kind === 'exam' ? 'Exam' : 'Due')}</span>`).join('')
       + (showPlan ? `<span class="pill pill-program"${d.plan_clothing ? ` title="${grEsc('Wear: ' + d.plan_clothing.summary)}"` : ''}>◇ ${calRun ? grEsc(calRun.time) + ' ' : ''}${grEsc(shortType(d.plan.type))} ${d.plan.distance_km} km${d.plan_clothing ? ` · ${Math.round(d.plan_clothing.feels)}°` : ''}</span>` : '')

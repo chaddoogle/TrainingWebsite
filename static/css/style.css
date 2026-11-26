@@ -379,8 +379,10 @@ button.day-cell:hover { border-color: var(--border); }
 .pill-muaythai.pill-planned { border-color: var(--cal-locked); }
 .pill-kickboxing.pill-planned { background: transparent; border: 1px dashed var(--cal-kick); }
 .pill-gym.pill-planned { background: transparent; border: 1px dashed var(--cal-gym); }
-:root { --cal-kick: #ff9f1c; --cal-gym: #b18cff; }
-[data-theme="light"] { --cal-kick: #c46a00; --cal-gym: #6a4fe0; }
+:root { --cal-kick: #34d399; --cal-gym: #b18cff; --cal-extra: #e879f9; }
+[data-theme="light"] { --cal-kick: #0e9f6e; --cal-gym: #6a4fe0; --cal-extra: #c026d3; }
+.pill-extra { background: color-mix(in srgb, var(--cal-extra) 18%, transparent) !important; color: var(--cal-extra) !important; }
+.pill-extra.pill-planned { background: transparent !important; border: 1px dashed var(--cal-extra); }
 
 .pending-card { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
 .pending-title { font-size: 1.05rem; font-weight: 700; }

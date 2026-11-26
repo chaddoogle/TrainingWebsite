@@ -249,6 +249,7 @@ async function awayLoad() {
   el.innerHTML = r.periods.length ? r.periods.map(p => `<div class="kit-item" style="display:flex; gap:0.6rem; align-items:center; margin:0.2rem 0;">
       <strong>${grEsc(p.place)}</strong> <span>${grDate(p.start)} → ${grDate(p.end)}</span>
       <span class="muted" style="font-size:0.78rem;">${p.source === 'train' ? 'from your trains' : 'added by you'}</span>
+      <span style="font-size:0.8rem;">· classes there: ${(r.class_calendars || []).map(c => `<label style="margin-left:0.3rem;"><input type="checkbox" ${(p.calendars || []).includes(c) ? 'checked' : ''} onchange="awayCalendars('${p.id}')" data-away-cal="${p.id}" value="${grEsc(c)}"> ${grEsc(c)}</label>`).join('')}</span>
       <button class="btn btn-ghost btn-sm" onclick="awayRemove('${p.id}')" title="Remove">&#128465;</button></div>`).join('')
     : '<p class="muted" style="font-size:0.85rem; margin:0;">No away dates.</p>';
 }
@@ -261,6 +262,11 @@ async function awayAdd() {
   const r = await (await fetch('/api/away', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)})).json();
   msg.textContent = r.ok ? 'Added — classes those days are declined in Outlook.' : (r.error || 'Could not add');
   awayLoad();
+}
+
+async function awayCalendars(id) {
+  const calendars = [...document.querySelectorAll(`[data-away-cal="${id}"]:checked`)].map(i => i.value);
+  await fetch(`/api/away/${id}/calendars`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({calendars})});
 }
 
 async function awayRemove(id) {

@@ -9,8 +9,8 @@ Away periods (`away_periods` setting) come from you (Settings → Away) or from 
     (`away_declined`); where you're the organiser (your own club calendars, e.g. EUMT / EUKBC)
     that occurrence is deleted instead — the repeating series stays, and it goes to Deleted Items.
     Events you can neither decline nor own are only hidden in the app.
-  - a class calendar with the place in its name (e.g. "London MT" while you're in London) is
-    exempt: those are your classes there.
+  - class calendars for where you are still count: the ones listed on the period (`calendars`,
+    e.g. ["LFF"] for London Fight Factory) or with the place in the name (e.g. "London MT").
 """
 
 import json
@@ -69,9 +69,22 @@ def is_away(day):
 
 def hides(day, calendar):
     """True if a class / club run in `calendar` on `day` should be left out: you're away and the
-    calendar isn't one for the place you're in (its name doesn't include the place)."""
+    calendar isn't one for the place you're in — listed on the away period (`calendars`, e.g.
+    ["LFF"]) or with the place in its name (e.g. "London MT")."""
     p = where(day)
-    return bool(p) and (p.get("place") or "").lower() not in (calendar or "").lower()
+    if not p:
+        return False
+    cal = (calendar or "").lower()
+    return cal not in {c.lower() for c in p.get("calendars") or []} and (p.get("place") or "").lower() not in cal
+
+
+def set_calendars(pid, calendars):
+    """The class calendars that still count during away period `pid` (e.g. your gym there)."""
+    ps = periods()
+    for p in ps:
+        if p["id"] == pid:
+            p["calendars"] = [c for c in calendars if c]
+    _save(ps)
 
 
 def decline_events():
