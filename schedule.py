@@ -81,6 +81,7 @@ def projected_sessions(start, end):
     stats = db.get_session_manual_stats()
     out = []
     import outlook
+    import away
     for s in _load_series():
         kind = db.session_kind_for(s.get("calendar"))
         if not kind or outlook.is_run_title(s.get("subject")):
@@ -89,10 +90,34 @@ def projected_sessions(start, end):
         mins = int((datetime.fromisoformat(s["end"]) - st).total_seconds() // 60)
         avg = (stats.get(s["calendar"], {}) or {}).get("avg_rating") or 6
         effort = avg / 10 * mins / 60 * 100 * rd.class_factor(kind)
+        import away
         for d in _occurrences(s, start, end):
+            if away.hides(d, s.get("calendar")):
+                continue                      # away from home: your club classes aren't happening
             out.append({"date": d.isoformat(), "time": st.strftime("%H:%M"), "duration_min": mins,
                         "kind": kind, "calendar": s["calendar"], "title": s.get("subject"),
                         "hard": rd.is_hard_session(kind, effort, avg)})
+    # One-off classes in your class calendars too (e.g. a London timetable added for a trip)
+    try:
+        seen = {(x["date"], x["time"], x["calendar"]) for x in out}
+        tracked = {c["calendar_name"] for c in db.get_tracked_session_calendars()}
+        for ev in outlook.get_events_in_range(start.isoformat(), end.isoformat()):
+            cal, st_ = ev.get("_calendar") or "", (ev.get("start") or {}).get("dateTime") or ""
+            if ev.get("isAllDay") or cal not in tracked or outlook.is_run_title(ev.get("subject")) or not st_:
+                continue
+            d, t = st_[:10], st_[11:16]
+            if (d, t, cal) in seen or away.hides(d, cal):
+                continue
+            kind = db.session_kind_for(cal) or "muaythai"
+            mins = int((datetime.fromisoformat(((ev.get("end") or {}).get("dateTime") or st_)[:19])
+                        - datetime.fromisoformat(st_[:19])).total_seconds() // 60) or 60
+            avg = (stats.get(cal, {}) or {}).get("avg_rating") or 6
+            effort = avg / 10 * mins / 60 * 100 * rd.class_factor(kind)
+            out.append({"date": d, "time": t, "duration_min": mins, "kind": kind, "calendar": cal,
+                        "title": ev.get("subject"), "hard": rd.is_hard_session(kind, effort, avg)})
+            seen.add((d, t, cal))
+    except Exception as e:
+        print(f"[schedule] one-off classes: {e}")
     out.sort(key=lambda x: (x["date"], x["time"]))
     return out
 
@@ -110,7 +135,10 @@ def projected_club_runs(start, end):
         km = float(m.group(1)) if m else None
         import sports
         kind = sports.hook("club_run_kind", s.get("subject"), default=None) or {}
+        import away
         for d in _occurrences(s, start, end):
+            if away.hides(d, s.get("calendar")):
+                continue                      # away: no club run — the plan puts its own run there
             out.append({"date": d.isoformat(), "time": st.strftime("%H:%M"), "title": s.get("subject"),
                         "calendar": s["calendar"], "km": km,
                         "quality": bool(kind.get("quality") or kind.get("hard")),

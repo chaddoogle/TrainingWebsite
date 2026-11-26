@@ -240,3 +240,44 @@ async function saveFinishBy() {
   const c = r.calendar || {};
   document.getElementById('finishByMsg').textContent = r.ok ? 'Saved' + (c.updated ? ` — ${c.updated} run event(s) moved in Outlook.` : '.') : (r.error || 'Could not save');
 }
+
+async function awayLoad() {
+  const el = document.getElementById('awayList');
+  if (!el) return;
+  const r = await (await fetch('/api/away')).json();
+  document.getElementById('readMail').checked = !!r.read_mail;
+  el.innerHTML = r.periods.length ? r.periods.map(p => `<div class="kit-item" style="display:flex; gap:0.6rem; align-items:center; margin:0.2rem 0;">
+      <strong>${grEsc(p.place)}</strong> <span>${grDate(p.start)} → ${grDate(p.end)}</span>
+      <span class="muted" style="font-size:0.78rem;">${p.source === 'train' ? 'from your trains' : 'added by you'}</span>
+      <button class="btn btn-ghost btn-sm" onclick="awayRemove('${p.id}')" title="Remove">&#128465;</button></div>`).join('')
+    : '<p class="muted" style="font-size:0.85rem; margin:0;">No away dates.</p>';
+}
+
+async function awayAdd() {
+  const body = {start: document.getElementById('awayStart').value, end: document.getElementById('awayEnd').value,
+                place: document.getElementById('awayPlace').value};
+  const msg = document.getElementById('awayMsg');
+  if (!body.start || !body.end) { msg.textContent = 'Pick both dates'; return; }
+  const r = await (await fetch('/api/away', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)})).json();
+  msg.textContent = r.ok ? 'Added — classes those days are declined in Outlook.' : (r.error || 'Could not add');
+  awayLoad();
+}
+
+async function awayRemove(id) {
+  await fetch(`/api/away/${id}`, {method: 'DELETE'});
+  awayLoad();
+}
+
+async function saveReadMail() {
+  const on = document.getElementById('readMail').checked;
+  const r = await (await fetch('/api/settings/read-mail', {method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({enabled: on})})).json();
+  const msg = document.getElementById('readMailMsg');
+  if (on && r.reconnect_url) {
+    msg.innerHTML = `Now <a href="${r.reconnect_url}">reconnect Outlook</a> and approve reading your mail.`;
+  } else {
+    msg.textContent = 'Off.';
+  }
+}
+
+awayLoad();

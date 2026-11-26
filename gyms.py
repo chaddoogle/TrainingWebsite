@@ -58,6 +58,12 @@ def for_session(day, kind):
     if not gs:
         return None
     want = _choices().get(f"{day}|{kind}")
+    if not want:
+        try:
+            import away
+            want = (away.where(day) or {}).get("gym")      # away: lift at the gym named for that trip
+        except Exception:
+            want = None
     return next((g for g in gs if g["name"] == want), gs[0])
 
 

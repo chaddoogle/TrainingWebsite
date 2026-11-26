@@ -23,6 +23,7 @@ import marathon
 import review
 import weather
 import gym_sync
+import away
 import strength_plan
 import intensity
 import run_sync
@@ -818,7 +819,7 @@ def api_week():
     try:
         lookback = max(8, (today - monday).days + 8)
         for s in sess.get_sessions_with_assumptions(days=lookback):
-            if s["session_date"] in by_date:
+            if s["session_date"] in by_date and not s.get("away"):     # away from home: not shown
                 sessions[s["event_id"]] = s
     except Exception:
         pass
@@ -841,6 +842,8 @@ def api_week():
                     pass
                 cal = ev.get("_calendar") or ""
                 past_day = start[:10] < today.isoformat()
+                if (cal in tracked or outlook.is_locked_calendar(cal)) and away.hides(start[:10], cal):
+                    continue                  # away from home: club classes and club runs aren't happening
                 if outlook.is_club_run(ev):
                     if ev["id"] not in linked and not past_day:   # missed past runs aren't shown
                         by_date[start[:10]]["planned"].append({
@@ -1247,6 +1250,33 @@ def api_settings_plan_outlook():
     return jsonify({"ok": True, "enabled": run_sync.enabled()})
 
 
+@app.route("/api/away", methods=["GET", "POST"])
+def api_away():
+    """Away periods ({start, end, place}); POST adds one and declines those classes in Outlook."""
+    if request.method == "POST":
+        b = _json_body()
+        away.add(b["start"], b["end"], b.get("place") or "London", gym=b.get("gym") or None)
+        if outlook.is_connected():
+            try:
+                away.decline_events()
+            except Exception as e:
+                print(f"[away] {e}")
+    return jsonify({"ok": True, "periods": away.periods(), "read_mail": db.get_setting("outlook_mail", "0") == "1"})
+
+
+@app.route("/api/away/<pid>", methods=["DELETE"])
+def api_away_delete(pid):
+    away.remove(pid)
+    return jsonify({"ok": True, "periods": away.periods()})
+
+
+@app.route("/api/settings/read-mail", methods=["POST"])
+def api_settings_read_mail():
+    """Turn reading Trainline emails on/off. On needs Mail.Read: reconnect Outlook to approve it."""
+    db.set_setting("outlook_mail", "1" if _json_body().get("enabled") else "0")
+    return jsonify({"ok": True, "reconnect_url": "/auth/outlook" if db.get_setting("outlook_mail") == "1" else None})
+
+
 @app.route("/api/settings/run-finish-by", methods=["POST"])
 def api_settings_run_finish_by():
     import re
@@ -1621,6 +1651,8 @@ def _sync_steps(apps):
             steps.append({"id": "outlook_gym", "label": "Gym sessions into your calendar"})
         if run_sync.enabled():
             steps.append({"id": "outlook_plan", "label": "Planned runs into your calendar"})
+        if away.periods():
+            steps.append({"id": "outlook_away", "label": "Classes while you're away (decline)"})
     if "strava" in apps and strava.is_connected():
         steps.append({"id": "names", "label": "Run names (club runs, Garmin follows Strava)"})
         steps.append({"id": "pbs", "label": "Personal bests"})
@@ -1701,6 +1733,8 @@ def api_sync_step(step):
             return jsonify({"ok": True, **hevy.sync()})
         if step == "hevy_routines":
             return jsonify({"ok": True, **hevy.push_plan()})
+        if step == "outlook_away":
+            return jsonify({"ok": True, **away.decline_events()})
         if step == "outlook_plan":
             r = run_sync.sync()
             if r.get("errors") and not (r.get("updated") or r.get("added")):

@@ -185,7 +185,7 @@ def _changes(w, prev, st):
     if w["km_change_pct"] is not None and w["km_change_pct"] > 20 and w["km"] > 15:
         tips.append(f"Running jumped {w['km_change_pct']}% on the week before — hold the volume next week rather than adding more.")
     if w["chronic_load"] and w["load"]["total"] > w["chronic_load"] * 1.5:
-        tips.append("Total load was 50%+ above your recent norm — keep next week a bit lighter to absorb it.")
+        tips.append("Relative effort was 50%+ above your recent norm — keep next week a bit lighter to absorb it.")
     if w["quality_runs"] > st["quality_runs"]:
         tips.append(f"{w['quality_runs']} quality runs is more than the {st['quality_runs']} you're aiming for — make the extras easy.")
     if w["runs"] >= 3 and w["quality_runs"] == 0 and w["sessions_hard"] == 0:
@@ -202,7 +202,7 @@ def _changes(w, prev, st):
     if w["sessions"] and w["session_rating"] and w["session_rating"] >= 8 and w["quality_runs"] >= 2:
         tips.append("Hard classes plus two quality runs — make sure the days in between are genuinely easy.")
     if w["current"]:
-        tips = [t for t in tips if not t.startswith(("No strength", "No quality sessions", "Total load"))]
+        tips = [t for t in tips if not t.startswith(("No strength", "No quality sessions", "Relative effort was"))]
     if not tips and w["runs"] and not w["current"]:
         tips.append("Solid, balanced week — carry on with the plan.")
     return tips

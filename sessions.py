@@ -127,6 +127,16 @@ def get_sessions_with_assumptions(days=90):
         if s["rating"] is not None and s["session_date"] >= start:
             rated_by_cal.setdefault(s["calendar_name"], []).append(s)
 
+    # Away from home (away.py): you weren't at the club — those classes didn't happen for you
+    import away
+    for s in sessions:
+        if away.hides(s["session_date"], s.get("calendar_name")):
+            s["away"] = True
+    past = [s for s in past if not s.get("away")]
+    for s in sessions:
+        if s.get("away"):
+            s["assumed_attended"], s["assumed_rating"] = (0 if s.get("attended") is None else None), None
+
     # Compute assumed values
     for s in past:
         s["assumed_attended"] = None

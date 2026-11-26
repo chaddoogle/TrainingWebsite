@@ -16,7 +16,7 @@ function rvCard(w) {
     <div class="card-header-row"><h2 class="card-title" style="margin:0;">${title}</h2>
     </div>
     <div class="rv-stats">
-      ${rvStat('Total load', `${w.load.total}`, `runs ${w.load.running} · ${grEsc(w.load_label || 'classes & gym')} ${w.load.martial_arts_and_gym}${w.chronic_load ? ` · <span title="Median of the ${w.usual_weeks} weeks with exercise in the 6 before this one (weeks off are ignored)">usual ${w.chronic_load}</span>` : ''}`)}
+      ${rvStat('Relative effort', `${w.load.total}`, `runs ${w.load.running} · ${grEsc(w.load_label || 'classes & gym')} ${w.load.martial_arts_and_gym}${w.chronic_load ? ` · <span title="Median of the ${w.usual_weeks} weeks with exercise in the 6 before this one (weeks off are ignored)">usual ${w.chronic_load}</span>` : ''}`)}
       ${rvStat('Time exercising', grHours(w.time.total_min), rvTimeSplit(w.time))}
       ${rvStat('Running', `${w.km} km`, `${w.runs} run${w.runs === 1 ? '' : 's'}${chg ? ' · ' + chg : ''}`)}
       ${rvStat('Quality / easy', `${w.quality_runs} / ${w.easy_runs}`, `${w.quality_km} km quality${w.speed_runs ? ` · ${w.speed_runs} speed` : ''}${w.easy_avg_hr ? ` · easy avg ${w.easy_avg_hr} bpm` : ''}`)}
@@ -49,11 +49,11 @@ async function loadReview() {
   rvChart = new Chart(document.getElementById('rvChart'), {
     data: {labels: asc.map(w => grDate(w.week_start, {day: 'numeric', month: 'short'})), datasets: [
       {type: 'bar', label: 'Running km', data: asc.map(w => w.km), backgroundColor: accent, borderRadius: 4, yAxisID: 'km'},
-      {type: 'line', label: 'Total load', data: asc.map(w => w.load.total), borderColor: muted, backgroundColor: muted, tension: 0.3, yAxisID: 'load'},
+      {type: 'line', label: 'Relative effort', data: asc.map(w => w.load.total), borderColor: muted, backgroundColor: muted, tension: 0.3, yAxisID: 'load'},
     ]},
     options: {responsive: true, maintainAspectRatio: false, plugins: {legend: {labels: {boxWidth: 12, color: muted}}},
       scales: {x: {grid: {display: false}}, km: {position: 'left', beginAtZero: true, title: {display: true, text: 'km', color: muted}},
-               load: {position: 'right', beginAtZero: true, grid: {display: false}, title: {display: true, text: 'load', color: muted}}}},
+               load: {position: 'right', beginAtZero: true, grid: {display: false}, title: {display: true, text: 'relative effort', color: muted}}}},
   });
 }
 loadReview();

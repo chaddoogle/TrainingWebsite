@@ -183,21 +183,25 @@ def _calibrate():
     return _calibration
 
 
+def strava_scale():
+    """Strava Relative Effort per point of the app's own scores (zone minutes × ZONE_WEIGHTS,
+    class rating × hours × 100), measured from your runs that have both — ~0.36 for George.
+    Everything (runs, classes, gym) is reported as Relative Effort on Strava's scale."""
+    return _calibrate()["zone"] or 1.0
+
+
 def run_load(run, hr=None, typical_pace=None):
-    """(load, source) for a run, on the app's own heart-rate scale: minutes in each Garmin zone ×
-    ZONE_WEIGHTS (an easy hour ≈ 50–60, an hour at threshold ≈ 150) — the same scale classes use
-    (rating × hours × 100). Strava's Relative Effort reads ~3× lower for George (its HR zones),
-    so it's only a fallback, converted to this scale."""
+    """(relative effort, source) for a run, on Strava's Relative Effort scale: Strava's own number,
+    else Garmin zone minutes × ZONE_WEIGHTS converted with strava_scale(), else Garmin's load."""
+    if run.get("relative_effort") is not None:
+        return run["relative_effort"], "strava"
     z = _zone_score(run)
     if z:
-        return round(z), "garmin_zones"
-    cal = _calibrate()
-    if run.get("relative_effort") is not None:
-        return round(run["relative_effort"] / (cal["zone"] or 1)), "strava"
+        return round(z * strava_scale()), "garmin_zones"
     if run.get("garmin_load"):
-        return round(run["garmin_load"] * cal["load"] / (cal["zone"] or 1)), "garmin_load"
+        return round(run["garmin_load"] * _calibrate()["load"]), "garmin_load"
     hours = (run.get("duration_sec") or 0) / 3600
-    return round(hours * run_effort(run, hr, typical_pace) * 100), "estimate"
+    return round(hours * run_effort(run, hr, typical_pace) * 100 * strava_scale()), "estimate"
 
 
 # ── Training load ─────────────────────────────────────────────────────────────
@@ -213,10 +217,11 @@ def daily_loads(days=42):
     typical = median(paces) if paces else None
 
     loads = {}
+    scale = strava_scale()       # classes and gym onto Strava's Relative Effort scale, like runs
     for r in runs:
         hours = (r.get("duration_sec") or 0) / 3600
         d = loads.setdefault(r["date"], {"run": 0, "mt": 0, "mt_hard": False, "hard_kinds": []})
-        d["run"] += run_load(r, hr, typical)[0]   # Garmin zones → Strava RE (rescaled) → Garmin load → estimate
+        d["run"] += run_load(r, hr, typical)[0]   # Strava RE → Garmin zones (rescaled) → Garmin load → estimate
 
     try:
         sessions = sess.get_sessions_with_assumptions(days=days)
@@ -227,7 +232,7 @@ def daily_loads(days=42):
         if not attended or s["session_date"] < since or not s.get("re_score"):
             continue
         d = loads.setdefault(s["session_date"], {"run": 0, "mt": 0, "mt_hard": False, "hard_kinds": []})
-        d["mt"] += s["re_score"]
+        d["mt"] += s["re_score"] * scale          # the class's effort score, on Strava's scale
         kind = db.session_kind_for(s.get("calendar_name")) or "muaythai"
         if kind == "gym":
             d["gym"] = True
@@ -258,15 +263,15 @@ def daily_loads(days=42):
             d = loads.setdefault(d_str, {"run": 0, "mt": 0, "mt_hard": False, "hard_kinds": []})
             if "gym" not in d["hard_kinds"] and not d.get("gym"):
                 mins = real.get(d_str) or LIFT_DEFAULT_MIN
-                d["mt"] += STRENGTH_RPE / 10 * mins / 60 * 100 * STRENGTH_FACTOR
+                d["mt"] += STRENGTH_RPE / 10 * mins / 60 * 100 * STRENGTH_FACTOR * scale
                 d["gym"] = True
     except Exception:
         pass
     return loads
 
 
-# Lifting: scored like a class (rating × hours × 100) at 6/10 and half weight — about 30 an hour,
-# against ~55 for an easy run hour and ~150 at threshold. Length = the real Hevy workout, else 45 min.
+# Lifting: scored like a class (rating × hours × 100) at 6/10 and half weight over the real Hevy
+# workout length (else 45 min), then put on Strava's scale like classes (× strava_scale()).
 STRENGTH_RPE, STRENGTH_FACTOR, LIFT_DEFAULT_MIN = 6, 0.5, 45
 STRENGTH_SESSION_LOAD = round(STRENGTH_RPE / 10 * LIFT_DEFAULT_MIN / 60 * 100 * STRENGTH_FACTOR)   # a 45-min session
 
@@ -381,8 +386,8 @@ def get_readiness():
         big_day = max(day_loads[int(len(day_loads) * 0.75)] if len(day_loads) >= 8 else 120, 80)
         if y_total > big_day:
             score -= min(15, (y_total - big_day) * 0.2)
-        parts.append({"key": "load", "name": "Training load", "score": round(_clamp(score)),
-                      "detail": f"7-day load {acute:.0f} vs usual {chronic_week:.0f}/wk"})
+        parts.append({"key": "load", "name": "Relative effort", "score": round(_clamp(score)),
+                      "detail": f"7 days {acute:.0f} vs usual {chronic_week:.0f}/wk"})
 
     # Garmin's own Training Readiness for today (it weighs sleep, recovery time, HRV and load its way)
     try:

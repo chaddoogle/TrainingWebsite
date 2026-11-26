@@ -13,6 +13,11 @@ from datetime import datetime, timedelta, timezone
 GRAPH_BASE = "https://graph.microsoft.com/v1.0"
 AUTH_BASE = "https://login.microsoftonline.com/common/oauth2/v2.0"
 SCOPES = "Calendars.ReadWrite offline_access User.Read"
+
+
+def _scopes():
+    """SCOPES, plus Mail.Read when "Read my Trainline emails" is on (Settings → Away & trains)."""
+    return SCOPES + (" Mail.Read" if db.get_setting("outlook_mail", "0") == "1" else "")
 # Times are read and written in local UK time so the calendar matches Outlook
 # (previously UTC, which put events an hour out during British Summer Time).
 LOCAL_TZ = "GMT Standard Time"  # Windows name for UK time (handles GMT/BST)
@@ -25,7 +30,7 @@ def get_auth_url():
         "client_id": config.OUTLOOK_CLIENT_ID,
         "response_type": "code",
         "redirect_uri": config.OUTLOOK_REDIRECT_URI,
-        "scope": SCOPES,
+        "scope": _scopes(),
         "response_mode": "query",
     })
     return f"{AUTH_BASE}/authorize?{params}"
@@ -39,7 +44,7 @@ def exchange_code(code):
         "code": code,
         "grant_type": "authorization_code",
         "redirect_uri": config.OUTLOOK_REDIRECT_URI,
-        "scope": SCOPES,
+        "scope": _scopes(),
     }, timeout=10)
     resp.raise_for_status()
     tokens = resp.json()
@@ -91,7 +96,7 @@ def _get_token(account_id):
         "client_secret": config.OUTLOOK_CLIENT_SECRET,
         "refresh_token": acc["refresh_token"],
         "grant_type": "refresh_token",
-        "scope": SCOPES,
+        "scope": _scopes(),
     }, timeout=10)
     resp.raise_for_status()
     tokens = resp.json()
@@ -487,6 +492,18 @@ def delete_event(event_id, account_id=None):
     )
     resp.raise_for_status()
 
+
+
+def decline_event(event_id, account_id=None):
+    """Decline an event without sending a reply (e.g. a class while you're away)."""
+    account_id = account_id or (_primary_account() or {}).get("id")
+    token = _get_token(account_id)
+    if not token:
+        raise RuntimeError("Could not get token for account")
+    resp = _write(requests.post, f"{GRAPH_BASE}/me/events/{event_id}/decline",
+                  headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+                  json={"sendResponse": False}, timeout=10)
+    resp.raise_for_status()
 
 
 # ── Completed runs ↔ calendar ─────────────────────────────────────────────────

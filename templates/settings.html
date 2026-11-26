@@ -236,6 +236,21 @@
   <span id="kitMsg" class="muted" style="font-size:0.82rem;"></span>
 </div>
 
+<!-- Away & trains -->
+<div class="card">
+  <h2 class="card-title">&#128646; Away &amp; trains</h2>
+  <p style="color:var(--text-muted); margin:0 0 0.6rem; font-size:0.85rem;">While you're away (e.g. in London), your club classes and club runs are left out — the plan puts its own runs there — and those events are declined in Outlook (no reply sent), or removed from your own club calendars (just those days). A class calendar with the place in its name (e.g. "London MT") still counts while you're there. Trains to and from a place add the away dates automatically.</p>
+  <div id="awayList"></div>
+  <div style="display:flex; gap:0.5rem; flex-wrap:wrap; align-items:center; margin:0.5rem 0;">
+    <input type="date" id="awayStart"> → <input type="date" id="awayEnd">
+    <input id="awayPlace" value="London" style="width:9rem;">
+    <button class="btn btn-ghost btn-sm" onclick="awayAdd()">Add away dates</button>
+    <span id="awayMsg" class="muted" style="font-size:0.82rem;"></span>
+  </div>
+  <label class="kit-item" style="display:inline-flex;"><input type="checkbox" id="readMail" onchange="saveReadMail()"> Read my Trainline emails: put my trains in Outlook and set away dates from them</label>
+  <p class="muted" style="font-size:0.8rem; margin:0.3rem 0 0;" id="readMailMsg">Needs permission to read your mail — you'll reconnect Outlook once to approve it.</p>
+</div>
+
 <!-- Plan -> Outlook -->
 <div class="card">
   <h2 class="card-title">&#128197; Plan in Outlook</h2>
