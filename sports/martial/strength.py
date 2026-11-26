@@ -8,13 +8,14 @@ work so you "last every round", resistance bands and mobility so the body "doesn
 down in camp". It is a template inspired by that, not his programme.
 
   A · Power (Carrillo-style)      jump, rotational power, heavy hinge, squat, press
-                                  (bench first), pull, neck, then a short all-out sprint finisher.
+                                  (bench first), pull, shrugs, then a short all-out sprint finisher.
   B · Running injury-proofing     the running injuries that stop training: single-leg knee
                                   control (patellofemoral), calves/soleus and Achilles, glute
                                   med (ITB, knee), hamstrings, adductors, feet/ankles (jump
-                                  rope), trunk, shoulders. Neck work is in A.
+                                  rope), trunk, shoulders.
 
-Every exercise is one in Hevy's database, named exactly as Hevy names it (shins and
+Standard gym lifts wherever they do the job (no neck curls, landmine 180s, Pallof
+presses or pistols). Every exercise is one in Hevy's database, named exactly as Hevy names it (shins and
 balance work have no Hevy exercise, so they're left out).
 
 Shared strength_plan.py does the rest (your logged lifts first in the main slots, 4-week
@@ -37,25 +38,34 @@ STRENGTH_LIBRARY = {      # Hevy titles and template ids only
     "Dumbbell Step Up": ("3 × 8 each leg", ["box|bench", "dumbbells"], ["knee"], None, ("BF6ECE89", "weight_reps"), False),
     "Assisted Pistol Squats": ("3 × 6 each leg, slow", [], ["knee"], None, ("5BFF35BA", "reps_only"), False),
     "Wall Sit": ("4 × 45 s (isometric)", [], [], None, ("C8706C80", "duration"), True),
+    # plain gym staples
+    "Seated Leg Curl (Machine)": ("3 × 8–10, slow lowering", ["leg_curl"], ["hamstring", "knee"], "leg_curl", ("11A123F3", "weight_reps"), False),
+    "Shrug (Dumbbell)": ("3 × 10", ["dumbbells"], ["neck"], None, ("ABEC557F", "weight_reps"), False),
+    "Cable Crunch": ("3 × 12", ["cable"], [], None, ("23A48484", "weight_reps"), False),
+    "Plank": ("3 × 45 s", [], ["shoulder"], None, ("C6C9B8A0", "duration"), False),
+    "Incline Bench Press (Dumbbell)": ("3 × 6–8", ["dumbbells", "bench"], ["shoulder", "wrist"], "db_bench", ("07B38369", "weight_reps"), False),
+    "Overhead Press (Dumbbell)": ("3 × 6–8", ["dumbbells"], ["shoulder", "wrist"], "db_shoulder", ("6AC96645", "weight_reps"), False),
 }
 
-STRENGTH_SLOTS = {
-    "A": [("jump", ["Box Jump", "Jump Squat", "Lateral Box Jump"], False),
-          ("rotation", ["Ball Slams", "Landmine 180", "Cable Twist (Down to up)", "Russian Twist (Weighted)"], False),
-          ("hinge", ["Deadlift (Trap bar)", "Deadlift (Barbell)", "Romanian Deadlift (Barbell)", "Romanian Deadlift (Dumbbell)"], True),
-          ("squat", ["Squat (Barbell)", "Front Squat", "Bulgarian Split Squat (Barbell)", "Leg Press Horizontal (Machine)", "Leg Press (Machine)", "Goblet Squat"], True),
-          ("press", ["Bench Press (Barbell)", "Push Press", "Single Arm Landmine Press (Barbell)", "Triceps Dip (Weighted)", "Bench Press (Dumbbell)", "Push Up"], True),
-          ("pull", ["Pull Up (Weighted)", "Bent Over Row (Barbell)", "Chin Up", "Lat Pulldown (Cable)", "Dumbbell Row"], True),
-          ("neck", ["Lying Neck Curls (Weighted)", "Lying Neck Extension (Weighted)", "Lying Neck Curls", "Lying Neck Extension"], False),
-          ("finisher", ["Air Bike", "Sled Push", "Rowing Machine", "Battle Ropes", "Burpee"], False)],
-    "B": [("single-leg", ["Step Up", "Dumbbell Step Up", "Assisted Pistol Squats", "Wall Sit"], False),
-          ("calf", ["Seated Calf Raise", "Single Leg Standing Calf Raise", "Standing Calf Raise (Dumbbell)", "Standing Calf Raise"], False),
-          ("glute med", ["Hip Abduction (Machine)", "Lateral Band Walks", "Hip Abduction (Cable)", "Clamshell"], False),
-          ("hamstring", ["Nordic Hamstrings Curls", "Single Leg Romanian Deadlift (Dumbbell)", "Lying Leg Curl (Machine)", "Glute Bridge"], False),
+STRENGTH_SLOTS = {        # standard gym lifts where possible (the 4-week rotation steps through each list)
+    "A": [("jump", ["Box Jump", "Jump Squat"], False),
+          ("rotation", ["Ball Slams", "Russian Twist (Weighted)", "Cable Twist (Down to up)"], False),
+          ("hinge", ["Deadlift (Barbell)", "Romanian Deadlift (Barbell)", "Deadlift (Trap bar)", "Romanian Deadlift (Dumbbell)"], True),
+          ("squat", ["Squat (Barbell)", "Leg Press (Machine)", "Front Squat", "Bulgarian Split Squat (Dumbbell)", "Goblet Squat"], True),
+          ("press", ["Bench Press (Barbell)", "Overhead Press (Barbell)", "Bench Press (Dumbbell)", "Incline Bench Press (Dumbbell)",
+                     "Shoulder Press (Dumbbell)", "Triceps Dip (Weighted)", "Push Up"], True),
+          ("pull", ["Pull Up (Weighted)", "Lat Pulldown (Cable)", "Bent Over Row (Barbell)", "Seated Cable Row - V Grip (Cable)",
+                    "Chin Up", "Dumbbell Row"], True),
+          ("traps", ["Shrug (Barbell)", "Shrug (Dumbbell)"], False),
+          ("finisher", ["Rowing Machine", "Air Bike", "Sled Push", "Burpee"], False)],
+    "B": [("single-leg", ["Dumbbell Step Up", "Bulgarian Split Squat (Dumbbell)", "Reverse Lunge (Dumbbell)", "Step Up", "Wall Sit"], False),
+          ("calf", ["Standing Calf Raise (Machine)", "Seated Calf Raise", "Standing Calf Raise (Dumbbell)", "Standing Calf Raise"], False),
+          ("glute med", ["Hip Abduction (Machine)", "Hip Abduction (Cable)", "Lateral Band Walks"], False),
+          ("hamstring", ["Lying Leg Curl (Machine)", "Seated Leg Curl (Machine)", "Single Leg Romanian Deadlift (Dumbbell)", "Glute Bridge"], False),
           ("adductor", ["Hip Adduction (Machine)", "Hip Adduction (Cable)", "Lateral Lunge"], False),
           ("feet", ["Jump Rope"], False),
-          ("core", ["Cable Core Pallof Press", "Dead Bug", "Side Plank", "Hanging Leg Raise", "Bird Dog"], False),
-          ("structure", ["Band Pullaparts", "Face Pull"], False)],
+          ("core", ["Hanging Leg Raise", "Plank", "Cable Crunch", "Side Plank"], False),
+          ("structure", ["Face Pull", "Band Pullaparts"], False)],
 }
 
 STRENGTH_SESSIONS = {
