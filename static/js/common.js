@@ -86,7 +86,8 @@ function grToggleSyncMenu(e) {
 }
 document.addEventListener('click', () => document.querySelectorAll('.sync-menu.open').forEach(m => m.classList.remove('open')));
 
-// opts.auto: the quiet sync run on page load — no reload unless new activities came in
+// opts.auto: the quiet quick sync run on F5 — only the steps in app.QUICK_STEPS; no reload unless new
+// activities came in. The Sync button (and its one-app menu) runs every step.
 async function grSync(apps, opts = {}) {
   apps = apps || ['strava', 'garmin', 'outlook', 'hevy'];
   const auto = !!opts.auto;
@@ -95,9 +96,9 @@ async function grSync(apps, opts = {}) {
   btns.forEach(b => b.disabled = true);
   const ui = grSyncUI(), fill = ui.querySelector('.sync-fill'), label = ui.querySelector('.sync-label');
   ui.classList.add('show'); ui.classList.remove('done', 'failed');
-  fill.style.width = '3%'; label.textContent = 'Starting sync…';
+  fill.style.width = '3%'; label.textContent = auto ? 'Quick sync…' : 'Starting full sync…';
 
-  const info = await (await fetch(`/api/sync/steps?apps=${apps.join(',')}`)).json();
+  const info = await (await fetch(`/api/sync/steps?apps=${apps.join(',')}${auto ? '&quick=1' : ''}`)).json();
   const steps = info.steps;
   if (!steps.length) {
     if (auto) { ui.classList.remove('show'); btns.forEach(b => b.disabled = false); return; }
@@ -117,7 +118,7 @@ async function grSync(apps, opts = {}) {
     fill.style.width = `${Math.max(3, (i / steps.length) * 100)}%`;
     try {
       const r = await (await fetch(`/api/sync/step/${s.id}`, {method: 'POST', headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({remove_missed: removeMissed})})).json();
+        body: JSON.stringify({remove_missed: removeMissed, quick: auto})})).json();
       if (!r.ok) {
         errors.push(`${s.label}: ${r.error || 'failed'}`);
         if (s.id.endsWith('_activities')) removeMissed = false;

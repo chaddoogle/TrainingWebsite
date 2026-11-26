@@ -25,10 +25,10 @@
       <defs><linearGradient id="gr-grad" x1="0" y1="0" x2="1" y2="1">
         <stop offset="0" stop-color="#2aa7ff"/><stop offset="1" stop-color="#8b6cff"/></linearGradient></defs>
       <rect x="1" y="1" width="30" height="30" rx="9" fill="#11141a" stroke="url(#gr-grad)" stroke-width="1.5"/>
-      <path d="M22.5 10.5A8 8 0 1 0 24 17h-6.5l-2-3.5-2.5 6-1.5-2.5H8.5" fill="none" stroke="url(#gr-grad)"
-            stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M22 10.2A8.2 8.2 0 1 0 24.2 16H16.5" fill="none" stroke="url(#gr-grad)"
+            stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
     </svg>
-    <span class="brand-name">{{ brand_first }}{% if brand_first %} {% endif %}<span>{{ brand_last }}</span></span>
+    <span class="brand-name">{{ brand_first }}{% if brand_first and not brand_last.startswith('.') %} {% endif %}<span>{{ brand_last }}</span></span>
   </a>
   <ul class="nav-links">
     <li><a href="/" class="nav-link {% if request.path == '/' %}active{% endif %}">Today</a></li>

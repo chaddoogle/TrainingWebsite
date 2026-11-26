@@ -3,15 +3,30 @@ from datetime import date, datetime, timedelta
 import database as db
 
 
+_client = {"c": None, "email": None, "at": 0.0}
+_client_lock = __import__("threading").Lock()
+CLIENT_TTL = 3600     # reuse one login for an hour (a fresh login takes ~8 s, and every step used to log in)
+
+
 def _get_client():
+    """A logged-in Garmin client, shared between sync steps (garth refreshes its own tokens)."""
+    import time
     from garminconnect import Garmin
     email = db.get_setting("garmin_email")
     password = db.get_setting("garmin_password")
     if not email or not password:
         raise RuntimeError("Garmin credentials not configured")
-    client = Garmin(email, password)
-    client.login()
-    return client
+    with _client_lock:
+        if _client["c"] and _client["email"] == email and time.time() - _client["at"] < CLIENT_TTL:
+            return _client["c"]
+        client = Garmin(email, password)
+        client.login()
+        _client.update(c=client, email=email, at=time.time())
+        return client
+
+
+def reset_client():
+    _client.update(c=None, email=None, at=0.0)
 
 
 def is_connected():
@@ -25,9 +40,11 @@ def save_credentials(email, password):
     client.login()
     db.set_setting("garmin_email", email)
     db.set_setting("garmin_password", password)
+    reset_client()
 
 
 def disconnect():
+    reset_client()
     for key in ("garmin_email", "garmin_password"):
         db.delete_setting(key)
 
@@ -134,8 +151,13 @@ def sync_race_predictions():
     return int(marathon)
 
 
-def sync_wellness(days=30):
-    """Sync daily wellness data into garmin_daily table."""
+def sync_wellness(days=None):
+    """Sync daily wellness data into garmin_daily table. Past days rarely change, so normally
+    only the last 3 days are read (4 calls a day); the last 30 once a day."""
+    import time as _t
+    full = float(db.get_setting("garmin_wellness_full_at", "0") or 0) < _t.time() - 86400
+    if days is None:
+        days = 30 if full else 3
     client = _get_client()
     today = date.today()
     end_str = today.isoformat()
@@ -206,6 +228,8 @@ def sync_wellness(days=30):
         if db.upsert_wellness(row):
             added += 1
 
+    if days >= 30:
+        db.set_setting("garmin_wellness_full_at", str(_t.time()))
     return added
 
 

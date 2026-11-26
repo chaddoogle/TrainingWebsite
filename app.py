@@ -131,6 +131,8 @@ def _brand():
     """App name shown in the nav and page titles (Settings → App name)."""
     name = db.get_setting("app_name", "") or DEFAULT_APP_NAME
     first, _, last = name.rpartition(" ")
+    if not first and "." in name.strip(".") :          # "George.com" → George + gradient ".com"
+        first, last = name[:name.rindex(".")], name[name.rindex("."):]
     return {"app_name": name, "brand_first": first, "brand_last": last, **sports.template_context()}
 
 
@@ -1638,7 +1640,13 @@ def api_calendar_delete_event(event_id):
 
 # ── Step-by-step sync (drives the progress bar; lets you sync one app) ─────────
 
-def _sync_steps(apps):
+# F5 runs the quick sync (new activities, last few days of health, calendar ticks); the Sync button,
+# its one-app menu and the start-up sync run everything.
+QUICK_STEPS = {"strava_activities", "treadmill", "strength_garmin", "garmin_activities", "garmin_health",
+               "outlook_runs", "outlook_gym", "outlook_plan", "names", "hevy_workouts"}
+
+
+def _sync_steps(apps, quick=False):
     steps = []
     if "strava" in apps and strava.is_connected():
         steps.append({"id": "strava_activities", "label": "Strava " + sports.get("SYNC_LABEL", "runs")})
@@ -1669,13 +1677,16 @@ def _sync_steps(apps):
         steps.append({"id": "hevy_workouts", "label": "Hevy workouts"})
         if hevy.push_enabled():
             steps.append({"id": "hevy_routines", "label": "Strength plan to Hevy"})
+    if quick:
+        steps = [dict(st, label="Garmin sleep & heart rate (last 3 days)") if st["id"] == "garmin_health" else st
+                 for st in steps if st["id"] in QUICK_STEPS]
     return steps
 
 
 @app.route("/api/sync/steps")
 def api_sync_steps():
     apps = [a for a in (request.args.get("apps") or "strava,garmin,outlook,hevy").split(",") if a]
-    return jsonify({"steps": _sync_steps(apps),
+    return jsonify({"steps": _sync_steps(apps, quick=request.args.get("quick") == "1"),
                     "connected": {"strava": strava.is_connected(), "garmin": garmin.is_connected(),
                                   "outlook": outlook.is_connected(), "hevy": hevy.is_connected()}})
 
@@ -1691,9 +1702,12 @@ def api_sync_step(step):
             return jsonify({"ok": True, "added": garmin.sync_activities()})
         if step == "garmin_health":
             out = {}
-            for name, fn in (("wellness", garmin.sync_wellness), ("hr_zones", garmin.fetch_hr_zones),
-                             ("weight", garmin.sync_weight), ("race_predictions", garmin.sync_race_predictions),
-                             ("fitness", fitness.sync)):
+            parts = ((("wellness", lambda: garmin.sync_wellness(days=3)), ("weight", lambda: garmin.sync_weight(days=14)))
+                     if data.get("quick") else
+                     (("wellness", lambda: garmin.sync_wellness(days=30)), ("hr_zones", garmin.fetch_hr_zones),
+                      ("weight", garmin.sync_weight), ("race_predictions", garmin.sync_race_predictions),
+                      ("fitness", fitness.sync)))
+            for name, fn in parts:
                 try:
                     r = fn()
                     out[name] = r if isinstance(r, (int, float, str, type(None))) else True
