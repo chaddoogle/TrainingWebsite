@@ -123,6 +123,8 @@ names.init_table()
 import sports
 sports.register(app)      # the sport plugin (sports/martial or sports/triathlon): its pages, API and tables
 run_detail.init_table()
+import cronometer
+cronometer.init_table()
 app.jinja_env.globals['guess_kind'] = db.guess_session_kind
 
 
@@ -235,6 +237,7 @@ def settings():
         **(sports.hook("settings_context") or {}),
         credentials_set=credentials_set,
         garmin_connected=garmin_connected,
+        cronometer_connected=cronometer.is_connected(), cronometer_email=db.get_setting("cronometer_email", ""),
         outlook_accounts=outlook_accounts,
     )
 
@@ -332,6 +335,42 @@ def auth_garmin():
     except Exception as e:
         flash(f"Failed to connect to Garmin: {e}", "error")
     return redirect(url_for("settings"))
+
+
+@app.route("/auth/cronometer", methods=["POST"])
+def auth_cronometer():
+    email = request.form.get("cronometer_email", "").strip()
+    password = request.form.get("cronometer_password", "")
+    if not email or not password:
+        flash("Email and password are required.", "error")
+        return redirect(url_for("settings"))
+    try:
+        cronometer.save_credentials(email, password)
+        try:
+            n = cronometer.sync(days=30, force=True).get("days", 0)
+            flash(f"Connected to Cronometer: {n} days of food read.", "success")
+        except Exception as e:
+            flash(f"Connected to Cronometer, but reading your food failed: {e}", "error")
+    except Exception as e:
+        flash(f"Failed to connect to Cronometer: {e}", "error")
+    return redirect(url_for("settings"))
+
+
+@app.route("/auth/cronometer/disconnect", methods=["POST"])
+def auth_cronometer_disconnect():
+    cronometer.disconnect()
+    flash("Disconnected from Cronometer. Food already read stays.", "info")
+    return redirect(url_for("settings"))
+
+
+@app.route("/api/fuelling")
+def api_fuelling():
+    """Food vs training: last N days (Body card) and yesterday's line (Today)."""
+    import fuelling
+    if not cronometer.is_connected():
+        return jsonify({"ok": True, "connected": False})
+    days = min(int(request.args.get("days", 14)), 60)
+    return jsonify({"ok": True, "connected": True, "days": fuelling.history(days), "yesterday": fuelling.yesterday()})
 
 
 @app.route("/auth/garmin/disconnect", methods=["POST"])
@@ -1248,6 +1287,27 @@ def api_plan_choice():
     return jsonify({"ok": True, "calendar": cal})
 
 
+@app.route("/api/recovery", methods=["GET", "POST"])
+def api_recovery():
+    """GET: the "consider swapping" prompt (or null). POST {day, option}: easy / move / light / dismiss."""
+    import recovery
+    if request.method == "POST":
+        b = _json_body()
+        resync = recovery.accept(b["day"], b["option"])
+        if outlook.is_connected() and resync:
+            outlook.clear_events_cache()
+            try:
+                for d in resync:
+                    if d == "gym":
+                        gym_sync.sync()
+                    else:
+                        run_sync.sync(only_day=d)
+            except Exception as e:
+                print(f"[recovery] {e}")
+        return jsonify({"ok": True})
+    return jsonify({"ok": True, "prompt": recovery.prompt()})
+
+
 @app.route("/api/settings/plan-outlook", methods=["POST"])
 def api_settings_plan_outlook():
     run_sync.set_enabled(bool(_json_body().get("enabled")))
@@ -1265,7 +1325,9 @@ def api_away():
                 away.decline_events()
             except Exception as e:
                 print(f"[away] {e}")
+    import trains as _trains
     return jsonify({"ok": True, "periods": away.periods(), "read_mail": db.get_setting("outlook_mail", "0") == "1",
+                    "home_station": _trains.home(),
                     "class_calendars": sorted(c["calendar_name"] for c in db.get_tracked_session_calendars())})
 
 
@@ -1279,6 +1341,22 @@ def api_away_calendars(pid):
 def api_away_delete(pid):
     away.remove(pid)
     return jsonify({"ok": True, "periods": away.periods()})
+
+
+@app.route("/api/trains/sync", methods=["POST"])
+def api_trains_sync():
+    """Read your Trainline emails now: trains into Outlook, away dates, then decline those classes."""
+    import trains as _trains
+    b = _json_body()
+    if b.get("home_station") is not None:
+        db.set_setting("home_station", (b["home_station"] or "").strip()[:40] or "Edinburgh")
+    outlook.clear_events_cache()
+    r = _trains.sync()
+    try:
+        r["declined"] = away.decline_events()
+    except Exception as e:
+        r["errors"].append(str(e)[:80])
+    return jsonify({"ok": True, **r})
 
 
 @app.route("/api/settings/read-mail", methods=["POST"])
@@ -1643,7 +1721,7 @@ def api_calendar_delete_event(event_id):
 # F5 runs the quick sync (new activities, last few days of health, calendar ticks); the Sync button,
 # its one-app menu and the start-up sync run everything.
 QUICK_STEPS = {"strava_activities", "treadmill", "strength_garmin", "garmin_activities", "garmin_health",
-               "outlook_runs", "outlook_gym", "outlook_plan", "names", "hevy_workouts"}
+               "outlook_runs", "outlook_gym", "outlook_plan", "names", "hevy_workouts", "cronometer"}
 
 
 def _sync_steps(apps, quick=False):
@@ -1668,11 +1746,16 @@ def _sync_steps(apps, quick=False):
             steps.append({"id": "outlook_gym", "label": "Gym sessions into your calendar"})
         if run_sync.enabled():
             steps.append({"id": "outlook_plan", "label": "Planned runs into your calendar"})
-        if away.periods():
+        import trains as _trains
+        if _trains.enabled():
+            steps.append({"id": "trains", "label": "Trains from your Trainline emails"})
+        if away.periods() or _trains.enabled():
             steps.append({"id": "outlook_away", "label": "Classes while you're away (decline)"})
     if "strava" in apps and strava.is_connected():
         steps.append({"id": "names", "label": "Run names (club runs, Garmin follows Strava)"})
         steps.append({"id": "pbs", "label": "Personal bests"})
+    if "cronometer" in apps and cronometer.is_connected():
+        steps.append({"id": "cronometer", "label": "Cronometer food"})
     if "hevy" in apps and hevy.is_connected():
         steps.append({"id": "hevy_workouts", "label": "Hevy workouts"})
         if hevy.push_enabled():
@@ -1685,10 +1768,11 @@ def _sync_steps(apps, quick=False):
 
 @app.route("/api/sync/steps")
 def api_sync_steps():
-    apps = [a for a in (request.args.get("apps") or "strava,garmin,outlook,hevy").split(",") if a]
+    apps = [a for a in (request.args.get("apps") or "strava,garmin,outlook,hevy,cronometer").split(",") if a]
     return jsonify({"steps": _sync_steps(apps, quick=request.args.get("quick") == "1"),
                     "connected": {"strava": strava.is_connected(), "garmin": garmin.is_connected(),
-                                  "outlook": outlook.is_connected(), "hevy": hevy.is_connected()}})
+                                  "outlook": outlook.is_connected(), "hevy": hevy.is_connected(),
+                                  "cronometer": cronometer.is_connected()}})
 
 
 @app.route("/api/sync/step/<step>", methods=["POST"])
@@ -1756,6 +1840,14 @@ def api_sync_step(step):
             return jsonify({"ok": True, **hevy.sync()})
         if step == "hevy_routines":
             return jsonify({"ok": True, **hevy.push_plan()})
+        if step == "cronometer":
+            return jsonify({"ok": True, **cronometer.sync(days=3 if data.get("quick") else 30, force=not data.get("quick"))})
+        if step == "trains":
+            import trains as _trains
+            r = _trains.sync()
+            if r["errors"] and not r["added"]:
+                return jsonify({"ok": False, "error": "; ".join(r["errors"][:3])})
+            return jsonify({"ok": True, **r})
         if step == "outlook_away":
             return jsonify({"ok": True, **away.decline_events()})
         if step == "outlook_plan":
@@ -1783,7 +1875,7 @@ def _boot_sync():
     try:
         client = app.test_client()
         with app.app_context():
-            steps = _sync_steps(["strava", "garmin", "outlook", "hevy"])
+            steps = _sync_steps(["strava", "garmin", "outlook", "hevy", "cronometer"])
         remove_missed = any(s["id"].endswith("_activities") for s in steps)
         for s in steps:
             BOOT_SYNC["step"] = s["label"]

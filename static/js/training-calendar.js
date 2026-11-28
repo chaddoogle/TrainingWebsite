@@ -4,15 +4,15 @@ const HOUR_PX = 60, CAL_START = 6, CAL_END = 23, TOTAL_H = CAL_END - CAL_START;
 // Calendar palette: separate from the app theme so every event type gets its own colour.
 const CAL_LIGHT = document.documentElement.getAttribute('data-theme') === 'light';
 const CAL_TYPE_COLORS = CAL_LIGHT
-  ? {done:'#0a7fd6', planned:'#5b6f88', locked:'#d92d3f', muaythai:'#d92d3f', kickboxing:'#0e9f6e', gym:'#6a4fe0', event:'#a07800'}
-  : {done:'#2aa7ff', planned:'#7f93ad', locked:'#ff5c6c', muaythai:'#ff5c6c', kickboxing:'#34d399', gym:'#b18cff', event:'#ffd166'};
+  ? {done:'#0a7fd6', planned:'#5b6f88', locked:'#d92d3f', muaythai:'#d92d3f', kickboxing:'#0e9f6e', gym:'#6a4fe0', event:'#a07800', travel:'#0e7490'}
+  : {done:'#2aa7ff', planned:'#7f93ad', locked:'#ff5c6c', muaythai:'#ff5c6c', kickboxing:'#34d399', gym:'#b18cff', event:'#ffd166', travel:'#22d3ee'};
 // A 2nd (3rd…) class calendar of the same kind (e.g. LFF beside EUMT) gets its own colour
 const EXTRA_CAL_COLORS = CAL_LIGHT ? ['#c026d3', '#0f766e', '#4d7c0f'] : ['#e879f9', '#2dd4bf', '#a3e635'];
 const CAL_TYPE_LABELS = {done:'Completed run', planned:'Planned run', locked:'Muay Thai', muaythai:'Muay Thai',
-                         kickboxing:'Kickboxing', gym:'Gym', event:'Race / fight'};
+                         kickboxing:'Kickboxing', gym:'Gym', event:'Race / fight', travel:'Train'};
 const COLOR_PALETTE = CAL_LIGHT
-  ? ['#12915f','#0f766e','#4d7c0f','#475569','#9d174d','#57534e','#1e40af','#7c2d12']
-  : ['#34d399','#2dd4bf','#a3e635','#cbd5e1','#f472b6','#d6d3d1','#93c5fd','#fdba74'];
+  ? ['#a16207','#475569','#9d174d','#4d7c0f','#57534e','#1e40af','#7c2d12','#0f766e']
+  : ['#fbbf24','#cbd5e1','#f472b6','#a3e635','#d6d3d1','#93c5fd','#fdba74','#2dd4bf'];
 const CAL_COLOR_MAP = {};
 let _colorIdx = 0;
 
@@ -31,6 +31,7 @@ function getCalColor(key) {
 // Which legend/colour bucket an Outlook event belongs to
 function eventColorKey(ev) {
   if ((ev.categories || []).includes('George Runs Gym')) return 'gym';
+  if ((ev.categories || []).includes('George Runs Travel')) return 'travel';
   if (ev._activity || actByEventId[ev.id] || (ev.subject || '').startsWith('✅')) return 'done';
   if (isRunEvent(ev) && (sessionKinds[ev._calendar] || isLockedCalendar(ev._calendar))) return 'planned';
   if (sessionKinds[ev._calendar]) {

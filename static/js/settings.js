@@ -246,6 +246,9 @@ async function awayLoad() {
   if (!el) return;
   const r = await (await fetch('/api/away')).json();
   document.getElementById('readMail').checked = !!r.read_mail;
+  document.getElementById('trainsRow').style.display = r.read_mail ? 'flex' : 'none';
+  const hs = document.getElementById('homeStation');
+  if (hs && !hs.value) hs.value = r.home_station || 'Edinburgh';
   el.innerHTML = r.periods.length ? r.periods.map(p => `<div class="kit-item" style="display:flex; gap:0.6rem; align-items:center; margin:0.2rem 0;">
       <strong>${grEsc(p.place)}</strong> <span>${grDate(p.start)} → ${grDate(p.end)}</span>
       <span class="muted" style="font-size:0.78rem;">${p.source === 'train' ? 'from your trains' : 'added by you'}</span>
@@ -271,6 +274,16 @@ async function awayCalendars(id) {
 
 async function awayRemove(id) {
   await fetch(`/api/away/${id}`, {method: 'DELETE'});
+  awayLoad();
+}
+
+async function trainsSync() {
+  const msg = document.getElementById('trainsMsg');
+  msg.textContent = 'Reading your Trainline emails…';
+  const r = await (await fetch('/api/trains/sync', {method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({home_station: document.getElementById('homeStation').value})})).json();
+  msg.textContent = r.ok ? `${r.journeys} train journeys found · ${r.added} added to Outlook · ${r.away} trip(s) as away dates`
+    + (r.errors && r.errors.length ? ` · problems: ${r.errors.join('; ')}` : '') : (r.error || 'Could not read your emails');
   awayLoad();
 }
 

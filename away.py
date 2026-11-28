@@ -41,9 +41,10 @@ def add(start, end, place="London", source="manual", ref=None, gym=None):
     date.fromisoformat(start), date.fromisoformat(end)
     if end < start:
         raise ValueError("The end date is before the start date")
+    old = next((p for p in periods() if ref and p.get("ref") == ref), None)
     ps = [p for p in periods() if not (ref and p.get("ref") == ref)]
-    p = {"id": uuid.uuid4().hex[:8], "start": start, "end": end, "place": (place or "Away").strip()[:40] or "Away",
-         "source": source}
+    p = {**(old or {}), "id": (old or {}).get("id") or uuid.uuid4().hex[:8], "start": start, "end": end,
+         "place": (place or "Away").strip()[:40] or "Away", "source": source}     # keeps its gym / calendars
     if ref:
         p["ref"] = ref
     if gym:
@@ -54,7 +55,22 @@ def add(start, end, place="London", source="manual", ref=None, gym=None):
 
 
 def remove(pid):
+    """Remove a period; one from your trains stays removed (its booking isn't re-imported)."""
+    gone = [p for p in periods() if p["id"] == pid and p.get("ref")]
+    if gone:
+        try:
+            refs = json.loads(db.get_setting("away_removed_refs", "[]") or "[]")
+        except ValueError:
+            refs = []
+        db.set_setting("away_removed_refs", json.dumps(sorted(set(refs) | {p["ref"] for p in gone})[-200:]))
     _save([p for p in periods() if p["id"] != pid])
+
+
+def removed_refs():
+    try:
+        return set(json.loads(db.get_setting("away_removed_refs", "[]") or "[]"))
+    except ValueError:
+        return set()
 
 
 def where(day):

@@ -342,6 +342,21 @@ def _graph_get(url, headers, params):
     return resp
 
 
+def search_messages(query, select="subject,body,from,receivedDateTime", top=50):
+    """Mail matching a Graph $search (needs Mail.Read: setting `outlook_mail`), bodies as plain text.
+    Primary account only. Returns [] when not allowed."""
+    acc = _primary_account()
+    token = acc and _get_token(acc["id"])
+    if not token:
+        return []
+    headers = {"Authorization": f"Bearer {token}", "Prefer": 'outlook.body-content-type="text"'}
+    resp = _graph_get(f"{GRAPH_BASE}/me/messages", headers, {"$search": f'"{query}"', "$top": top, "$select": select})
+    if resp.status_code in (401, 403):
+        raise RuntimeError("Outlook hasn't allowed reading mail yet: reconnect Outlook in Settings")
+    resp.raise_for_status()
+    return resp.json().get("value") or []
+
+
 # ── Write events ───────────────────────────────────────────────────────────────
 
 def create_event(title, date_str, time_str, duration_min, description="", category="George Runs"):

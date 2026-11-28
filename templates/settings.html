@@ -248,6 +248,11 @@
     <span id="awayMsg" class="muted" style="font-size:0.82rem;"></span>
   </div>
   <label class="kit-item" style="display:inline-flex;"><input type="checkbox" id="readMail" onchange="saveReadMail()"> Read my Trainline emails: put my trains in Outlook and set away dates from them</label>
+  <div id="trainsRow" style="display:none; gap:0.5rem; flex-wrap:wrap; align-items:center; margin:0.5rem 0 0;">
+    <label style="font-size:0.85rem;">Home station <input id="homeStation" style="width:9rem;"></label>
+    <button class="btn btn-ghost btn-sm" onclick="trainsSync()">Read my emails now</button>
+    <span id="trainsMsg" class="muted" style="font-size:0.82rem;">Trips that stay overnight away from home become away dates; day trips just get the trains.</span>
+  </div>
   <p class="muted" style="font-size:0.8rem; margin:0.3rem 0 0;" id="readMailMsg">Needs permission to read your mail — you'll reconnect Outlook once to approve it.</p>
 </div>
 
@@ -281,6 +286,38 @@
     <button class="btn btn-primary btn-sm" onclick="gymSave()">Save gyms</button>
     <span id="gymMsg" class="muted" style="font-size:0.82rem; align-self:center;"></span>
   </div>
+</div>
+
+<!-- Cronometer -->
+<div class="card">
+  <h2 class="card-title">&#127860; Cronometer</h2>
+  {% if cronometer_connected %}
+  <div class="strava-status connected" style="margin-bottom:0.8rem;">
+    <span class="status-dot"></span>
+    <div><strong>Connected</strong> <span class="muted" style="font-size:0.85rem;">{{ cronometer_email }} · your daily food totals come in with each sync (Body → Fuelling)</span></div>
+  </div>
+  <form action="/auth/cronometer/disconnect" method="POST" onsubmit="return confirm('Disconnect Cronometer? Food already read stays.')">
+    <button type="submit" class="btn btn-danger">Disconnect</button>
+  </form>
+  {% else %}
+  <p style="color:var(--text-muted); font-size:0.88rem; margin-bottom:1rem;">
+    Cronometer has no public API, so the app logs in like its website does, with your Cronometer email and password
+    (stored locally only, like Garmin's), and reads your daily totals. If Cronometer changes its site, the sync says so.
+  </p>
+  <form action="/auth/cronometer" method="POST">
+    <div class="form-grid" style="max-width:480px;">
+      <div class="form-group">
+        <label for="cronometer_email">Cronometer Email</label>
+        <input type="email" id="cronometer_email" name="cronometer_email" placeholder="you@example.com" required />
+      </div>
+      <div class="form-group">
+        <label for="cronometer_password">Cronometer Password</label>
+        <input type="password" id="cronometer_password" name="cronometer_password" placeholder="••••••••" required />
+      </div>
+    </div>
+    <button type="submit" class="btn btn-primary">Connect Cronometer</button>
+  </form>
+  {% endif %}
 </div>
 
 <!-- Hevy -->
