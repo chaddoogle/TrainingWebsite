@@ -223,6 +223,18 @@ def _usable(name, gym, hurt):
     return gyms.has(gym, needs) and not (set(loads) & hurt)
 
 
+NAME_NEEDS = {"(Cable)": ["cable"], "(Barbell)": ["barbell"], "(Dumbbell)": ["dumbbells"], "(Kettlebell)": ["kettlebell"],
+              "(Machine)": ["leg_press|leg_curl|calf_machine|adductor|cable"], "(Smith Machine)": ["barbell"],
+              "(Trap bar)": ["trap_bar"], "(Band)": ["band"]}
+
+
+def _name_usable(title, gym):
+    """For exercises outside LIBRARY (your logged Hevy names): equipment guessed from Hevy's "(Cable)" etc."""
+    if title in _lib():
+        return gyms.has(gym, _lib()[title][1])
+    return all(gyms.has(gym, needs) for tag, needs in NAME_NEEDS.items() if tag.lower() in title.lower())
+
+
 def _pick(kind, slot, options, anchored, monday, gym, hurt, logged):
     """(exercise, note) for one slot."""
     options = [o for o in options if o in _lib()]        # Hevy exercises only
@@ -296,7 +308,7 @@ def _session(kind, phase, injuries, weakest, light=False, day=None, hard_day=Fal
             slot_lifts = {_lib()[o][3] for _, opts, _ in _slots()["A"] for o in opts if o in _lib() and _lib()[o][3]} | used_lifts
             for k, _ in sorted(logged.items(), key=lambda x: -x[1]):
                 title = _hevy_title(k) if k not in slot_lifts else None
-                if title:
+                if title and _name_usable(title, gym):
                     items.append((title, "3 × 8–12 (from your log)"))
                     lift_of[title] = k
                     break

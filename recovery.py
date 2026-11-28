@@ -25,32 +25,22 @@ DISMISS_KEY = "recovery_dismissed"
 
 
 def reasons():
+    """Readiness's red flags (short sleep, low HRV, raised resting HR, a training-load spike), a low
+    readiness score, HRV down two nights running and under-fuelled training days."""
     import readiness
-    out = []
     try:
         r = readiness.get_readiness()
     except Exception:
         r = {}
-    if r.get("score") is not None and r.get("low_at") and r["score"] < r["low_at"]:
+    out = list(r.get("flags") or [])
+    if r.get("score") is not None and r.get("low_at") and r["score"] < r["low_at"] and not out:
         out.append(f"readiness {r['score']} (low under {r['low_at']})")
     rows = [w for w in db.get_wellness(14) if w["date"] <= date.today().isoformat()]
-    if rows:
-        last = rows[-1] if rows[-1]["date"] >= (date.today() - timedelta(days=1)).isoformat() else None
-        if last and last.get("sleep_sec") and last["sleep_sec"] < 6 * 3600:
-            h = last["sleep_sec"] / 3600
-            out.append(f"{int(h)} h {round(h % 1 * 60):02d} sleep")
-        hrv = [(w["date"], w["hrv_last_night"]) for w in rows if w.get("hrv_last_night")]
-        if len(hrv) >= 6:
-            base = mean(v for _, v in hrv[-9:-2])
-            if all(v <= base * 0.9 for _, v in hrv[-2:]) and hrv[-1][0] >= (date.today() - timedelta(days=1)).isoformat():
-                out.append(f"HRV {round(hrv[-1][1])} vs usual {round(base)} two nights running")
-        rhr = [w["resting_hr"] for w in rows if w.get("resting_hr")]
-        if len(rhr) >= 6 and last and last.get("resting_hr"):
-            base = mean(rhr[-8:-1])
-            if last["resting_hr"] >= base + 5:
-                out.append(f"resting HR {last['resting_hr']} vs usual {round(base)}")
-    if r.get("acute_load") and r.get("chronic_week_load") and r["acute_load"] >= 1.5 * r["chronic_week_load"]:
-        out.append(f"relative effort {r['acute_load']} this week vs usual {r['chronic_week_load']}")
+    hrv = [(w["date"], w["hrv_last_night"]) for w in rows if w.get("hrv_last_night")]
+    if len(hrv) >= 6 and not any(f.startswith("HRV") for f in out):
+        base = mean(v for _, v in hrv[-9:-2])
+        if all(v <= base * 0.9 for _, v in hrv[-2:]) and hrv[-1][0] >= (date.today() - timedelta(days=1)).isoformat():
+            out.append(f"HRV {round(hrv[-1][1])} vs usual {round(base)} two nights running")
     try:
         import fuelling
         f = fuelling.underfuelled_streak()
@@ -107,11 +97,75 @@ def _later_day(wp, day):
     return None
 
 
+TRAIN_MIN = 120        # a train this long (in total that day) makes it a travel day
+
+
+def _trains_on(day):
+    """[(start, end, title)] train events (trains.py) on `day`."""
+    import outlook
+    if not outlook.is_connected():
+        return []
+    out = []
+    for ev in outlook.get_events_in_range(day.isoformat(), (day + timedelta(days=1)).isoformat()):
+        if "George Runs Travel" not in (ev.get("categories") or []):
+            continue
+        st, en = (ev.get("start") or {}).get("dateTime") or "", (ev.get("end") or {}).get("dateTime") or ""
+        if st[:10] == day.isoformat():
+            out.append((st[11:16], en[11:16], ev.get("subject") or "train"))
+    return out
+
+
+def _mins(a, b):
+    return (int(b[:2]) * 60 + int(b[3:5])) - (int(a[:2]) * 60 + int(a[3:5]))
+
+
+def travel_prompt():
+    """A long train today / tomorrow with a run planned: suggest moving the run, or keep it."""
+    import plan
+    done = _dismissed()
+    chosen = plan.run_choices()
+    for k in (0, 1):
+        day = date.today() + timedelta(days=k)
+        ds = day.isoformat()
+        if f"travel:{ds}" in done:
+            continue
+        trains = _trains_on(day)
+        total = sum(max(_mins(a, b), 0) for a, b, _ in trains)
+        if total < TRAIN_MIN:
+            continue
+        h, m = divmod(total, 60)
+        why = [f"{t.replace('🚆', '').strip()} {a}–{b}" for a, b, t in trains]
+        base = {"day": ds, "when": "today" if k == 0 else "tomorrow", "kind": "travel",
+                "reasons": [f"{h} h {m:02d} on the train ({'; '.join(why)})"]}
+        c = chosen.get(ds) or {}
+        if c.get("rest"):
+            to = c.get("moved_to")
+            return {**base, "planned": "Run moved", "moved": True,
+                    "text": f"Your run moved to {date.fromisoformat(to).strftime('%A')}" if to else "No run that day",
+                    "options": [{"id": "travel_undo", "label": "Put it back", "detail": "run on the travel day after all"}]}
+        wp, x = _plan_day(day)
+        w = (x or {}).get("workout") or {}
+        if not w or w.get("type") == "Club Run" or (x or {}).get("done"):
+            continue
+        options = []
+        later = _later_day(wp, day)
+        if later:
+            options.append({"id": "travel_move", "label": f"Move it to {date.fromisoformat(later).strftime('%A')}",
+                            "detail": f"{w['type'].lower()} on {date.fromisoformat(later).strftime('%a %d %b')}, rest on the travel day",
+                            "later": later})
+        first = min(a for a, _, _ in trains)
+        last = max(b for _, b, _ in trains)
+        options.append({"id": "travel_keep", "label": "Keep it",
+                        "detail": f"run before your {first} train" if first >= "10:00" else f"run after you arrive ({last})"})
+        return {**base, "planned": w["type"], "options": options}
+    return None
+
+
 def prompt():
-    """The swap prompt for today / tomorrow, or None."""
+    """The swap prompt for today / tomorrow (recovery first, then travel days), or None."""
     why = reasons()
     if not why:
-        return None
+        return travel_prompt()
     import plan
     import strength_plan
     done = _dismissed()
@@ -139,11 +193,11 @@ def prompt():
             options.append({"id": "light", "label": f"Short Strength {st['kind']}",
                             "detail": "~25 min, main lifts only, a set fewer"})
         if options:
-            return {"day": ds, "when": "today" if k == 0 else "tomorrow", "reasons": why,
+            return {"day": ds, "when": "today" if k == 0 else "tomorrow", "kind": "recovery", "reasons": why,
                     "planned": " + ".join(t for t in (w.get("type") if w.get("hard") else None,
                                                       f"Strength {st['kind']}" if st.get("kind") else None) if t),
                     "options": options}
-    return None
+    return travel_prompt()
 
 
 def accept(day, option):
@@ -154,6 +208,24 @@ def accept(day, option):
     if option == "dismiss":
         dismiss(day)
         return []
+    if option == "travel_keep":
+        dismiss(f"travel:{day}")
+        return []
+    if option == "travel_undo":
+        c = plan.run_choices().get(day) or {}
+        plan.set_run_choice(day, None)
+        if c.get("moved_to"):
+            plan.set_run_choice(c["moved_to"], None)
+        return [day] + ([c["moved_to"]] if c.get("moved_to") else [])
+    if option == "travel_move":
+        wp, x = _plan_day(d)
+        w = (x or {}).get("workout") or {}
+        later = _later_day(wp, d)
+        if not w or not later:
+            raise ValueError("No day left this week to move the run to")
+        plan.set_run_choice(later, {**w, "why": f"Moved from {d.strftime('%A')} (travel day)"})
+        plan.set_run_choice(day, "rest", moved_to=later)
+        return [day, later]
     wp, x = _plan_day(d)
     if not x:
         raise ValueError("Nothing planned that day")

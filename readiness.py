@@ -347,7 +347,10 @@ def get_readiness():
 
     # Resting HR & HRV vs baseline
     rhr, rhr_base = _latest(wellness, "resting_hr"), _baseline(wellness, "resting_hr")
-    hrv, hrv_base = _latest(wellness, "hrv_weekly_avg"), _baseline(wellness, "hrv_weekly_avg")
+    # HRV: last night vs your usual nights (Garmin's weekly average lags a bad night by days)
+    hrv, hrv_base = _latest(wellness, "hrv_last_night"), _baseline(wellness, "hrv_last_night")
+    if not (hrv and hrv_base):
+        hrv, hrv_base = _latest(wellness, "hrv_weekly_avg"), _baseline(wellness, "hrv_weekly_avg")
     heart_scores, bits = [], []
     # Normal day-to-day wobble (RHR within ~2 bpm, HRV within ~5 %) scores 90;
     # only a real rise in RHR or drop in HRV pulls it down.
@@ -410,13 +413,36 @@ def get_readiness():
     weight = sum(WEIGHTS[p["key"]] for p in parts)
     score = round(sum(p["score"] * WEIGHTS[p["key"]] for p in parts) / weight)
     st = training_style.current()
+    # Red flags: an average hides one bad signal, so each caps the score (one → Moderate at most,
+    # two or more → Low) and the advice names it.
+    flags = []
+    sleep_h = (sleep or 0) / 3600
+    if sleep and sleep_h < 6:
+        flags.append(f"{int(sleep_h)} h {round(sleep_h % 1 * 60):02d} sleep")
+    if hrv and hrv_base and hrv <= hrv_base * 0.85:
+        flags.append(f"HRV {hrv:.0f}, {round((1 - hrv / hrv_base) * 100)} % under usual")
+    if rhr and rhr_base and rhr - rhr_base >= 5:
+        flags.append(f"resting HR +{rhr - rhr_base:.0f}")
+    if (chronic_week > 0 or acute > 0) and (acute / chronic_week if chronic_week else 1.5) > 1.5:
+        flags.append(f"a {acute / chronic_week if chronic_week else 1.5:.1f}× training week")
+    raw = score
+    if len(flags) >= 2:
+        score = min(score, st["low"] - 1)
+    elif flags:
+        score = min(score, st["ready"] - 5)
     if score >= st["ready"]:
         label, advice = "Ready", "Good day for a quality session."
     elif score >= st["low"]:
         label, advice = "Moderate", "Fine for steady running; a planned quality session is OK if you feel good."
+        if flags:
+            advice = f"Take it steadier today — {flags[0]}. Quality only if you feel good once warmed up."
     else:
         label, advice = "Low", "Recover today — easy run or rest."
+        if flags:
+            advice = f"Recover today — {' and '.join(flags[:2])}. Easy run or rest."
     why = _why(parts, score, label, st)
+    if score < raw:
+        why = f"Capped from {raw} by {', '.join(flags)}. " + why
 
     return {
         "score": score,
@@ -430,6 +456,7 @@ def get_readiness():
         "injuries": _injury_flags(),
         "hard_yesterday": [db.SESSION_KINDS[k]["label"] for k in yesterday["hard_kinds"]],
         "hard_today": [db.SESSION_KINDS[k]["label"] for k in today_l["hard_kinds"]],
+        "flags": flags,
         "acute_load": round(acute),
         "chronic_week_load": round(chronic_week),
     }

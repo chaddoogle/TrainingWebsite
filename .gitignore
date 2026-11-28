@@ -27,3 +27,6 @@ nohup.out
 
 # Shoe photos (personal)
 shoe_photos/
+
+# Garmin login tokens (personal)
+.garmin_tokens/

@@ -977,11 +977,14 @@ async function loadRecovery() {
   const p = r.prompt;
   if (!p) { card.style.display = 'none'; return; }
   card.style.display = '';
-  card.innerHTML = `<div class="eyebrow">Consider swapping · ${grEsc(p.when)}</div>
-    <div class="recovery-why"><strong>${grEsc(p.planned)}</strong> planned ${grEsc(p.when)}, but: ${p.reasons.map(grEsc).join('; ')}.</div>
+  const travel = p.kind === 'travel';
+  card.classList.toggle('travel', travel);
+  card.innerHTML = `<div class="eyebrow">${travel ? '&#128646; Travel day' : 'Consider swapping'} · ${grEsc(p.when)}</div>
+    <div class="recovery-why">${p.moved ? grEsc(p.text) + ' — ' + p.reasons.map(grEsc).join('; ') + '.'
+      : `<strong>${grEsc(p.planned)}</strong> planned ${grEsc(p.when)}, but: ${p.reasons.map(grEsc).join('; ')}.`}</div>
     <div class="recovery-opts">${p.options.map(o => `<button class="btn btn-ghost btn-sm" onclick="acceptRecovery('${p.day}','${o.id}')"
         title="${grEsc(o.detail)}">${grEsc(o.label)}<span class="muted"> · ${grEsc(o.detail)}</span></button>`).join('')}
-      <button class="btn btn-ghost btn-sm muted" onclick="acceptRecovery('${p.day}','dismiss')">Not ${grEsc(p.when)}</button></div>`;
+      ${travel ? '' : `<button class="btn btn-ghost btn-sm muted" onclick="acceptRecovery('${p.day}','dismiss')">Not ${grEsc(p.when)}</button>`}</div>`;
 }
 
 async function acceptRecovery(day, option) {
@@ -990,7 +993,7 @@ async function acceptRecovery(day, option) {
   const r = await (await fetch('/api/recovery', {method: 'POST', headers: {'Content-Type': 'application/json'},
     body: JSON.stringify({day, option})})).json();
   if (!r.ok) { card.querySelector('.recovery-why').textContent = r.error || 'Could not change the plan'; return; }
-  if (option !== 'dismiss' && typeof grRefresh === 'function') { _curWeek = null; grRefresh(); }
+  if (!['dismiss', 'travel_keep'].includes(option) && typeof grRefresh === 'function') { _curWeek = null; grRefresh(); }
   else loadRecovery();
 }
 

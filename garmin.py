@@ -5,6 +5,7 @@ import database as db
 
 _client = {"c": None, "email": None, "at": 0.0}
 _client_lock = __import__("threading").Lock()
+TOKEN_DIR = __import__("os").path.join(__import__("os").path.dirname(__file__), ".garmin_tokens")   # git-ignored
 CLIENT_TTL = 3600     # reuse one login for an hour (a fresh login takes ~8 s, and every step used to log in)
 
 
@@ -20,13 +21,21 @@ def _get_client():
         if _client["c"] and _client["email"] == email and time.time() - _client["at"] < CLIENT_TTL:
             return _client["c"]
         client = Garmin(email, password)
-        client.login()
+        try:
+            client.login(tokenstore=TOKEN_DIR)       # saved tokens: no password login after a restart
+        except Exception as e:
+            print(f"[garmin] saved login didn't work ({e}); logging in again")
+            client = Garmin(email, password)
+            client.login()
         _client.update(c=client, email=email, at=time.time())
         return client
 
 
 def reset_client():
+    """Forget the login (also the saved tokens, e.g. on disconnect or new credentials)."""
+    import shutil
     _client.update(c=None, email=None, at=0.0)
+    shutil.rmtree(TOKEN_DIR, ignore_errors=True)
 
 
 def is_connected():

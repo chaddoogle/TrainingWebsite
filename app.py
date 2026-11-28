@@ -382,11 +382,12 @@ def auth_garmin_disconnect():
 
 # ── API routes ─────────────────────────────────────────────────────────────────
 
-def _reconcile_calendar(remove_missed=False):
+def _reconcile_calendar(remove_missed=False, days_back=90):
     """Put completed runs in the calendar at their exact times; optionally remove
-    planned runs from past days that didn't happen (never raises)."""
+    planned runs from past days that didn't happen (never raises). The quick (F5) sync
+    only looks at the last 14 days of runs; the full sync 90."""
     try:
-        return outlook.reconcile_runs(remove_missed=remove_missed)
+        return outlook.reconcile_runs(remove_missed=remove_missed, days_back=days_back)
     except Exception as e:
         print(f"[calendar] reconcile failed: {e}")
         return {}
@@ -1857,7 +1858,8 @@ def api_sync_step(step):
             return jsonify({"ok": True, **r})
         if step == "outlook_runs":
             # Missed runs are only removed when every connected run app synced without errors this time
-            return jsonify({"ok": True, **_reconcile_calendar(remove_missed=bool(data.get("remove_missed")))})
+            return jsonify({"ok": True, **_reconcile_calendar(remove_missed=bool(data.get("remove_missed")),
+                                                              days_back=14 if data.get("quick") else 90)})
         return jsonify({"ok": False, "error": "Unknown step"}), 404
     except Exception as e:
         return jsonify({"ok": False, "error": str(e)}), 200

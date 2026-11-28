@@ -712,7 +712,11 @@ def week_plan(any_day=None):
     chosen = run_choices()
     for x in out_days:
         c = chosen.get(x["date"])
-        if c and x["date"] >= date.today().isoformat():
+        if c and c.get("rest") and x["date"] >= date.today().isoformat():
+            x["planned_workout"], x["workout"] = x["workout"], None
+            x["run_moved"] = {"to": c.get("moved_to")}
+            x["rest"] = not x.get("strength")
+        elif c and x["date"] >= date.today().isoformat():
             x["planned_workout"] = x["workout"]
             x["workout"] = {**c, "chosen": True, "from_plan": True, "priority": -1,
                             "why": "You picked this instead of the plan's "
@@ -767,11 +771,14 @@ def run_choices():
     return {d: w for d, w in c.items() if d >= date.today().isoformat()}
 
 
-def set_run_choice(day, workout):
-    """Pick `workout` for `day` (ISO date), or None to go back to the plan."""
+def set_run_choice(day, workout, moved_to=None):
+    """Pick `workout` for `day` (ISO date), "rest" for no run that day (its run moved to `moved_to`),
+    or None to go back to the plan."""
     import json
     c = run_choices()
-    if workout:
+    if workout == "rest":
+        c[day] = {"rest": True, "moved_to": moved_to}
+    elif workout:
         keep = ("type", "icon", "distance_km", "duration_min", "time_based", "target_pace", "pace_sec_km", "target_hr",
                 "effort", "intensity", "intensity_level", "hard", "description", "steps", "tips")
         c[day] = {k: workout[k] for k in keep if k in workout}
