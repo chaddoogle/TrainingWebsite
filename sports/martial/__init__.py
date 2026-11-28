@@ -97,3 +97,54 @@ def classify_event(subject):
 
 def settings_context():
     return {"class_load_pct": round(class_factor("muaythai") * 100)}
+
+
+def fuelling_targets(day, t):
+    """Fight weight on the food targets (fuelling.py): a gentle deficit while there's weight to lose
+    before fight week, then life.fight_week_plan day by day (water, fibre, salt, carbs) and the
+    refuel after weigh-in."""
+    import life
+    from datetime import date as _d, timedelta as _td
+    try:
+        f = life.weight_status().get("fight")
+    except Exception:
+        return None
+    if not f or not f.get("weigh_in_date"):
+        return None
+    weigh = _d.fromisoformat(f["weigh_in_date"])
+    off = (day - weigh).days
+    now = f.get("current") or t.get("weight")
+    t = dict(t)
+    if off < -6:
+        per_week = f.get("needed_per_week") or 0
+        if per_week > 0 and (f.get("to_lose") or 0) > 0:
+            cut = min(round(per_week * 7700 / 7), 500)          # ~7,700 kcal per kg, at most 500 a day
+            t["kcal"] -= cut
+            t["cut"] = f"−{cut} kcal/day to reach {f.get('walk_around')} kg by fight week"
+        return t
+    same_day = f.get("weigh_in") == "day_of"
+    if off > 1 or (off == 1 and same_day):
+        return None
+    p = life.fight_week_plan(f, now)
+    if off <= 0:
+        row = next((x for x in p["days"] if x["offset"] == off), None)
+        if row:
+            t["cut"] = f"Fight week · {row['label']}"
+            t["notes"] = row["items"]
+            text = " ".join(row["items"]).lower()
+            if row["label"] in ("Low residue", "Taper water") or off in (-3, -2, -1):
+                t["fibre_max_g"] = 10
+                t["sodium_max_mg"] = 1500
+            if "50–100 g" in text:
+                t["carbs_g"], t["carbs_gkg"] = 100, round(100 / now, 1)
+            if off == 0 and same_day:          # fight the same day: refuel straight after weigh-in
+                t["notes"] = row["items"] + p["rehydrate"]
+            m = __import__("re").search(r"about ([\d.]+) l", text)
+            if m:
+                t["water_l"] = float(m.group(1))
+    else:   # the day after weigh-in (fight day for a day-before weigh-in): refuel
+        t["cut"] = "Refuel after weigh-in"
+        t["notes"] = p["rehydrate"]
+        t["carbs_gkg"] = 6.5
+        t["carbs_g"] = round(6.5 * now)
+    return t
