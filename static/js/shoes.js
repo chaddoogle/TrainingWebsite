@@ -254,6 +254,7 @@ async function loadShoes(rerenderRuns = true) {
   const d = await (await fetch('/api/shoes')).json();
   GR_SHOES = d.shoes || [];
   GR_SHOES_INFO = d;
+  renderShoeAdvice(d.advice);
   renderShoes();
   if (rerenderRuns && typeof loadActivities === 'function' && document.getElementById('activityList')) loadActivities(currentPage || 0);
 }
@@ -402,3 +403,13 @@ function shoePhotoRemove(id) {
 }
 
 document.addEventListener('DOMContentLoaded', () => { if (document.getElementById('shoesCard')) loadShoes(); });
+
+// Rotation advice (shoes.advice): wear rate per pair, when to buy the next one, missing roles
+function renderShoeAdvice(a) {
+  const el = document.getElementById('shoesAdvice');
+  if (!el || !a || !a.shoes.length) { if (el) el.innerHTML = ''; return; }
+  const rows = a.shoes.filter(s => s.per_week > 0 || s.left <= 100).map(s => `<span class="shoe-wear${s.weeks_left != null && s.weeks_left <= 4 ? ' soon' : ''}">
+      <strong>${grEsc(s.name)}</strong> ${s.per_week} km/wk · ${s.share}% of km · ${s.left > 0 ? `${s.left} km left` : 'worn out'}${s.wears_out && s.weeks_left < 52 ? ` · ~${grDate(s.wears_out, {day: 'numeric', month: 'short'})}` : ''}</span>`).join('');
+  el.innerHTML = `<div class="shoe-advice">${rows ? `<div class="shoe-wear-row">${rows}</div>` : ''}
+    ${a.notes.length ? `<ul class="shoe-notes">${a.notes.map(n => `<li>${grEsc(n)}</li>`).join('')}</ul>` : ''}</div>`;
+}

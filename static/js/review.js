@@ -11,6 +11,11 @@ function rvCard(w) {
   const chg = w.km_change_pct == null ? '' : `${w.km_change_pct > 0 ? '+' : ''}${w.km_change_pct}% vs week before`;
   const next = w.next_week ? `<div class="rv-next"><div class="eyebrow">Next week's plan</div>
       <div>${w.next_week.phase ? grEsc(w.next_week.phase) + ' · ' : ''}<strong>${w.next_week.km}</strong> km · ${w.next_week.quality_runs} quality run${w.next_week.quality_runs === 1 ? '' : 's'}${w.next_week.long_km ? ` · long run ${w.next_week.long_km} km` : ''}${w.next_week.strength ? ` · ${w.next_week.strength} strength` : ''}</div>
+      ${(w.next_week.days || []).length ? `<div class="rv-next-days">${w.next_week.days.map(d => `<div class="rv-next-day">
+          <span class="rv-next-dow">${grDate(d.date, {weekday: 'short'})}</span>
+          <span>${d.run ? `${grEsc(d.run.type)} <span class="muted">${d.run.km} km</span>` : '<span class="muted">no run</span>'}</span>
+          ${d.strength ? `<span>Strength ${grEsc(d.strength)}</span>` : ''}
+          ${d.classes.length ? `<span class="muted">${d.classes.map(grEsc).join(', ')}</span>` : ''}</div>`).join('')}</div>` : ''}
       ${(w.next_week.why || []).length ? `<p class="why-line"><strong>Why:</strong> ${w.next_week.why.map(grEsc).join(' · ')}</p>` : ''}</div>` : '';
   return `<section class="card rv-week${w.current ? ' is-current' : ''}">
     <div class="card-header-row"><h2 class="card-title" style="margin:0;">${title}</h2>
@@ -24,6 +29,7 @@ function rvCard(w) {
       ${rvStat('Longest run', w.longest_km ? `${w.longest_km} km` : '—')}
       ${rvStat('Martial arts', `${w.sessions}`, `${w.sessions_hard} hard${w.session_rating ? ` · avg ${w.session_rating}/10` : ''}`)}
       ${rvStat('Strength', `${w.strength_days}`, 'sessions logged')}
+      ${w.food ? rvStat('Food', `${w.food.kcal.toLocaleString()} kcal`, `target ${w.food.kcal_target.toLocaleString()} · carbs ${w.food.carbs_gkg}/${w.food.carbs_target} g/kg · protein ${w.food.protein_gkg} g/kg${w.food.under ? ` · ${w.food.under} training day${w.food.under === 1 ? '' : 's'} short on carbs` : ''} (${w.food.days} days logged)`) : ''}
       ${rvStat('Sleep', w.sleep_h ? `${w.sleep_h} h` : '—', w.sleep_score ? `score ${w.sleep_score}` : '')}
       ${rvStat('Weight', w.weight_kg ? `${w.weight_kg} kg` : '—', w.weight_change != null ? `${w.weight_change > 0 ? '+' : ''}${w.weight_change} kg` : '')}
     </div>

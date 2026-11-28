@@ -231,6 +231,7 @@ def settings():
         weather_location=weather.location()["name"],
         kit_items=weather.KIT, kit_owned=weather.kit(), gym_to_outlook=gym_sync.enabled(), plan_to_outlook=run_sync.enabled(), run_finish_by=run_sync.finish_by(),
         hevy_connected=hevy.is_connected(), hevy_push=hevy.push_enabled(),
+        long_run_km=_current_long_run(), lift_days=__import__("strength_plan").lift_days(),
         hevy_csv_last=db.get_setting("hevy_csv_last", ""),
         style=training_style.current_key(),
         sport_settings_template=sports.get("SETTINGS_TEMPLATE"), sport_settings_scripts=sports.get("SETTINGS_SCRIPTS", []),
@@ -519,7 +520,15 @@ def api_fitness():
 def api_shoes():
     return jsonify({"ok": True, "shoes": shoes.list_shoes(), "strava_can_write": shoes.strava_can_write(),
                     "issues": shoes.shoe_issue_counts(), "style": db.get_setting("shoe_style", "glow"),
-                    "strava": strava.is_connected(), "garmin": garmin.is_connected()})
+                    "strava": strava.is_connected(), "garmin": garmin.is_connected(), "advice": _shoe_advice()})
+
+
+def _shoe_advice():
+    try:
+        return shoes.advice()
+    except Exception as e:
+        print(f"[shoes] advice: {e}")
+        return {"shoes": [], "notes": []}
 
 
 @app.route("/api/shoes/style", methods=["POST"])
@@ -1241,6 +1250,21 @@ def api_hevy_key():
     return jsonify({"ok": True, **hevy.sync(full=True)})
 
 
+@app.route("/api/settings/lift-days", methods=["POST"])
+def api_set_lift_days():
+    """{"main": [weekday], "backup": [weekday]} you lift on; the plan and Outlook gym events follow."""
+    b = _json_body()
+    clean = lambda v: sorted({int(d) for d in (v or []) if 0 <= int(d) <= 6})
+    db.set_setting("lift_days", json.dumps({"main": clean(b.get("main")), "backup": clean(b.get("backup"))}))
+    try:
+        if outlook.is_connected() and gym_sync.enabled():
+            outlook.clear_events_cache()
+            gym_sync.sync()
+    except Exception as e:
+        print(f"[lift days] {e}")
+    return jsonify({"ok": True})
+
+
 @app.route("/api/settings/gyms", methods=["GET", "POST"])
 def api_gyms():
     if request.method == "POST":
@@ -1501,6 +1525,39 @@ def api_strength_add_set():
 def api_strength_delete_set(set_id):
     strength.delete_set(set_id)
     return jsonify({"ok": True})
+
+
+def _current_long_run():
+    """This week's long run from your set start (for the Settings field), or None when automatic."""
+    import plan
+    a = plan.long_run_start()
+    if not a:
+        return None
+    monday = _date_cls.today() - timedelta(days=_date_cls.today().weekday())
+    ev = plan.target_event()
+    return plan._anchored_long(monday, plan.race_distance(ev) if ev else 42.2, None, a["km"])
+
+
+@app.route("/api/settings/long-run", methods=["POST"])
+def api_set_long_run():
+    """The long run you want this week; the plan builds from it (plan._anchored_long). Empty = automatic."""
+    import plan
+    km = _json_body().get("km")
+    if km in (None, "", 0):
+        db.delete_setting("long_run_start")
+        return jsonify({"ok": True, "km": None})
+    km = float(km)
+    if not 3 <= km <= 45:
+        raise ValueError("Long run should be 3–45 km")
+    monday = _date_cls.today() - timedelta(days=_date_cls.today().weekday())
+    db.set_setting("long_run_start", json.dumps({"km": km, "monday": monday.isoformat()}))
+    try:
+        if outlook.is_connected():
+            outlook.clear_events_cache()
+            run_sync.sync()
+    except Exception as e:
+        print(f"[long run] {e}")
+    return jsonify({"ok": True, "km": km})
 
 
 @app.route("/api/settings/style", methods=["POST"])

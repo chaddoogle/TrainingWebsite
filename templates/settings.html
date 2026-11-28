@@ -213,6 +213,12 @@
     </button>
     {% endfor %}
   </div>
+  <div style="display:flex; gap:0.5rem; flex-wrap:wrap; align-items:center; margin-top:1rem;">
+    <label style="font-size:0.88rem;"><strong>Long run this week</strong>
+      <input type="number" id="longRunKm" min="5" max="40" step="0.5" value="{{ long_run_km or '' }}" placeholder="auto" style="width:5rem;"> km</label>
+    <button class="btn btn-ghost btn-sm" onclick="saveLongRun()">Save</button>
+    <span class="muted" id="longRunMsg" style="font-size:0.82rem;">The plan builds from here: +1.5 km a week, every 4th week ~20 % shorter, up to your race's peak. Empty = from your recent runs.</span>
+  </div>
 </div>
 
 {% if sport_settings_template %}{% include sport_settings_template %}{% endif %}
@@ -285,6 +291,18 @@
     <button class="btn btn-ghost btn-sm" onclick="gymAdd()">+ Add a gym</button>
     <button class="btn btn-primary btn-sm" onclick="gymSave()">Save gyms</button>
     <span id="gymMsg" class="muted" style="font-size:0.82rem; align-self:center;"></span>
+  </div>
+  <h3 style="font-size:0.95rem; margin:1rem 0 0.3rem;">Lifting days</h3>
+  <p class="muted" style="font-size:0.82rem; margin:0 0 0.4rem;">Strength sessions go on these days whenever they can (only not on the long run itself); backup days when they can't. None ticked = the plan picks.</p>
+  {% set wd = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'] %}
+  <div style="display:flex; gap:0.6rem; flex-wrap:wrap; align-items:center; font-size:0.85rem;">
+    <strong style="width:4.5rem;">Lift on</strong>
+    {% for d in wd %}<label><input type="checkbox" data-lift="main" value="{{ loop.index0 }}" {% if loop.index0 in lift_days.main %}checked{% endif %} onchange="saveLiftDays()"> {{ d }}</label>{% endfor %}
+  </div>
+  <div style="display:flex; gap:0.6rem; flex-wrap:wrap; align-items:center; font-size:0.85rem; margin-top:0.3rem;">
+    <strong style="width:4.5rem;">Backup</strong>
+    {% for d in wd %}<label><input type="checkbox" data-lift="backup" value="{{ loop.index0 }}" {% if loop.index0 in lift_days.backup %}checked{% endif %} onchange="saveLiftDays()"> {{ d }}</label>{% endfor %}
+    <span id="liftMsg" class="muted" style="font-size:0.82rem;"></span>
   </div>
 </div>
 

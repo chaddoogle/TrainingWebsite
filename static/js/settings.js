@@ -300,3 +300,20 @@ async function saveReadMail() {
 }
 
 awayLoad();
+
+
+async function saveLongRun() {
+  const km = document.getElementById('longRunKm').value;
+  const msg = document.getElementById('longRunMsg');
+  const r = await (await fetch('/api/settings/long-run', {method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({km: km ? Number(km) : null})})).json();
+  msg.textContent = r.ok ? (r.km ? `Saved — ${r.km} km this week, then +1.5 km a week. Planned runs in Outlook updated.` : 'Back to automatic (from your recent runs).')
+    : (r.error || 'Could not save');
+}
+
+async function saveLiftDays() {
+  const pick = k => [...document.querySelectorAll(`[data-lift="${k}"]:checked`)].map(i => Number(i.value));
+  const r = await (await fetch('/api/settings/lift-days', {method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({main: pick('main'), backup: pick('backup')})})).json();
+  document.getElementById('liftMsg').textContent = r.ok ? 'Saved — gym sessions in Outlook moved to match.' : (r.error || 'Could not save');
+}

@@ -15,6 +15,7 @@ which shoe a run used — on Strava and Garmin at once — from the website.
 
 import os
 import re
+from datetime import date, timedelta
 import time
 import requests
 
@@ -732,3 +733,71 @@ def remove_photo(shoe_id):
             os.remove(os.path.join(PHOTO_DIR, row["photo"]))
         except OSError:
             pass
+
+
+# ── Rotation advice (Running → Shoes card) ────────────────────────────────────
+ADVICE_WEEKS = 6           # recent use measured over this many weeks
+BUY_AHEAD_WEEKS = 4        # say "buy the next pair" this long before one wears out
+RACE_SHOE_WEEKS = (12, 4)  # a race shoe: get it 12–4 weeks before a race so you can do a few long efforts in it
+
+
+def advice():
+    """{"shoes": [{id, name, km, left, per_week, weeks_left, wears_out}], "notes": [...]}: how fast each pair
+    is wearing (last ADVICE_WEEKS weeks), when to buy the next one, roles nothing covers, and rotation balance."""
+    active = [s for s in list_shoes() if not s["retired"]]
+    if not active:
+        return {"shoes": [], "notes": []}
+    since = (date.today() - timedelta(weeks=ADVICE_WEEKS)).isoformat()
+    conn = db.get_db()
+    runs = [dict(r) for r in conn.execute(
+        "SELECT id, date, distance_km, strava_gear_id, garmin_gear_uuid FROM activities WHERE type = 'Run' AND date >= ?", (since,))]
+    conn.close()
+    idx = _index()
+    used, total = {}, 0.0
+    for r in runs:
+        sid = shoe_for_run(r, idx)
+        total += r["distance_km"] or 0
+        if sid:
+            used[sid] = used.get(sid, 0) + (r["distance_km"] or 0)
+    out, notes = [], []
+    for s in active:
+        per_week = used.get(s["id"], 0) / ADVICE_WEEKS
+        left = (s["retire_km"] or DEFAULT_RETIRE_KM) - s["km"]
+        weeks = left / per_week if per_week > 0.5 else None
+        out.append({"id": s["id"], "name": s["nick"] or s["name"], "model": s["model"], "km": round(s["km"]),
+                    "left": round(left), "per_week": round(per_week, 1), "share": round(100 * used.get(s["id"], 0) / total) if total else 0,
+                    "roles": s["roles_list"],
+                    "weeks_left": round(weeks, 1) if weeks is not None else None,
+                    "wears_out": (date.today() + timedelta(weeks=weeks)).isoformat() if weeks is not None and left > 0 else None})
+    road = [o for o in out if "trail" not in o["roles"] or len(o["roles"]) > 1]
+    # Worn out / wearing out soon
+    for o in sorted(out, key=lambda o: o["left"]):
+        if o["left"] <= 0:
+            notes.append(f"{o['name']} is past its {o['km'] - o['left']} km — retire it, or keep it for walking / the gym")
+        elif o["weeks_left"] is not None and o["weeks_left"] <= BUY_AHEAD_WEEKS:
+            others = [x for x in road if x["id"] != o["id"] and set(x["roles"]) & set(o["roles"]) and (x["left"] or 0) > 150]
+            notes.append(f"{o['name']} has {o['left']} km left (~{max(round(o['weeks_left']), 1)} week{'s' if round(o['weeks_left']) != 1 else ''} at "
+                         f"{o['per_week']} km/week) — buy its replacement now"
+                         + (f"; {others[0]['name']} can take its runs meanwhile" if others else "")
+                         + f". {o['model'] or 'The same model'} again if you've been happy in it")
+    # Roles nothing covers
+    have = {r for o in out if (o["left"] or 0) > 50 for r in o["roles"]}
+    try:
+        import plan
+        ev = plan.target_event()
+        weeks_to_race = (date.fromisoformat(ev["event_date"]) - date.today()).days / 7 if ev else None
+    except Exception:
+        ev, weeks_to_race = None, None
+    if "race" not in have and ev and weeks_to_race is not None and weeks_to_race <= RACE_SHOE_WEEKS[0] + 8:
+        when = ("now" if weeks_to_race <= RACE_SHOE_WEEKS[0]
+                else f"around {(date.fromisoformat(ev['event_date']) - timedelta(weeks=RACE_SHOE_WEEKS[0])).strftime('%d %b')}")
+        notes.append(f"No race shoe for {ev['name']}: get one {when}, so there's time for a few marathon-pace long runs in it "
+                     f"(at least {RACE_SHOE_WEEKS[1]} weeks before)")
+    if "speed" not in have:
+        notes.append("Nothing light for intervals and tempo — a tempo trainer (e.g. Novablast, Boston, Endorphin Speed) would cover them")
+    # Rotation balance
+    busiest = max(out, key=lambda o: o["share"])
+    if busiest["share"] >= 75 and len(road) >= 2:
+        notes.append(f"{busiest['name']} did {busiest['share']} % of your last {ADVICE_WEEKS} weeks' km — rotate more, so each pair "
+                     "gets a rest day between runs and they wear out on different dates")
+    return {"shoes": out, "notes": notes}

@@ -420,6 +420,17 @@ def options(day, out_day=None, next_day=None):
     return {"options": out, "notes": notes}
 
 
+def lift_days():
+    """{"main": [weekdays], "backup": [weekdays]} (0 = Monday) you lift on (Settings → Gyms), or empty lists."""
+    import json
+    try:
+        v = json.loads(db.get_setting("lift_days", "{}") or "{}")
+    except ValueError:
+        v = {}
+    return {"main": [int(d) for d in v.get("main", []) if 0 <= int(d) <= 6],
+            "backup": [int(d) for d in v.get("backup", []) if 0 <= int(d) <= 6]}
+
+
 def add_to_week(out_days, sessions, phase, cluster, fight_days, fight_weeks_out, injuries, weakest, fight_dates=()):
     """Put strength sessions on plan days. Mutates out_days (adds 'strength'). Returns (n_planned, why lines)."""
     days = [x["date"] for x in out_days]
@@ -452,13 +463,27 @@ def add_to_week(out_days, sessions, phase, cluster, fight_days, fight_weeks_out,
     long_day = next((d for d in days if role(d) in ("Long Run", "Marathon-pace Long Run")), None)
     hard_run = {d for d in days if (by[d]["workout"] or {}).get("hard") and d != long_day}
 
+    ld = lift_days()
+    wd = lambda d: date.fromisoformat(d).weekday()
+    main_days = {d for d in days if wd(d) in ld["main"]}
+
+    def pref(d):
+        """Your lifting days first (Settings → Gyms), then the backup ones, then the rest."""
+        if not (ld["main"] or ld["backup"]):
+            return 0
+        return 0 if wd(d) in ld["main"] else 1 if wd(d) in ld["backup"] else 3
+
     def blocked(d):
         n = nxt(d)
         after_fight = any(0 <= (date.fromisoformat(d) - date.fromisoformat(f)).days <= 3 for f in fight_dates)
         if done_days and d <= max(done_days):
             return True          # plan what's left after the session you've done
-        return (after_fight or fight_days.get(d) in ("rest", "race", "taper") or fight_days.get(n) in ("race",)
-                or d == long_day or n == long_day or n in hard_run or any(s["date"] == d and s.get("kind") == "gym" for s in sessions))
+        if after_fight or fight_days.get(d) in ("rest", "race", "taper") or fight_days.get(n) in ("race",) \
+                or any(s["date"] == d and s.get("kind") == "gym" for s in sessions):
+            return True
+        if d in main_days:
+            return d == long_day   # your set lifting days hold, except on the long run itself
+        return d == long_day or n == long_day or n in hard_run
 
     def gap_to_long(d):
         return (date.fromisoformat(long_day) - date.fromisoformat(d)).days if long_day else 9
@@ -471,22 +496,22 @@ def add_to_week(out_days, sessions, phase, cluster, fight_days, fight_weeks_out,
         # A is done: B on an easier day, 2+ days after it and 2+ days before the long run
         a_day = done_days[0]
         cands_b = [d for d in cands if (date.fromisoformat(d) - date.fromisoformat(a_day)).days >= 2
-                   and (gap_to_long(d) >= 2 or gap_to_long(d) < 0)]
+                   and (gap_to_long(d) >= 2 or gap_to_long(d) < 0 or d in main_days)]
         if cands_b and "B" not in done_kinds and not light:
-            placed.append(("B", min(cands_b, key=lambda d: (1 if d in hard_run or d in hard_mt else 0, -abs(gap_to_long(d))))))
+            placed.append(("B", min(cands_b, key=lambda d: (pref(d), 1 if d in hard_run or d in hard_mt else 0, -abs(gap_to_long(d))))))
         cands = []
     if cands:
         if cluster:
-            a = min(cands, key=lambda d: (0 if d in hard_run else 1 if d in hard_mt else 3, abs(gap_to_long(d) - 3)))
+            a = min(cands, key=lambda d: (pref(d), 0 if d in hard_run else 1 if d in hard_mt else 3, abs(gap_to_long(d) - 3)))
         else:
-            a = min(cands, key=lambda d: (2 if d in hard_run or d in hard_mt else 0, abs(gap_to_long(d) - 3)))
+            a = min(cands, key=lambda d: (pref(d), 2 if d in hard_run or d in hard_mt else 0, abs(gap_to_long(d) - 3)))
         placed.append(("A", a))
     # B: an easier day, 2+ days before the long run, not next to A
     if need >= 2:
         cands_b = [d for d in cands if d != placed[0][1] and abs((date.fromisoformat(d) - date.fromisoformat(placed[0][1])).days) >= 2
-                   and (gap_to_long(d) >= 2 or gap_to_long(d) < 0)]
+                   and (gap_to_long(d) >= 2 or gap_to_long(d) < 0 or d in main_days)]
         if cands_b:
-            b = min(cands_b, key=lambda d: (1 if d in hard_run or d in hard_mt else 0, -abs(gap_to_long(d))))
+            b = min(cands_b, key=lambda d: (pref(d), 1 if d in hard_run or d in hard_mt else 0, -abs(gap_to_long(d))))
             placed.append(("B", b))
     if need == 1 and light and not done_days:
         placed = [("A", placed[0][1])] if placed else []

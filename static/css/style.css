@@ -868,3 +868,11 @@ button.sleep-col, button.bal-col { background: none; border: none; padding: 0; f
 @media (max-width: 700px) { .fuel-row { grid-template-columns: 1fr 1fr; } }
 .fuel-cut { font-size: 0.75rem; color: var(--accent, #8b6cff); }
 .recovery-card.travel { border-color: color-mix(in srgb, #22d3ee 45%, var(--border)); }
+.rv-next-days { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: 0.4rem; margin: 0.5rem 0; }
+.rv-next-day { display: flex; flex-direction: column; gap: 0.1rem; background: var(--surface-2); border-radius: 8px; padding: 0.45rem 0.6rem; font-size: 0.85rem; }
+.rv-next-dow { font-weight: 700; font-size: 0.78rem; text-transform: uppercase; color: var(--text-muted); }
+.shoe-advice { margin: 0.4rem 0 0.8rem; }
+.shoe-wear-row { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.shoe-wear { background: var(--surface-2); border-radius: 8px; padding: 0.3rem 0.6rem; font-size: 0.82rem; }
+.shoe-wear.soon { box-shadow: inset 3px 0 0 var(--warning, #f5a524); }
+.shoe-notes { margin: 0.5rem 0 0; padding-left: 1.1rem; font-size: 0.88rem; }

@@ -89,6 +89,34 @@ def _phase(weeks_left, total_weeks):
     return "base", "Base"
 
 
+LONG_STEP_KM = 1.5     # weekly long-run build from your own starting point (Settings → Training style)
+
+
+def long_run_start():
+    """{"km", "monday"}: the long run you set for a week (Settings), which the build grows from, or None."""
+    import json
+    try:
+        v = json.loads(db.get_setting("long_run_start", "") or "null")
+    except ValueError:
+        return None
+    return v if isinstance(v, dict) and v.get("km") and v.get("monday") else None
+
+
+def _anchored_long(monday, dist, weeks_left, default):
+    """Long run for `monday` built from your set start: +LONG_STEP_KM a week, every 4th week ~20 %
+    shorter, up to the distance's peak; the taper (last 2 weeks) and earlier weeks keep `default`."""
+    a = long_run_start()
+    if not a or (weeks_left is not None and weeks_left <= 2):
+        return default
+    n = (monday - date.fromisoformat(a["monday"])).days // 7
+    if n < 0:
+        return default
+    km = min(float(a["km"]) + LONG_STEP_KM * (n - n // 4), PEAK_LONG.get(dist, max(float(a["km"]), 14)))
+    if n % 4 == 3:
+        km *= 0.8
+    return round(km * 2) / 2
+
+
 def _progression(profile, dist, weeks_total, style=None):
     """Lists (index = weeks from this week) of weekly km and long-run km."""
     st = style or training_style.current()
@@ -461,6 +489,9 @@ def week_plan(any_day=None):
         if scaled:
             vols, longs = scaled
         vol, long_km = vols[min(k, len(vols) - 1)], longs[min(k, len(longs) - 1)]
+        anchored = _anchored_long(monday, dist, weeks_left, None)
+        if anchored:
+            long_km = anchored                       # weekly km stays as built (George: "long run only")
         phase, phase_label = _phase(weeks_left, total)
         summary.update(event=event["name"], event_id=event["id"], event_date=event["event_date"], distance_km=dist,
                        weeks_to_go=weeks_left, week_number=k + 1, total_weeks=total + 1,
@@ -722,6 +753,14 @@ def week_plan(any_day=None):
                             "why": "You picked this instead of the plan's "
                                    + ((x["workout"] or {}).get("type") or "rest day").lower()}
             x["rest"] = False
+    if monday <= date.today() < monday + timedelta(days=7):
+        try:
+            replan_why = _replan(out_days, monday)
+            if replan_why:
+                summary["why"].append(replan_why)
+                summary["replanned"] = True
+        except Exception as e:
+            print(f"[plan] re-plan: {e}")
     summary["days"] = out_days
     n_quality = sum(1 for x in out_days if x["workout"] and x["workout"].get("hard"))   # workout["hard"] = a quality session
     planned_total = round(sum(x["workout"]["distance_km"] for x in out_days if x["workout"]), 1)
@@ -759,6 +798,81 @@ def week_plan(any_day=None):
         summary["long_km"] = None
     summary["planned_km"] = round(sum(x["workout"]["distance_km"] for x in out_days if x["workout"]), 1)
     return summary
+
+
+def _replan(days, monday):
+    """This week, after what you actually did: a quality run or long run you missed moves to the next
+    good day left (not next to another quality run, the long run or a hard class; not a club run or a
+    run you picked); km you missed (or ran extra) is shared across the easy runs left, ±2 km each.
+    Mutates `days`; returns a why line or None."""
+    today = date.today().isoformat()
+    runs = [a for a in db.get_activities_in_range(monday.isoformat(), (monday + timedelta(days=7)).isoformat())
+            if "run" in (a.get("type") or "").lower()]
+    ran = {}
+    for a in runs:
+        ran[a["date"]] = ran.get(a["date"], 0) + (a.get("distance_km") or 0)
+    by_date = {x["date"]: x for x in days}
+    future = [x for x in days if x["date"] > today or (x["date"] == today and today not in ran)]
+    notes = []
+
+    def free(x, quality):
+        w = x.get("workout") or {}
+        if w and (w.get("type") not in ("Easy Run",) or w.get("chosen") or w.get("from_plan") and w.get("chosen")):
+            return False
+        i = days.index(x)
+        nb = [days[j] for j in (i - 1, i + 1) if 0 <= j < len(days)
+              and not (days[j]["date"] < today and days[j]["date"] not in ran)]     # a missed day isn't a hard day
+        if quality and any((n.get("workout") or {}).get("hard") or (n.get("workout") or {}).get("type") == "Long Run"
+                           or any(se.get("hard") for se in n.get("sessions") or []) for n in nb):
+            return False
+        return True
+
+    missed = [x for x in days if x["date"] < today and x.get("workout") and x["date"] not in ran
+              and x["workout"].get("type") != "Club Run"]
+    quality_done = sum(1 for a in runs if _quality_done(a))
+    for x in missed:
+        w = x["workout"]
+        if w.get("type") == "Long Run" or (w.get("hard") and quality_done < sum(1 for d in days if (d.get("workout") or {}).get("hard"))):
+            spot = next((f for f in future if free(f, True)), None) or \
+                   (next((f for f in future if free(f, False)), None) if w.get("type") == "Long Run" else None)
+            if spot:
+                spot["planned_workout"] = spot.get("workout")
+                spot["workout"] = {**w, "why": f"Moved from {date.fromisoformat(x['date']).strftime('%A')} (missed)",
+                                   "replanned": True}
+                spot["rest"] = False
+                notes.append(f"{w['type']} moved from {date.fromisoformat(x['date']).strftime('%a')} to "
+                             f"{date.fromisoformat(spot['date']).strftime('%a')}")
+                if w.get("hard"):
+                    quality_done += 1
+            else:
+                notes.append(f"{w['type']} on {date.fromisoformat(x['date']).strftime('%a')} missed — no good day left "
+                             "this week, so it comes round again next week")
+    # km: what the past days planned vs what you ran
+    planned_past = sum((x.get("workout") or {}).get("distance_km") or 0 for x in days
+                       if x["date"] < today or (x["date"] == today and today in ran))
+    moved_km = sum((x["workout"].get("distance_km") or 0) for x in future
+                   if (x.get("workout") or {}).get("replanned"))
+    gap = planned_past - sum(ran.values()) - moved_km
+    easy = [x for x in future if (x.get("workout") or {}).get("type") == "Easy Run" and not x["workout"].get("chosen")]
+    if easy and abs(gap) >= 2:
+        per = max(min(gap / len(easy), 2), -2)
+        for x in easy:
+            w = x["workout"]
+            new = max(round(((w.get("distance_km") or 0) + per) * 2) / 2, 3)
+            if new != w.get("distance_km"):
+                x["workout"] = {**w, "distance_km": new, "replanned": True,
+                                "duration_min": round(new * (w.get("pace_sec_km") or 360) / 60)}
+        notes.append(f"easy runs {'+' if per > 0 else ''}{per:.1f} km each for the "
+                     f"{abs(gap):.0f} km {'missed' if gap > 0 else 'extra'} so far")
+    return ("Re-planned after what you did: " + "; ".join(notes)) if notes else None
+
+
+def _quality_done(a):
+    try:
+        import readiness
+        return readiness.is_quality_run(a)
+    except Exception:
+        return False
 
 
 def run_choices():
