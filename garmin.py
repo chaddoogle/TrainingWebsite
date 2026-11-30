@@ -58,11 +58,12 @@ def disconnect():
         db.delete_setting(key)
 
 
-def sync_activities():
-    """Sync Garmin running activities into the shared activities table."""
+def sync_activities(since=None):
+    """Sync Garmin running activities into the shared activities table: the last year, or from
+    `since` (a date, for the quick sync)."""
     client = _get_client()
     end = date.today()
-    start = end - timedelta(days=365)
+    start = since or end - timedelta(days=365)
     activities = client.get_activities_by_date(
         start.isoformat(), end.isoformat(), "running"
     )

@@ -564,6 +564,28 @@ def week_plan(any_day=None):
     deadline_days = {u["date"] for u in uni if u["kind"] == "deadline"}
     avoid_hard = exam_days | deadline_days | {(date.fromisoformat(d) - timedelta(days=1)).isoformat() for d in exam_days}
     summary["uni"] = uni
+    # University term periods this week (uni.py): exam diets, reading / flexible weeks, vacations
+    try:
+        import uni
+        for pr in uni.periods():
+            if pr["kind"] != "teaching" and pr["start"] <= (monday + timedelta(days=6)).isoformat() and pr["end"] >= monday.isoformat():
+                f = lambda iso: date.fromisoformat(iso).strftime("%d %b").lstrip("0")
+                summary["notes"].append(f"🎓 {pr['label']} ({f(pr['start'])}–{f(pr['end'])})")
+                summary.setdefault("uni_periods", []).append(pr)
+    except Exception as e:
+        print(f"[plan] uni periods: {e}")
+    # Nights out (Outlook): the day after gets no quality run or long run
+    try:
+        import nightlife
+        outs = nightlife.nights_out(monday - timedelta(days=1), monday + timedelta(days=7))
+        after_out = {(date.fromisoformat(d) + timedelta(days=1)).isoformat() for d in outs}
+        avoid_hard |= after_out
+        for d, t in sorted(outs.items()):
+            if d >= monday.isoformat() or (date.fromisoformat(d) + timedelta(days=1)) >= monday:
+                summary["notes"].append(f"🍻 {t} ({date.fromisoformat(d).strftime('%a')}) — easy the next day")
+        summary["nights_out"] = outs
+    except Exception as e:
+        print(f"[plan] nights out: {e}")
     if exam_days:
         vol = round(vol * 0.85)
         n = len(exam_days)
@@ -829,6 +851,12 @@ def _replan(days, monday):
 
     missed = [x for x in days if x["date"] < today and x.get("workout") and x["date"] not in ran
               and x["workout"].get("type") != "Club Run"]
+    # Club runs are fixed in their calendar, so one that didn't happen isn't moved — but you know it
+    # didn't: it's marked missed and its km go onto the easy runs left (below)
+    for x in days:
+        if x["date"] < today and (x.get("workout") or {}).get("type") == "Club Run" and x["date"] not in ran:
+            x["workout"] = {**x["workout"], "missed": True}
+            notes.append(f"{date.fromisoformat(x['date']).strftime('%a')}'s club run didn't happen")
     quality_done = sum(1 for a in runs if _quality_done(a))
     for x in missed:
         w = x["workout"]

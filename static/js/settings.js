@@ -317,3 +317,41 @@ async function saveLiftDays() {
     body: JSON.stringify({main: pick('main'), backup: pick('backup')})})).json();
   document.getElementById('liftMsg').textContent = r.ok ? 'Saved — gym sessions in Outlook moved to match.' : (r.error || 'Could not save');
 }
+
+// Places (bike leave-by times)
+let PLACES = [];
+async function placeLoad() {
+  if (!document.getElementById('placeList')) return;
+  PLACES = (await (await fetch('/api/places')).json()).places || [];
+  if (!PLACES.length) PLACES = [{name: 'Home', address: '', words: []}];
+  placeRender();
+}
+function placeRender() {
+  document.getElementById('placeList').innerHTML = PLACES.map((p, i) => `<div style="display:flex; gap:0.4rem; flex-wrap:wrap; margin:0.25rem 0;">
+    <input data-pl="name" data-i="${i}" value="${grEsc(p.name)}" placeholder="Name (Home, Gym…)" style="width:9rem;">
+    <input data-pl="address" data-i="${i}" value="${grEsc(p.address)}" placeholder="Address or postcode" style="flex:1; min-width:14rem;">
+    <input data-pl="words" data-i="${i}" value="${grEsc((p.words || []).join(', '))}" placeholder="Means this place (calendars, words)" style="flex:1; min-width:12rem;">
+    <button class="btn btn-ghost btn-sm" onclick="PLACES.splice(${i},1); placeRender()" title="Remove">&#128465;</button></div>`).join('');
+}
+function placeAdd() { placeCollect(); PLACES.push({name: '', address: '', words: []}); placeRender(); }
+function placeCollect() {
+  document.querySelectorAll('[data-pl]').forEach(el => { const p = PLACES[+el.dataset.i]; p[el.dataset.pl] = el.value; });
+}
+async function placeSave() {
+  placeCollect();
+  const msg = document.getElementById('placeMsg'); msg.textContent = 'Finding them on the map…';
+  const r = await (await fetch('/api/places', {method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({places: PLACES})})).json();
+  if (r.ok) { PLACES = r.places; placeRender(); msg.textContent = `Saved ${r.places.length} place${r.places.length === 1 ? '' : 's'}.`; }
+  else msg.textContent = r.error || 'Could not save';
+}
+placeLoad();
+
+async function uniSave(body) {
+  const msg = document.getElementById('uniMsg');
+  msg.textContent = body.repo !== undefined ? 'Reading your notes…' : 'Saving…';
+  const r = await (await fetch('/api/uni/settings', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)})).json();
+  if (!r.ok) { msg.textContent = r.error || 'Could not save'; return; }
+  document.getElementById('githubToken').value = '';
+  msg.textContent = r.courses ? `Read ${Object.keys(r.courses).length} courses: ` + Object.entries(r.courses).map(([c, n]) => `${c} (${n} topics)`).join(', ') : 'Saved.';
+}

@@ -254,6 +254,13 @@ DEADLINE_RE = re.compile(r"\b(deadline|due|submission|submit|coursework|assignme
 _uni_cache = {}
 
 
+def pretty_title(subj):
+    """University exam-timetable titles ("2026/7_10_PHYS09055_SV1_001_SEM1 - PHYS09055: Fourier … - December")
+    → "Fourier … exam (PHYS09055)"; anything else unchanged."""
+    m = re.search(r"\b([A-Z]{3,4}\d{5}): (.+?)(?: - (?:December|April|May|August|Resit).*)?$", subj or "")
+    return f"{m.group(2)} exam ({m.group(1)})" if m and re.search(r"_SEM\d|_S[VE]\d_", subj) else subj
+
+
 def uni_events(start, end):
     """Exams and deadlines in [start, end) from your Outlook calendars (by title)."""
     key = (start.isoformat(), end.isoformat())
@@ -268,13 +275,32 @@ def uni_events(start, end):
                 subj = ev.get("subject") or ""
                 if outlook.is_locked_calendar(ev.get("_calendar")) or subj.startswith("✅"):
                     continue
-                kind = "exam" if EXAM_RE.search(subj) else "deadline" if DEADLINE_RE.search(subj) else None
+                body = ev.get("bodyPreview") or ""
+                kind = ("exam" if EXAM_RE.search(subj) or re.search(r"\bexam diet\b|^\s*exam\b", body, re.I)
+                        else "deadline" if DEADLINE_RE.search(subj) else None)
+                m = re.search(r"\b([A-Z]{3,4}\d{5}): (.+?)(?: - (?:December|April|May|August|Resit).*)?$", subj)
+                if kind == "exam" and m:
+                    subj = f"{m.group(2)} exam ({m.group(1)})"     # "2026/7_10_PHYS09055_SV1… - PHYS09055: Fourier…" → readable
                 if kind:
                     st = (ev.get("start") or {}).get("dateTime") or ""
                     out.append({"date": st[:10], "time": None if ev.get("isAllDay") else st[11:16],
-                                "title": subj, "kind": kind})
+                                "title": subj, "kind": kind, "source": "calendar",
+                                "location": (ev.get("location") or {}).get("displayName") or ""})
     except Exception as e:
         print(f"[uni] {e}")
+    # Exams you added by hand (Events → Exams)
+    try:
+        import uni
+        have = {(u["date"], u["title"].lower()) for u in out}
+        for e in uni.manual_exams():
+            if key[0] <= e["date"] < key[1]:
+                title = f"{e['course'] or 'Exam'} exam" + (f" ({e['code']})" if e.get("code") else "")
+                if not any(u["date"] == e["date"] and e.get("code") and e["code"] in u["title"] for u in out) \
+                        and (e["date"], title.lower()) not in have:
+                    out.append({"date": e["date"], "time": e.get("time"), "title": title, "kind": "exam",
+                                "source": "manual", "id": e["id"], "location": e.get("place") or ""})
+    except Exception as e:
+        print(f"[uni] manual exams: {e}")
     out.sort(key=lambda x: (x["date"], x["time"] or ""))
     _uni_cache[key] = (time.time(), out)
     return out

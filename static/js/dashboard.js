@@ -939,6 +939,24 @@ async function mtDeleteResult(id) {
 
 // ── Init ──────────────────────────────────────────────────────────────────────
 
+// ── Morning briefing (briefing.py): the day's timeline with bike leave-by times, wear, eat, sleep ──
+async function loadBriefing() {
+  const card = document.getElementById('briefingCard');
+  if (new Date().getHours() >= 22) { card.style.display = 'none'; return; }
+  const b = await (await fetch('/api/briefing')).json();
+  if (!b.ok || b.empty) { card.style.display = 'none'; return; }
+  const icon = {run: '&#127939;', gym: '&#127947;', train: '&#128646;', meal: '&#127837;', event: '&#128197;'};
+  const now = new Date().toTimeString().slice(0, 5);
+  card.style.display = '';
+  card.innerHTML = `<div class="eyebrow">Today · ${grDate(b.date, {weekday: 'long', day: 'numeric', month: 'short'})}</div>
+    <div class="brief-items">${b.items.map(i => `<div class="brief-item kind-${i.kind}${i.end < now ? ' past' : ''}${i.clash ? ' clash' : ''}">
+        <span class="brief-time">${grEsc(i.start)}</span><span class="brief-ico">${icon[i.kind] || icon.event}</span>
+        <span class="brief-title">${grEsc(i.title)}${i.where ? `<span class="muted"> · ${grEsc(i.where)}</span>` : ''}</span>
+        ${i.leave ? `<span class="brief-leave" title="${i.travel_min} min by bike from ${grEsc(i.from || '')}">leave ${grEsc(i.leave)}</span>` : ''}
+        ${i.clash ? `<span class="brief-clash">&#9888; ${grEsc(i.clash)}</span>` : ''}</div>`).join('')}</div>
+    ${b.lines.length ? `<div class="brief-lines">${b.lines.map(l => `<span>${l.icon} ${grEsc(l.text)}</span>`).join('')}</div>` : ''}`;
+}
+
 // ── Fuelling: Cronometer food vs training (fuelling.py) — Today line and Body card ──
 async function loadFuelling() {
   const line = document.getElementById('fuelLine'), card = document.getElementById('fuelCard');
@@ -1001,7 +1019,7 @@ async function acceptRecovery(day, option) {
 // This script is shared by Today, Progress and Body. Each loader only runs when
 // its card is on the current page (including indirect calls like refreshBody()).
 const GR_LOADERS = {
-  loadPending: 'pendingCard', loadReadiness: 'rdScore', loadRecovery: 'recoveryCard', loadTodayPlan: 'todayPlan', loadWeek: 'weekStrip',
+  loadBriefing: 'briefingCard', loadPending: 'pendingCard', loadReadiness: 'rdScore', loadRecovery: 'recoveryCard', loadTodayPlan: 'todayPlan', loadWeek: 'weekStrip',
   loadSleep: 'sleepCard', loadInjuries: 'injuryCard', loadBalance: 'balanceCard',
   loadPeriodStats: 'statsGrid', loadSummary: 'summaryText', loadMarathon: 'marathonCard',
 };

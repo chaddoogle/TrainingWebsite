@@ -16,6 +16,7 @@ function rvCard(w) {
           <span>${d.run ? `${grEsc(d.run.type)} <span class="muted">${d.run.km} km</span>` : '<span class="muted">no run</span>'}</span>
           ${d.strength ? `<span>Strength ${grEsc(d.strength)}</span>` : ''}
           ${d.classes.length ? `<span class="muted">${d.classes.map(grEsc).join(', ')}</span>` : ''}</div>`).join('')}</div>` : ''}
+      ${(w.next_week.check || []).length ? `<div class="rv-check"><div class="eyebrow">Check before the week</div><ul>${w.next_week.check.map(c => `<li>${grEsc(c)}</li>`).join('')}</ul></div>` : ''}
       ${(w.next_week.why || []).length ? `<p class="why-line"><strong>Why:</strong> ${w.next_week.why.map(grEsc).join(' · ')}</p>` : ''}</div>` : '';
   return `<section class="card rv-week${w.current ? ' is-current' : ''}">
     <div class="card-header-row"><h2 class="card-title" style="margin:0;">${title}</h2>
@@ -30,7 +31,7 @@ function rvCard(w) {
       ${rvStat('Martial arts', `${w.sessions}`, `${w.sessions_hard} hard${w.session_rating ? ` · avg ${w.session_rating}/10` : ''}`)}
       ${rvStat('Strength', `${w.strength_days}`, 'sessions logged')}
       ${w.food ? rvStat('Food', `${w.food.kcal.toLocaleString()} kcal`, `target ${w.food.kcal_target.toLocaleString()} · carbs ${w.food.carbs_gkg}/${w.food.carbs_target} g/kg · protein ${w.food.protein_gkg} g/kg${w.food.under ? ` · ${w.food.under} training day${w.food.under === 1 ? '' : 's'} short on carbs` : ''} (${w.food.days} days logged)`) : ''}
-      ${rvStat('Sleep', w.sleep_h ? `${w.sleep_h} h` : '—', w.sleep_score ? `score ${w.sleep_score}` : '')}
+      ${rvStat('Sleep', w.sleep_h ? `${w.sleep_h} h` : '—', [w.sleep_score ? `score ${w.sleep_score}` : '', w.sleep_debt_h ? `${w.sleep_debt_h} h debt vs 8 h` : ''].filter(Boolean).join(' · '))}
       ${rvStat('Weight', w.weight_kg ? `${w.weight_kg} kg` : '—', w.weight_change != null ? `${w.weight_change > 0 ? '+' : ''}${w.weight_change} kg` : '')}
     </div>
     ${w.changes.length ? `<div class="rv-changes"><div class="eyebrow">${w.current ? 'So far' : 'For next time'}</div><ul>${w.changes.map(c => `<li>${grEsc(c)}</li>`).join('')}</ul></div>` : ''}

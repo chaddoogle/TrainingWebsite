@@ -4,12 +4,12 @@ const HOUR_PX = 60, CAL_START = 6, CAL_END = 23, TOTAL_H = CAL_END - CAL_START;
 // Calendar palette: separate from the app theme so every event type gets its own colour.
 const CAL_LIGHT = document.documentElement.getAttribute('data-theme') === 'light';
 const CAL_TYPE_COLORS = CAL_LIGHT
-  ? {done:'#0a7fd6', planned:'#5b6f88', locked:'#d92d3f', muaythai:'#d92d3f', kickboxing:'#0e9f6e', gym:'#6a4fe0', event:'#a07800', travel:'#0e7490'}
-  : {done:'#2aa7ff', planned:'#7f93ad', locked:'#ff5c6c', muaythai:'#ff5c6c', kickboxing:'#34d399', gym:'#b18cff', event:'#ffd166', travel:'#22d3ee'};
+  ? {done:'#0a7fd6', planned:'#5b6f88', locked:'#d92d3f', muaythai:'#d92d3f', kickboxing:'#0e9f6e', gym:'#6a4fe0', event:'#a07800', travel:'#0e7490', fuel:'#b45309', study:'#4338ca'}
+  : {done:'#2aa7ff', planned:'#7f93ad', locked:'#ff5c6c', muaythai:'#ff5c6c', kickboxing:'#34d399', gym:'#b18cff', event:'#ffd166', travel:'#22d3ee', fuel:'#f59e0b', study:'#818cf8'};
 // A 2nd (3rd…) class calendar of the same kind (e.g. LFF beside EUMT) gets its own colour
 const EXTRA_CAL_COLORS = CAL_LIGHT ? ['#c026d3', '#0f766e', '#4d7c0f'] : ['#e879f9', '#2dd4bf', '#a3e635'];
 const CAL_TYPE_LABELS = {done:'Completed run', planned:'Planned run', locked:'Muay Thai', muaythai:'Muay Thai',
-                         kickboxing:'Kickboxing', gym:'Gym', event:'Race / fight', travel:'Train'};
+                         kickboxing:'Kickboxing', gym:'Gym', event:'Race / fight', travel:'Train', fuel:'Meal', study:'Study'};
 const COLOR_PALETTE = CAL_LIGHT
   ? ['#a16207','#475569','#9d174d','#4d7c0f','#57534e','#1e40af','#7c2d12','#0f766e']
   : ['#fbbf24','#cbd5e1','#f472b6','#a3e635','#d6d3d1','#93c5fd','#fdba74','#2dd4bf'];
@@ -32,6 +32,8 @@ function getCalColor(key) {
 function eventColorKey(ev) {
   if ((ev.categories || []).includes('George Runs Gym')) return 'gym';
   if ((ev.categories || []).includes('George Runs Travel')) return 'travel';
+  if ((ev.categories || []).includes('George Runs Fuel')) return 'fuel';
+  if ((ev.categories || []).includes('George Runs Study')) return 'study';
   if (ev._activity || actByEventId[ev.id] || (ev.subject || '').startsWith('✅')) return 'done';
   if (isRunEvent(ev) && (sessionKinds[ev._calendar] || isLockedCalendar(ev._calendar))) return 'planned';
   if (sessionKinds[ev._calendar]) {
@@ -353,7 +355,9 @@ const RUN_PATTERN = /\b(run|runs|running|jog|jogging|parkrun|tempo|intervals?|fa
 const LOCKED_PATTERN = /muay\s*thai|\beumt\b/i;
 
 function isRunEvent(ev) {
-  return RUN_PATTERN.test(ev.subject || '') || (ev.categories || []).includes('George Runs');
+  const cats = ev.categories || [];
+  if (['George Runs Gym', 'George Runs Fuel', 'George Runs Travel', 'George Runs Study'].some(c => cats.includes(c))) return false;   // the app's other events
+  return RUN_PATTERN.test(ev.subject || '') || cats.includes('George Runs');
 }
 function isLockedCalendar(name) { return LOCKED_PATTERN.test(name || '') || !!(sessionKinds && sessionKinds[name]); }
 

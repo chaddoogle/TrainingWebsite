@@ -154,6 +154,7 @@ def weeks(n=12):
             "session_rating": round(mean(ratings), 1) if ratings else None,
             "strength_days": len([d for d in lift_days if rng(d)]),
             "sleep_h": round(mean(sleep), 1) if sleep else None, "sleep_score": round(mean(sscore)) if sscore else None,
+            "sleep_debt_h": round(sum(max(8 - h, 0) for h in sleep), 1) if sleep else None,
             "weight_kg": round(mean(wk_w), 1) if wk_w else None,
         })
 
@@ -199,9 +200,84 @@ def weeks(n=12):
                                              "strength": (x.get("strength") or {}).get("kind"),
                                              "classes": [c.get("title") for c in x.get("sessions") or []]}
                                             for x in nxt.get("days", [])]}
+        out[0]["next_week"]["check"] = week_ahead(this_monday + timedelta(weeks=1), nxt)
     except Exception as e:
         print(f"[review] next week plan: {e}")
     return out
+
+
+def week_ahead(monday, wp=None):
+    """Things to sort before the week: clashes, busy days, travel / away days, nights out before a
+    quality or long run, exams and deadlines, gym sessions with no time, runs that can't finish in time."""
+    import plan
+    wp = wp or plan.week_plan(monday) or {}
+    notes = []
+    days = wp.get("days", [])
+    dow = lambda d: date.fromisoformat(d).strftime("%a")
+    try:
+        import outlook
+        evs = outlook.get_events_in_range(monday.isoformat(), (monday + timedelta(days=7)).isoformat()) if outlook.is_connected() else []
+    except Exception:
+        evs = []
+    # Clashes between timed events (the app's meal reminders aside), and bike leave-by clashes
+    timed = sorted((e for e in evs if not e.get("isAllDay") and "George Runs Fuel" not in (e.get("categories") or [])),
+                   key=lambda e: e["start"]["dateTime"])
+    for a, b in zip(timed, timed[1:]):
+        if a["start"]["dateTime"][:10] == b["start"]["dateTime"][:10] and b["start"]["dateTime"][:16] < a["end"]["dateTime"][:16]:
+            import life
+            notes.append(f"{dow(a['start']['dateTime'][:10])}: {life.pretty_title(a.get('subject'))} ({a['start']['dateTime'][11:16]}–"
+                         f"{a['end']['dateTime'][11:16]}) overlaps {life.pretty_title(b.get('subject'))} ({b['start']['dateTime'][11:16]})")
+    try:
+        import briefing
+        for x in days:
+            for c in briefing.build(date.fromisoformat(x["date"])).get("clashes", []):
+                notes.append(f"{dow(x['date'])}: {c}")
+    except Exception as e:
+        print(f"[review] leave-by: {e}")
+    # Busy days
+    for x in days:
+        w = x.get("workout") or {}
+        big = w.get("hard") or w.get("type") == "Long Run"
+        hard_class = any(s.get("hard") for s in x.get("sessions") or [])
+        mins = (w.get("duration_min") or 0) + sum(s.get("duration_min") or 60 for s in x.get("sessions") or []) \
+            + ((x.get("strength") or {}).get("duration_min") or 0)
+        if big and hard_class and x.get("strength"):
+            notes.append(f"{dow(x['date'])}: {w.get('type')}, a hard class and Strength {x['strength'].get('kind')} — a lot for one day")
+        elif mins > 270:
+            notes.append(f"{dow(x['date'])}: {mins // 60} h {mins % 60:02d} of training planned")
+        st = x.get("strength") or {}
+        if st and not st.get("done") and (st.get("gym_time") or {}).get("time") is None and st.get("gym_time"):
+            notes.append(f"{dow(x['date'])}: no free slot for Strength {st.get('kind')} — move something or lift another day")
+    # Travel and away
+    try:
+        import away
+        for p in away.periods():
+            if p["start"] <= (monday + timedelta(days=6)).isoformat() and p["end"] >= monday.isoformat():
+                notes.append(f"Away in {p['place']} {grd(p['start'])}–{grd(p['end'])}: club classes and runs are off, "
+                             f"the plan runs on its own{' and lifts at ' + p['gym'] if p.get('gym') else ''}")
+        for e in timed:
+            if "George Runs Travel" in (e.get("categories") or []):
+                notes.append(f"{dow(e['start']['dateTime'][:10])}: {e.get('subject')} at {e['start']['dateTime'][11:16]}")
+    except Exception:
+        pass
+    # Nights out before a quality / long run
+    outs = wp.get("nights_out") or {}
+    for d, t in outs.items():
+        nxt = next((x for x in days if x["date"] == (date.fromisoformat(d) + timedelta(days=1)).isoformat()), None)
+        w = (nxt or {}).get("workout") or {}
+        if w.get("hard") or w.get("type") == "Long Run":
+            notes.append(f"{dow(d)}: {t} the night before {w.get('type')} — swap them or keep it a quiet one")
+    # Exams and deadlines
+    uni = wp.get("uni") or []
+    for u in uni:
+        notes.append(f"{dow(u['date'])}: {u['kind']} — {u.get('title', '')}".rstrip(" —"))
+    if sum(1 for u in uni if u["kind"] == "exam") >= 2:
+        notes.append("Exam week: the plan is lighter already — keep runs easy and protect sleep")
+    return notes
+
+
+def grd(iso):
+    return date.fromisoformat(iso).strftime("%a %d %b").replace(" 0", " ")
 
 
 def _changes(w, prev, st):

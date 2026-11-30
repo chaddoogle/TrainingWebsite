@@ -262,6 +262,41 @@
   <p class="muted" style="font-size:0.8rem; margin:0.3rem 0 0;" id="readMailMsg">Needs permission to read your mail — you'll reconnect Outlook once to approve it.</p>
 </div>
 
+<!-- University -->
+<div class="card">
+  <h2 class="card-title">&#127891; University</h2>
+  <p style="color:var(--text-muted); margin:0 0 0.6rem; font-size:0.85rem;">Term dates, reading weeks and exam diets for your university, your exams (from your calendar, or added on Events) and revision blocks in Outlook built from your notes.</p>
+  <div style="display:flex; gap:0.5rem; flex-wrap:wrap; align-items:center;">
+    <label style="font-size:0.88rem;">University
+      <select id="uniSelect" onchange="uniSave({university: this.value})">
+        <option value="">— none —</option>
+        {% for k, n in universities.items() %}<option value="{{ k }}" {% if university == k %}selected{% endif %}>{{ n }}</option>{% endfor %}
+      </select></label>
+  </div>
+  <h3 style="font-size:0.95rem; margin:0.9rem 0 0.3rem;">Notes on GitHub</h3>
+  <p class="muted" style="font-size:0.82rem; margin:0 0 0.4rem;">Each top-level folder is a course; topics come from the headings in your notes. For a private repo make a <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">fine-grained token</a> for just that repo with <em>Contents: Read-only</em> and paste it here (kept on this computer only).</p>
+  <div style="display:flex; gap:0.5rem; flex-wrap:wrap; align-items:center;">
+    <input id="studyRepo" value="{{ study_repo }}" placeholder="owner/repo or its GitHub link" style="min-width:16rem;">
+    <input id="githubToken" type="password" placeholder="{{ 'token saved — paste to replace' if github_token_set else 'GitHub token (private repo)' }}" style="min-width:14rem;" autocomplete="off">
+    <button class="btn btn-primary btn-sm" onclick="uniSave({repo: document.getElementById('studyRepo').value, token: document.getElementById('githubToken').value})">Save &amp; read notes</button>
+    {% if github_token_set %}<button class="btn btn-ghost btn-sm" onclick="uniSave({clear_token: true})">Forget token</button>{% endif %}
+  </div>
+  <label class="kit-item" style="display:inline-flex; margin-top:0.6rem;"><input type="checkbox" {% if revision_blocks %}checked{% endif %} onchange="uniSave({revision_blocks: this.checked})"> Put revision blocks in my Outlook calendar (from 3 weeks before each exam, more as it gets closer)</label>
+  <p class="muted" id="uniMsg" style="font-size:0.82rem; margin:0.3rem 0 0;"></p>
+</div>
+
+<!-- Places (bike leave-by times) -->
+<div class="card">
+  <h2 class="card-title">&#128690; Places</h2>
+  <p style="color:var(--text-muted); margin:0 0 0.6rem; font-size:0.85rem;">Where you go, so Today can say when to leave by bike and spot clashes. "Means this place" = calendar names or words in an event's title / location (e.g. <em>EUMT, Pleasance</em>). Addresses are looked up once on OpenStreetMap; cycling times come from OpenStreetMap's bike routing.</p>
+  <div id="placeList"></div>
+  <div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.5rem;">
+    <button class="btn btn-ghost btn-sm" onclick="placeAdd()">+ Add a place</button>
+    <button class="btn btn-primary btn-sm" onclick="placeSave()">Save places</button>
+    <span id="placeMsg" class="muted" style="font-size:0.82rem; align-self:center;"></span>
+  </div>
+</div>
+
 <!-- Plan -> Outlook -->
 <div class="card">
   <h2 class="card-title">&#128197; Plan in Outlook</h2>
@@ -279,6 +314,8 @@
   </div>
   <h3 style="font-size:0.95rem; margin:0.4rem 0;">&#127947; Gym sessions</h3>
   <label class="kit-item" style="display:inline-flex;"><input type="checkbox" id="gymOutlook" {% if gym_to_outlook %}checked{% endif %} onchange="saveGymOutlook()"> Add planned strength sessions to my Outlook calendar</label>
+  <h3 style="font-size:0.95rem; margin:0.8rem 0 0.4rem;">&#127837; Meal reminders</h3>
+  <label class="kit-item" style="display:inline-flex;"><input type="checkbox" id="mealReminders" {% if meal_reminders %}checked{% endif %} onchange="fetch('/api/settings/meal-reminders', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({enabled: this.checked})})"> "Eat now" 2½ h before quality runs, long runs and hard classes (a small snack 45 min before early ones)</label>
   <p style="color:var(--text-muted); margin:0.5rem 0 0; font-size:0.85rem;">This week and next, at the suggested gym time, whenever the app syncs with Outlook. Move or delete them in Outlook and the app leaves them alone. <span id="gymOutlookMsg"></span></p>
 </div>
 

@@ -78,8 +78,9 @@ def disconnect():
         db.delete_setting(key)
 
 
-def sync_activities():
-    """Fetch all activities from Strava and upsert into DB. Returns (added, total_fetched)."""
+def sync_activities(after=None):
+    """Fetch activities from Strava and upsert into DB (all history, or only those starting after
+    `after`, an epoch, for the quick sync). Returns the number added."""
     token = _refresh_token_if_needed()
     if not token:
         raise RuntimeError("Not connected to Strava")
@@ -93,7 +94,7 @@ def sync_activities():
         resp = requests.get(
             f"{STRAVA_API_BASE}/athlete/activities",
             headers=headers,
-            params={"per_page": 100, "page": page},
+            params={"per_page": 100, "page": page, **({"after": int(after)} if after else {})},
             timeout=15,
         )
         resp.raise_for_status()
@@ -147,11 +148,12 @@ def sync_activities():
     except Exception as e:
         print(f"[strava] gear: {e}")
 
-    # Refresh cached HR zones on every sync
-    try:
-        fetch_hr_zones()
-    except Exception:
-        pass
+    # Refresh cached HR zones on every full sync
+    if not after:
+        try:
+            fetch_hr_zones()
+        except Exception:
+            pass
 
     return added
 

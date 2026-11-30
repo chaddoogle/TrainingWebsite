@@ -425,6 +425,13 @@ def get_readiness():
         flags.append(f"resting HR +{rhr - rhr_base:.0f}")
     if (chronic_week > 0 or acute > 0) and (acute / chronic_week if chronic_week else 1.5) > 1.5:
         flags.append(f"a {acute / chronic_week if chronic_week else 1.5:.1f}× training week")
+    try:
+        import nightlife
+        n = nightlife.last_night()
+        if n:
+            flags.append(f"night out last night ({n})")
+    except Exception:
+        pass
     raw = score
     if len(flags) >= 2:
         score = min(score, st["low"] - 1)

@@ -311,7 +311,7 @@ def _fetch_events(token, calendar_id, start_str, end_str):
     params = {
         "startDateTime": start_str,
         "endDateTime": end_str,
-        "$select": "id,subject,start,end,bodyPreview,categories,isAllDay",
+        "$select": "id,subject,start,end,bodyPreview,categories,isAllDay,location",
         "$orderby": "start/dateTime",
         "$top": 100,
     }
@@ -532,7 +532,12 @@ RUN_PATTERN = re.compile(
 )
 
 
+NOT_RUN_CATEGORIES = {"George Runs Gym", "George Runs Fuel", "George Runs Travel", "George Runs Event", "George Runs Study"}   # the app's other events
+
+
 def is_run_event(ev):
+    if NOT_RUN_CATEGORIES & set(ev.get("categories") or []):
+        return False         # e.g. "🍝 Eat now — Long Run at 9:00" is a meal reminder, not a run
     return bool(RUN_PATTERN.search(ev.get("subject") or "")) or "George Runs" in (ev.get("categories") or [])
 
 

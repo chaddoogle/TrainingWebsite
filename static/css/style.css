@@ -876,3 +876,26 @@ button.sleep-col, button.bal-col { background: none; border: none; padding: 0; f
 .shoe-wear { background: var(--surface-2); border-radius: 8px; padding: 0.3rem 0.6rem; font-size: 0.82rem; }
 .shoe-wear.soon { box-shadow: inset 3px 0 0 var(--warning, #f5a524); }
 .shoe-notes { margin: 0.5rem 0 0; padding-left: 1.1rem; font-size: 0.88rem; }
+
+/* Morning briefing (Today) */
+.briefing-card { padding: 1rem 1.25rem; }
+.brief-items { display: flex; flex-direction: column; gap: 0.2rem; margin: 0.4rem 0 0.6rem; }
+.brief-item { display: grid; grid-template-columns: 3.2rem 1.6rem minmax(0, 1fr) auto; gap: 0.4rem; align-items: baseline; font-size: 0.9rem; padding: 0.2rem 0.3rem; border-radius: 6px; }
+.brief-item.past { opacity: 0.45; }
+.brief-item.kind-meal { font-size: 0.82rem; color: var(--text-muted); }
+.brief-item.clash { background: color-mix(in srgb, var(--warning, #f5a524) 12%, transparent); }
+.brief-time { font-variant-numeric: tabular-nums; font-weight: 700; }
+.brief-leave { font-size: 0.8rem; color: var(--accent, #2aa7ff); white-space: nowrap; }
+.brief-clash { grid-column: 3 / -1; font-size: 0.8rem; color: var(--warning, #f5a524); }
+.brief-lines { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.87rem; color: var(--text-muted); border-top: 1px solid var(--border); padding-top: 0.5rem; }
+.rv-check ul { margin: 0.3rem 0 0.5rem; padding-left: 1.1rem; font-size: 0.88rem; }
+
+/* Exams & revision (Events) */
+.exam-row { background: var(--surface-2); border-radius: 8px; padding: 0.5rem 0.75rem; margin-bottom: 0.4rem; }
+.exam-row summary { cursor: pointer; display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: baseline; }
+.exam-date { font-weight: 700; min-width: 8.5rem; }
+.exam-pct { margin-left: auto; font-size: 0.82rem; color: var(--accent, #2aa7ff); }
+.topic-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); gap: 0.2rem 0.8rem; margin-top: 0.5rem; }
+.topic { font-size: 0.86rem; display: flex; gap: 0.35rem; align-items: baseline; }
+.topic.done { opacity: 0.55; text-decoration: line-through; }
+.topic .muted { font-size: 0.72rem; }

@@ -52,15 +52,16 @@ def _calendar_events(day):
         hit = _cache[key]
     out = []
     for ev in hit[1]:
-        if ev.get("isAllDay"):
-            continue
+        if ev.get("isAllDay") or "George Runs Study" in (ev.get("categories") or []):
+            continue                     # revision blocks fit around training, not the other way round
         st = (ev.get("start") or {}).get("dateTime") or ""
         en = (ev.get("end") or {}).get("dateTime") or ""
         if st[:10] != day.isoformat() or len(st) < 16 or len(en) < 16:
             continue
         end_m = _m(en[11:16]) if en[:10] == st[:10] else 24 * 60
         out.append({"start": _m(st[11:16]), "end": end_m, "title": ev.get("subject") or "event",
-                    "calendar": ev.get("_calendar") or "", "gym": "George Runs Gym" in (ev.get("categories") or [])})
+                    "calendar": ev.get("_calendar") or "", "gym": "George Runs Gym" in (ev.get("categories") or []),
+                    "not_run": bool(set(ev.get("categories") or []) & {"George Runs Fuel", "George Runs Travel"})})
     return out
 
 
@@ -92,6 +93,14 @@ def suggest(day, entry, sessions):
         return None
     dur = st.get("duration_min") or 45
     kind = st.get("kind", "A")
+    travel = TRAVEL
+    try:
+        import places
+        g = places.match(st.get("gym") or "") if places.get() else None
+        if g and places.home():
+            travel = places.cycle_min(places.home(), g) or TRAVEL    # real bike time to that gym
+    except Exception:
+        pass
     ds = day.isoformat()
 
     busy = []        # (start, end, label, is_hard, is_run)
@@ -104,7 +113,7 @@ def suggest(day, entry, sessions):
                 "why": "In your Outlook calendar", "in_calendar": True}
     cal = [ev for ev in cal if not ev["gym"]]
     for ev in cal:
-        is_run = outlook.is_run_title(ev["title"])
+        is_run = outlook.is_run_title(ev["title"]) and not ev.get("not_run")
         busy.append((ev["start"], ev["end"], ev["title"], False, is_run))
     for s in sessions:
         if s["date"] == ds and s.get("time"):
@@ -135,9 +144,9 @@ def suggest(day, entry, sessions):
         e = t + dur
         if t < early or e > late:
             return None
-        if any(t - TRAVEL < b and e + TRAVEL > a for a, b, *_ in busy):
+        if any(t - travel < b and e + travel > a for a, b, *_ in busy):
             return None
-        if run and not (t >= run[1] + TRAVEL or e + TRAVEL <= run[0] - RUN_GAP):
+        if run and not (t >= run[1] + travel or e + travel <= run[0] - RUN_GAP):
             return None                    # weights after the run, or 6+ h before it
         s = abs(t - habit) / 60            # mild pull towards your usual training time
         for a, b, label, hard, is_run in busy:

@@ -199,7 +199,7 @@ def events_page():
     _sync_events()
     return render_template("section.html", title="Events", tabs=[("events", sports.get("EVENTS_TITLE", "Races"))],
                            upcoming_events=db.get_events(include_past=False),
-                           scripts=["events.js"] + ["sport:" + s for s in sports.get("EVENTS_SCRIPTS", [])])
+                           scripts=["events.js", "uni.js"] + ["sport:" + s for s in sports.get("EVENTS_SCRIPTS", [])])
 
 
 @app.route("/api/review")
@@ -231,7 +231,10 @@ def settings():
         weather_location=weather.location()["name"],
         kit_items=weather.KIT, kit_owned=weather.kit(), gym_to_outlook=gym_sync.enabled(), plan_to_outlook=run_sync.enabled(), run_finish_by=run_sync.finish_by(),
         hevy_connected=hevy.is_connected(), hevy_push=hevy.push_enabled(),
-        long_run_km=_current_long_run(), lift_days=__import__("strength_plan").lift_days(),
+        university=db.get_setting("university", ""), universities={k: v["name"] for k, v in __import__("uni").CALENDARS.items()},
+        study_repo=db.get_setting("study_repo", ""), github_token_set=bool(db.get_setting("github_token", "")),
+        revision_blocks=db.get_setting("revision_blocks", "1") == "1",
+        long_run_km=_current_long_run(), meal_reminders=db.get_setting("meal_reminders", "1") == "1", lift_days=__import__("strength_plan").lift_days(),
         hevy_csv_last=db.get_setting("hevy_csv_last", ""),
         style=training_style.current_key(),
         sport_settings_template=sports.get("SETTINGS_TEMPLATE"), sport_settings_scripts=sports.get("SETTINGS_SCRIPTS", []),
@@ -896,7 +899,10 @@ def api_week():
                 if (cal in tracked or outlook.is_locked_calendar(cal)) and away.hides(start[:10], cal):
                     continue                  # away from home: club classes and club runs aren't happening
                 if outlook.is_club_run(ev):
-                    if ev["id"] not in linked and not past_day:   # missed past runs aren't shown
+                    # missed club runs aren't shown: past days, or today once it ended 2 h+ ago with no run
+                    gone = past_day or (start[:10] == today.isoformat() and endt[11:16]
+                                        and endt[11:16] < (_dt_now() - timedelta(hours=2)).strftime("%H:%M"))
+                    if ev["id"] not in linked and not gone:
                         by_date[start[:10]]["planned"].append({
                             "event_id": ev["id"], "title": ev.get("subject"), "time": start[11:16],
                             "duration_min": mins, "calendar": cal, "club": True})
@@ -1248,6 +1254,94 @@ def api_hevy_key():
     except RuntimeError as e:
         return jsonify({"ok": False, "error": str(e)})
     return jsonify({"ok": True, **hevy.sync(full=True)})
+
+
+@app.route("/api/settings/meal-reminders", methods=["POST"])
+def api_set_meal_reminders():
+    db.set_setting("meal_reminders", "1" if _json_body().get("enabled") else "0")
+    return jsonify({"ok": True})
+
+
+def _dt_now():
+    from datetime import datetime as _dt
+    return _dt.now()
+
+
+@app.route("/api/uni")
+def api_uni():
+    """Events → Exams & revision: university, this period, the next diet, exams and revision progress."""
+    import study
+    import uni
+    return jsonify({"ok": True, "university": uni.university(), "universities": {k: v["name"] for k, v in uni.CALENDARS.items()},
+                    "period": uni.period(_date_cls.today()), "next_diet": uni.next_diet(), "periods": uni.periods(),
+                    "exams": study.overview(), "repo": study.repo(),
+                    "notes_read_at": json.loads(db.get_setting("study_repo_cache", "{}") or "{}").get("read_at")})
+
+
+@app.route("/api/uni/exams", methods=["POST"])
+def api_uni_add_exam():
+    import uni
+    b = _json_body()
+    uni.add_exam(b["date"], b.get("time"), b.get("course", ""), b.get("code", ""), b.get("place", ""))
+    return jsonify({"ok": True})
+
+
+@app.route("/api/uni/exams/<eid>", methods=["DELETE"])
+def api_uni_remove_exam(eid):
+    import uni
+    uni.remove_exam(eid)
+    return jsonify({"ok": True})
+
+
+@app.route("/api/uni/topic", methods=["POST"])
+def api_uni_topic():
+    import study
+    b = _json_body()
+    study.tick(b["course"], b["topic"], bool(b.get("done", True)))
+    return jsonify({"ok": True})
+
+
+@app.route("/api/uni/settings", methods=["POST"])
+def api_uni_settings():
+    """University, notes repo, GitHub token (kept like your other logins), revision blocks on/off."""
+    import study
+    import uni
+    b = _json_body()
+    if "university" in b:
+        if b["university"] and b["university"] not in uni.CALENDARS:
+            raise ValueError("Unknown university")
+        db.set_setting("university", b["university"] or "")
+    if "repo" in b:
+        db.set_setting("study_repo", (b["repo"] or "").strip())
+    if b.get("token"):
+        db.set_setting("github_token", b["token"].strip())
+    if b.get("clear_token"):
+        db.delete_setting("github_token")
+    if "revision_blocks" in b:
+        db.set_setting("revision_blocks", "1" if b["revision_blocks"] else "0")
+    out = {"ok": True}
+    if study.repo() and ("repo" in b or b.get("token") or b.get("refresh")):
+        try:
+            c = study.refresh(force=True)
+            out["courses"] = {k: len(v) for k, v in (c or {}).get("courses", {}).items()}
+        except Exception as e:
+            out = {"ok": False, "error": str(e)}
+    return jsonify(out)
+
+
+@app.route("/api/briefing")
+def api_briefing():
+    import briefing
+    return jsonify({"ok": True, **briefing.build()})
+
+
+@app.route("/api/places", methods=["GET", "POST"])
+def api_places():
+    """Your places (for bike leave-by times). POST {places: [{name, address, words}]} geocodes new addresses."""
+    import places
+    if request.method == "POST":
+        places.set_places(_json_body().get("places") or [])
+    return jsonify({"ok": True, "places": [{k: p[k] for k in ("name", "address", "words")} for p in places.get()]})
 
 
 @app.route("/api/settings/lift-days", methods=["POST"])
@@ -1779,7 +1873,7 @@ def api_calendar_delete_event(event_id):
 # F5 runs the quick sync (new activities, last few days of health, calendar ticks); the Sync button,
 # its one-app menu and the start-up sync run everything.
 QUICK_STEPS = {"strava_activities", "treadmill", "strength_garmin", "garmin_activities", "garmin_health",
-               "outlook_runs", "outlook_gym", "outlook_plan", "names", "hevy_workouts", "cronometer"}
+               "outlook_runs", "outlook_gym", "outlook_plan", "names", "hevy_workouts", "cronometer"}   # meal reminders: full sync
 
 
 def _sync_steps(apps, quick=False):
@@ -1804,6 +1898,12 @@ def _sync_steps(apps, quick=False):
             steps.append({"id": "outlook_gym", "label": "Gym sessions into your calendar"})
         if run_sync.enabled():
             steps.append({"id": "outlook_plan", "label": "Planned runs into your calendar"})
+        import reminders as _rem
+        if _rem.enabled():
+            steps.append({"id": "outlook_reminders", "label": "Meal reminders into your calendar"})
+        import study as _study
+        if _study.enabled() and __import__("uni").university():
+            steps.append({"id": "outlook_revision", "label": "Revision blocks into your calendar"})
         import trains as _trains
         if _trains.enabled():
             steps.append({"id": "trains", "label": "Trains from your Trainline emails"})
@@ -1833,18 +1933,69 @@ def api_sync_steps():
                                   "cronometer": cronometer.is_connected()}})
 
 
+# When each sync step last finished cleanly (`sync_marks` {step: epoch}); the quick (F5) sync only
+# fetches what's new since then, minus a margin for late uploads.
+MARK_MARGIN_H = 36
+
+
+def _marks():
+    try:
+        return json.loads(db.get_setting("sync_marks", "{}") or "{}")
+    except ValueError:
+        return {}
+
+
+def _since(step, margin_h=MARK_MARGIN_H, cap_days=30):
+    """Epoch to fetch from for `step` on a quick sync: its last clean run minus the margin, at most
+    `cap_days` back (None = never synced: the caller does its normal amount)."""
+    import time as _t
+    m = _marks().get(step)
+    if not m:
+        return None
+    return max(m - margin_h * 3600, _t.time() - cap_days * 86400)
+
+
+def _since_days(step, lo=2, hi=30):
+    """Whole days to re-read for `step` on a quick sync (since its last clean run + 1)."""
+    import time as _t
+    m = _marks().get(step)
+    if not m:
+        return None
+    return int(min(max((_t.time() - m) / 86400 + 1, lo), hi))
+
+
 @app.route("/api/sync/step/<step>", methods=["POST"])
 def api_sync_step(step):
+    import time as _t
     data = request.get_json(silent=True) or {}
+    started = _t.time()
+    resp = _run_sync_step(step, data)
+    try:
+        body = resp.get_json() if hasattr(resp, "get_json") else None
+        if body and body.get("ok"):
+            marks = _marks()
+            marks[step + (":quick" if data.get("quick") else "")] = started
+            marks[step] = started
+            db.set_setting("sync_marks", json.dumps(marks))
+    except Exception as e:
+        print(f"[sync] mark: {e}")
+    return resp
+
+
+def _run_sync_step(step, data):
     outlook.clear_events_cache()   # each sync step reads Outlook fresh
+    quick = bool(data.get("quick"))
     try:
         if step == "strava_activities":
-            return jsonify({"ok": True, "added": strava.sync_activities()})
+            return jsonify({"ok": True, "added": strava.sync_activities(after=_since(step) if quick else None)})
         if step == "garmin_activities":
-            return jsonify({"ok": True, "added": garmin.sync_activities()})
+            since = _since(step) if quick else None
+            return jsonify({"ok": True, "added": garmin.sync_activities(
+                since=_date_cls.fromtimestamp(since) if since else None)})
         if step == "garmin_health":
             out = {}
-            parts = ((("wellness", lambda: garmin.sync_wellness(days=3)), ("weight", lambda: garmin.sync_weight(days=14)))
+            n = _since_days(step) or 3
+            parts = ((("wellness", lambda: garmin.sync_wellness(days=n)), ("weight", lambda: garmin.sync_weight(days=max(n, 3))))
                      if data.get("quick") else
                      (("wellness", lambda: garmin.sync_wellness(days=30)), ("hr_zones", garmin.fetch_hr_zones),
                       ("weight", garmin.sync_weight), ("race_predictions", garmin.sync_race_predictions),
@@ -1899,7 +2050,24 @@ def api_sync_step(step):
         if step == "hevy_routines":
             return jsonify({"ok": True, **hevy.push_plan()})
         if step == "cronometer":
-            return jsonify({"ok": True, **cronometer.sync(days=3 if data.get("quick") else 30, force=not data.get("quick"))})
+            return jsonify({"ok": True, **cronometer.sync(days=(_since_days(step) or 3) if quick else 30, force=not quick)})
+        if step == "outlook_revision":
+            import study as _study
+            if _study.repo():
+                try:
+                    _study.refresh()
+                except Exception as e:
+                    print(f"[study] notes: {e}")
+            r = _study.sync()
+            if r.get("errors") and not (r.get("created") or r.get("updated")):
+                return jsonify({"ok": False, "error": "; ".join(r["errors"][:3])})
+            return jsonify({"ok": True, **r})
+        if step == "outlook_reminders":
+            import reminders as _rem
+            r = _rem.sync()
+            if r.get("errors") and not (r.get("created") or r.get("moved")):
+                return jsonify({"ok": False, "error": "; ".join(r["errors"][:3])})
+            return jsonify({"ok": True, **r})
         if step == "trains":
             import trains as _trains
             r = _trains.sync()
@@ -1916,7 +2084,7 @@ def api_sync_step(step):
         if step == "outlook_runs":
             # Missed runs are only removed when every connected run app synced without errors this time
             return jsonify({"ok": True, **_reconcile_calendar(remove_missed=bool(data.get("remove_missed")),
-                                                              days_back=14 if data.get("quick") else 90)})
+                                                              days_back=(max(_since_days(step) or 14, 3) if quick else 90))})
         return jsonify({"ok": False, "error": "Unknown step"}), 404
     except Exception as e:
         return jsonify({"ok": False, "error": str(e)}), 200

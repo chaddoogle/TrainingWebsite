@@ -66,3 +66,23 @@
     {% endif %}
   </div>
 </div>
+
+
+<!-- Exams & revision (uni.py, study.py; static/js/uni.js) -->
+<div class="card" id="uniCard">
+  <div class="card-header-row">
+    <h2 class="card-title">&#127891; Exams &amp; revision</h2>
+    <button class="btn btn-ghost btn-sm" onclick="document.getElementById('examForm').style.display = document.getElementById('examForm').style.display === 'none' ? '' : 'none'">+ Add exam</button>
+  </div>
+  <div id="uniPeriod" class="muted" style="font-size:0.88rem; margin-bottom:0.6rem;"></div>
+  <div id="examForm" style="display:none; padding:0.8rem; background:var(--surface-2); border-radius:8px; margin-bottom:0.8rem;">
+    <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+      <input id="exCourse" placeholder="Course (e.g. Quantum Mechanics)" style="flex:1; min-width:12rem;">
+      <input id="exCode" placeholder="Code (optional)" style="width:8rem;">
+      <input type="date" id="exDate"> <input type="time" id="exTime">
+      <input id="exPlace" placeholder="Where (optional)" style="min-width:10rem;">
+      <button class="btn btn-primary btn-sm" onclick="addExam()">Add</button>
+    </div>
+  </div>
+  <div id="examList"><p class="muted">Loading…</p></div>
+</div>
