@@ -111,7 +111,9 @@ def refresh(force=False):
     files = [t for t in tree if t["type"] == "blob" and t["path"].lower().endswith(NOTE_EXT)
              and not any(p.startswith(".") for p in t["path"].split("/"))][:MAX_FILES]
     tops = {f["path"].split("/")[0] for f in files if "/" in f["path"]}
-    depth = 1 if len(tops) == 1 else 0                 # everything in one folder: courses one level down
+    # everything in one folder of subfolders (a wrapper): courses one level down. A single folder
+    # with notes directly in it is a course itself (e.g. only one course so far).
+    depth = 1 if len(tops) == 1 and not any(f["path"].count("/") == 1 for f in files) else 0
     old = {f["file"]: f for c in cache.get("courses", {}).values() for f in c} if cache.get("repo") == rp else {}
     old_sha = cache.get("file_sha", {}) if cache.get("repo") == rp else {}
     courses, file_sha = {}, {}
