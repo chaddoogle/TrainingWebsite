@@ -112,3 +112,25 @@ async function loadRun(refresh = false) {
 }
 
 document.addEventListener('DOMContentLoaded', () => loadRun());
+
+
+// Rename on Strava and Garmin (names.rename); the app won't auto-rename the run after this
+function renameRun(show = true) {
+  const row = document.getElementById('renameRow');
+  row.style.display = show ? 'flex' : 'none';
+  if (show) { const i = document.getElementById('renameInput'); i.value = document.getElementById('runTitle').textContent.trim(); i.focus(); i.select(); }
+}
+async function saveRunName() {
+  const name = document.getElementById('renameInput').value.trim();
+  const msg = document.getElementById('renameMsg');
+  if (!name) return;
+  msg.textContent = 'Renaming…';
+  const r = await (await fetch(`/api/runs/${RUN_ID}/name`, {method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({name})})).json();
+  if (!r.ok) { msg.textContent = r.error || 'Could not rename'; return; }
+  document.getElementById('runTitle').textContent = name;
+  document.title = `${name} — ${document.title.split(' — ').slice(-1)[0]}`;
+  msg.textContent = '';
+  renameRun(false);
+  if (r.errors && r.errors.length) alert('Renamed on ' + r.renamed.join(' and ') + ', but: ' + r.errors.join('; '));
+}

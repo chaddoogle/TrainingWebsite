@@ -6,7 +6,14 @@
 <div class="page-header">
   <div>
     <a href="/running" class="muted" style="font-size:0.85rem;">&larr; Runs</a>
-    <h1 class="page-title" id="runTitle" data-run-id="{{ act.id }}">{{ act.name }}</h1>
+    <div class="run-title-row"><h1 class="page-title" id="runTitle" data-run-id="{{ act.id }}">{{ act.name }}</h1>
+      <button class="btn btn-ghost btn-sm" onclick="renameRun()" title="Rename on Strava and Garmin">&#9998; Rename</button></div>
+    <div id="renameRow" style="display:none; gap:0.4rem; align-items:center; margin:0.3rem 0;">
+      <input id="renameInput" style="min-width:18rem;" onkeydown="if (event.key === 'Enter') saveRunName(); if (event.key === 'Escape') renameRun(false)">
+      <button class="btn btn-primary btn-sm" onclick="saveRunName()">Save on Strava &amp; Garmin</button>
+      <button class="btn btn-ghost btn-sm" onclick="renameRun(false)">Cancel</button>
+      <span class="muted" id="renameMsg" style="font-size:0.82rem;"></span>
+    </div>
     {% if act.run_kind %}<p class="run-kind-line"><span class="kind-badge kind-{{ act.run_kind }}">{{ {'quality': 'Quality', 'speed': 'Speed', 'easy': 'Easy', 'junk': '⚠ Junk run'}[act.run_kind] }}{% if act.run_type and act.run_kind == 'quality' %} · {{ {'vo2': 'VO2 max', 'threshold': 'Threshold', 'tempo': 'Tempo'}[act.run_type] }}{% endif %}</span>
       <span class="muted">{{ act.run_kind_why }}</span></p>{% endif %}
     <p class="page-subtitle" id="runSub"></p>

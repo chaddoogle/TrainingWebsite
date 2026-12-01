@@ -899,3 +899,4 @@ button.sleep-col, button.bal-col { background: none; border: none; padding: 0; f
 .topic { font-size: 0.86rem; display: flex; gap: 0.35rem; align-items: baseline; }
 .topic.done { opacity: 0.55; text-decoration: line-through; }
 .topic .muted { font-size: 0.72rem; }
+.run-title-row { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }

@@ -1329,6 +1329,15 @@ def api_uni_settings():
     return jsonify(out)
 
 
+@app.route("/api/runs/<int:aid>/name", methods=["POST"])
+def api_rename_run(aid):
+    """Rename a run on Strava and Garmin (and here); the app won't auto-rename it after this."""
+    r = names.rename(aid, _json_body().get("name"))
+    if not r["renamed"]:
+        return jsonify({"ok": False, "error": "; ".join(r["errors"]) or "Not on Strava or Garmin"})
+    return jsonify({"ok": True, **r})
+
+
 @app.route("/api/briefing")
 def api_briefing():
     import briefing
@@ -1586,6 +1595,9 @@ def api_strength_import_csv():
         rows, unknown, fmt = strength.parse_csv(text)
     except ValueError as e:
         return jsonify({"ok": False, "error": str(e)}), 400
+    if fmt == "hevy":
+        import hevy_strava
+        hevy_strava.drop_days(sorted({r["date"] for r in rows}))    # the CSV is the full record for its days
     added = strength.add_sets(rows, source=fmt)
     out = {}
     if fmt == "hevy":
@@ -1872,7 +1884,7 @@ def api_calendar_delete_event(event_id):
 
 # F5 runs the quick sync (new activities, last few days of health, calendar ticks); the Sync button,
 # its one-app menu and the start-up sync run everything.
-QUICK_STEPS = {"strava_activities", "treadmill", "strength_garmin", "garmin_activities", "garmin_health",
+QUICK_STEPS = {"strava_activities", "treadmill", "hevy_strava", "strength_garmin", "garmin_activities", "garmin_health",
                "outlook_runs", "outlook_gym", "outlook_plan", "names", "hevy_workouts", "cronometer"}   # meal reminders: full sync
 
 
@@ -1881,6 +1893,7 @@ def _sync_steps(apps, quick=False):
     if "strava" in apps and strava.is_connected():
         steps.append({"id": "strava_activities", "label": "Strava " + sports.get("SYNC_LABEL", "runs")})
         steps.append({"id": "treadmill", "label": "Treadmill runs (rename, copy to Garmin)"})
+        steps.append({"id": "hevy_strava", "label": "Hevy workouts from Strava"})
         if garmin.is_connected():
             steps.append({"id": "strength_garmin", "label": "Lifting sessions to Garmin"})
     if "garmin" in apps and garmin.is_connected():
@@ -2031,7 +2044,7 @@ def _run_sync_step(step, data):
             return jsonify({"ok": True, **run_detail.backfill(full=False)})
         if step == "names":
             r = names.sync()
-            done = r["club_named"] + r["garmin_renamed"]
+            done = r["club_named"] + r["garmin_renamed"] + r.get("auto_named", 0)
             if r["errors"] and not done:
                 return jsonify({"ok": False, "error": "; ".join(r["errors"][:3])})
             return jsonify({"ok": True, **r})
@@ -2051,6 +2064,17 @@ def _run_sync_step(step, data):
             return jsonify({"ok": True, **hevy.push_plan()})
         if step == "cronometer":
             return jsonify({"ok": True, **cronometer.sync(days=(_since_days(step) or 3) if quick else 30, force=not quick)})
+        if step == "hevy_strava":
+            import hevy_strava
+            r = hevy_strava.sync(after=_since(step) if quick else None)
+            if r.get("workouts") and outlook.is_connected():
+                try:
+                    gym_sync.sync_done()          # the workout into Outlook straight away
+                except Exception as e:
+                    print(f"[hevy strava] outlook: {e}")
+            if r.get("errors") and not r.get("workouts"):
+                return jsonify({"ok": False, "error": "; ".join(r["errors"][:3])})
+            return jsonify({"ok": True, **r})
         if step == "outlook_revision":
             import study as _study
             if _study.repo():
