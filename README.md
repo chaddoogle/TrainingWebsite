@@ -77,6 +77,23 @@ The first sync pulls your Strava history. That can take a minute.
 
 Both start the app hidden when you log in, and log to `george-runs.log`.
 
+## Use it from Claude (MCP)
+
+`mcp_server.py` lets Claude read your plan, readiness, runs, weekly review, race estimate, fuelling, uni and
+shoes. It's read-only (it never changes anything in Strava, Garmin, Outlook or Hevy) and local: Claude starts
+it on your computer over stdio, nothing listens on the network. It reads the same `running.db`, so the
+website doesn't have to be running.
+
+- **Claude Code:** the repo's `.mcp.json` registers it as `training-app`; approve it the first time Claude Code
+  asks (or run `/mcp`).
+- **Claude desktop app (Windows, app in WSL):** add this to `%APPDATA%\Claude\claude_desktop_config.json`
+  (use your distro name from `wsl -l` and your path), then restart the app:
+  ```json
+  {"mcpServers": {"training-app": {"command": "wsl.exe",
+    "args": ["-d", "Ubuntu-24.04", "--cd", "/home/<you>/strava/george", "--", "bash", "tools/mcp.sh"]}}}
+  ```
+- **macOS / Linux desktop app:** `"command": "bash", "args": ["/full/path/to/repo/tools/mcp.sh"]`.
+
 ## Sharing changes
 
 The two branches share everything except their own `sports/<plugin>/` folder. To pull the other branch's shared changes (running, strength, sync, fixes…) without its sport code:

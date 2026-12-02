@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "training-app": {
+      "command": "bash",
+      "args": ["tools/mcp.sh"]
+    }
+  }
+}
