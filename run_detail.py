@@ -262,7 +262,7 @@ def detail(activity_id, refresh=False):
     import shoes
     act = shoes.annotate([dict(act)])[0]
     try:
-        segs = segments(data.get("stream"), by_time=is_treadmill(act, data))
+        segs = segments(data.get("stream"), by_time=is_treadmill(act, data), duration_sec=act.get("duration_sec"))
         auto = "intervals" if segs else None
         if not segs:
             segs = loop_laps(data.get("route"), data.get("stream"), act.get("distance_km"), act.get("duration_sec"))
@@ -373,12 +373,16 @@ SEG_MAX = 40
 
 
 def _seg_points(stream):
-    pts, prev = [], None
+    pts, prev, gap = [], None, 0.0
     for r in stream or []:
-        if prev is not None and r[1]:
+        if prev is not None:
             d = (r[0] - prev[0]) * 1000
-            if d > 0:
-                pts.append({"km": r[0], "m": d, "sec": d * r[1] / 1000, "speed": 1000 / r[1], "hr": r[2], "alt": r[3]})
+            if not r[1]:
+                gap += max(d, 0)          # walking / standing: no pace — its distance (and time) go to the next point
+            elif d > 0:
+                pts.append({"km": r[0], "m": d + gap, "sec": d * r[1] / 1000, "speed": 1000 / r[1], "hr": r[2], "alt": r[3],
+                            "gap_m": gap})
+                gap = 0.0
         prev = r
     # 3-point median on speed: GPS spikes aren't pace changes
     sp = [p["speed"] for p in pts]
@@ -518,7 +522,7 @@ def _snap_minutes(segs, by_time=False):
     return segs
 
 
-def segments(stream, by_time=False):
+def segments(stream, by_time=False, duration_sec=None):
     """[{n, label, start_km, distance, sec, pace, hr, elev}] where the pace changes, or []."""
     pts = _seg_points(stream)
     if len(pts) < 10:
@@ -538,8 +542,18 @@ def segments(stream, by_time=False):
         hrs = [(p["hr"], p["sec"]) for p in ps if p["hr"]]
         alts = [p["alt"] for p in ps if p["alt"] is not None]
         segs.append({"start_km": round(ps[0]["km"] - ps[0]["m"] / 1000, 2), "distance": m, "sec": sec,
+                     "gap_m": sum(p.get("gap_m", 0) for p in ps),
                      "hr": round(sum(h * s for h, s in hrs) / sum(s for _, s in hrs)) if hrs else None,
                      "elev": round(alts[-1] - alts[0]) if len(alts) > 1 else None})
+    # The pace stream misses time (walking / standing has no pace, and points are thinned): make the parts add up
+    # to the run's time — the missing seconds go where the pace gaps were, else in proportion to each part's time
+    if duration_sec and segs:
+        missing = duration_sec - sum(x["sec"] for x in segs)
+        if abs(missing) >= 2:
+            gaps = sum(x["gap_m"] for x in segs)
+            for x in segs:
+                share = x["gap_m"] / gaps if gaps > 0 and missing > 0 else x["sec"] / sum(y["sec"] for y in segs)
+                x["sec"] += missing * share
     # join neighbours that are really the same pace
     merged = []
     for s in segs:

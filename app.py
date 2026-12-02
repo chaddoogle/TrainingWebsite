@@ -868,7 +868,7 @@ def api_week():
         for r in d["runs"]:
             try:
                 c = run_detail._cached(r["id"])
-                r["segments"] = run_detail.segments(c.get("stream"), by_time=run_detail.is_treadmill(r, c)) if c else []
+                r["segments"] = run_detail.segments(c.get("stream"), by_time=run_detail.is_treadmill(r, c), duration_sec=r.get("duration_sec")) if c else []
             except Exception:
                 r["segments"] = []
 
