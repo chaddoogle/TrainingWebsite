@@ -287,6 +287,51 @@ async function setSessionGym(dateStr, kind, gym) {
   loadWeek();
 }
 
+// ── Done run on the day card: title, key numbers and the run's shape (auto splits) ──
+function runShape(segs) {
+  if (!segs || segs.length < 2) return '';
+  const total = segs.reduce((t, s) => t + s.sec, 0) || 1;
+  const reps = segs.filter(s => s.kind === 'rep');
+  const mmss = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  const recs = segs.filter(s => s.kind === 'recovery');
+  const repSec = reps.length ? reps[Math.floor(reps.length / 2)].sec : 0;
+  const repPace = reps.length ? Math.round(reps.reduce((t, s) => t + s.sec, 0) / (reps.reduce((t, s) => t + s.distance, 0) / 1000)) : null;
+  const summary = reps.length ? [
+      segs[0].kind === 'easy' ? `${mmss(segs[0].sec)} easy` : '',
+      `${reps.length > 1 ? reps.length + ' × ' : ''}${mmss(repSec)} ${grEsc(reps[0].label.replace(/ \d+\/\d+$/, '').toLowerCase())} at ${grPace(repPace)}/km`
+        + (recs.length ? ` (${mmss(recs[Math.floor(recs.length / 2)].sec)} recovery)` : ''),
+      segs[segs.length - 1].kind === 'easy' && segs.length > 1 ? `${mmss(segs[segs.length - 1].sec)} cool-down` : '',
+    ].filter(Boolean).join(' · ') : '';
+  return `<div class="run-shape" title="Where your pace changed">${segs.map(s => `<span class="shape-seg shape-${s.kind}" style="flex:${s.sec / total}"
+      title="${grEsc(s.label)} · ${mmss(s.sec)} · ${grPace(s.pace)}/km${s.hr ? ' · ' + s.hr + ' bpm' : ''}"></span>`).join('')}</div>
+    ${summary ? `<div class="run-shape-text">${summary}</div>` : ''}`;
+}
+
+function dayRunBlock(a) {
+  const m = [[`${a.distance_km}`, 'km'], [grPace(a.avg_pace_sec_km), '/km'], [grDuration(a.duration_sec), ''],
+             a.avg_hr ? [`${a.avg_hr}`, 'bpm'] : null, a.load != null ? [`${a.load}`, 'effort'] : null].filter(Boolean);
+  return `<a class="day-run" href="/run/${a.id}" title="Splits, map and charts">
+    <div class="day-run-head"><span class="day-run-name">${grEsc(a.name)}</span>${grKindBadge(a)}</div>
+    <div class="day-run-sub">${a.start_time ? grEsc(a.start_time) : ''}${a.elevation_m ? ` · ${Math.round(a.elevation_m)} m climb` : ''}</div>
+    <div class="day-run-stats">${m.map(([v, u]) => `<span><strong>${v}</strong>${u ? ` <small>${u}</small>` : ''}</span>`).join('')}</div>
+    ${runShape(a.segments)}</a>`;
+}
+
+// ── Done lifting session: exercises with their sets as chips ──
+function dayLiftBlock(st, w) {
+  const mins = (() => { if (!w.start || !w.end) return null; const [a, b] = [w.start, w.end].map(t => +t.slice(0, 2) * 60 + +t.slice(3, 5)); return b > a ? b - a : null; })();
+  const rows = (w.lines || []).map(l => {
+    const i = l.indexOf(': ');
+    const name = i > 0 ? l.slice(0, i) : l, sets = i > 0 ? l.slice(i + 2).split(', ') : [];
+    return `<div class="lift-row"><span class="lift-name">${grEsc(name)}</span>
+      <span class="lift-sets">${sets.map(x => `<span class="set-chip">${grEsc(x.replace(' kg × ', '×').replace(' reps', ''))}</span>`).join('')}</span></div>`;
+  }).join('');
+  return `<div class="day-lift">
+    <div class="day-run-head"><span class="day-run-name">${grEsc(w.title || 'Lifting')}</span><span class="kind-badge kind-easy">✓ ${grEsc(st.type.replace(' · done', ''))}</span></div>
+    <div class="day-run-sub">${w.start ? grEsc(w.start) + (w.end ? '–' + grEsc(w.end) : '') : ''}${mins ? ` · ${mins} min` : ''}${(w.lines || []).length ? ` · ${w.lines.length} exercises` : ''}</div>
+    ${rows ? `<div class="lift-grid">${rows}</div>` : ''}</div>`;
+}
+
 async function renderDayDetail(dateStr) {
   const d = weekData.days.find(x => x.date === dateStr); if (!d) return;
   const el = document.getElementById('dayDetail');
@@ -323,7 +368,7 @@ async function renderDayDetail(dateStr) {
       <span class="muted">${grEsc(p.calendar)}${p.club ? (isPast ? ' · club run, no matching run' : ' · 🔒 club run') : (isPast ? ' · missed' : '')}</span></div>`).join('');
   html += `<div class="day-section"><div class="eyebrow">Run</div>`;
   if (d.runs.length) {
-    html += `<div class="run-feed">${d.runs.map(grRunCard).join('')}</div>`;
+    html += d.runs.map(dayRunBlock).join('');
   } else if (!isPast && d.plan) {
     const pw = d.plan;
     html += `<div class="sug-mini plan-workout">
@@ -372,11 +417,7 @@ async function renderDayDetail(dateStr) {
 
   if (d.plan_strength && d.plan_strength.done) {
     const st = d.plan_strength, w = st.workout || {};
-    html += `<div class="day-section"><div class="eyebrow">Strength</div>
-      <div class="sug-mini"><div style="font-weight:700;">✅ ${grEsc(st.type)}</div>
-        <div class="plan-line">${grEsc(w.title || 'Lifting')}${w.start ? ` · ${grEsc(w.start)}${w.end ? '–' + grEsc(w.end) : ''}` : ''}</div>
-        ${(w.lines || []).length ? `<ul class="st-plan-list">${w.lines.map(l => `<li>${grEsc(l)}</li>`).join('')}</ul>` : ''}
-        ${whyLine(st.why)}</div></div>`;
+    html += `<div class="day-section"><div class="eyebrow">Strength</div>${dayLiftBlock(st, w)}</div>`;
   } else if (!isPast && d.plan_strength) {
     const st = d.plan_strength;
     html += `<div class="day-section"><div class="eyebrow">Strength</div>

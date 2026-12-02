@@ -58,9 +58,22 @@ async function loadRun(refresh = false) {
     rows.map(r => `<tr><td>${grEsc(String(r.name || r.km))}${r.distance && Math.abs(r.distance - 1000) > 50 && !r.name ? ` <span class="muted">(${(r.distance / 1000).toFixed(2)})</span>` : ''}</td>
       <td>${rPace(r.pace)}</td><td>${grDuration(r.sec)}</td><td>${r.hr || ''}</td>
       <td><div class="split-bar" style="width:${r.pace ? Math.max(8, Math.min(100, (1 - (r.pace - fastest) / spread) * 100)) : 0}%"></div></td></tr>`).join('')}</tbody></table>` : '<p class="muted">None recorded.</p>';
-  const pool = [...(d.splits || []), ...(d.laps || [])].map(r => r.pace).filter(Boolean);
+  const pool = [...(d.splits || []), ...(d.laps || []), ...(d.segments || [])].map(r => r.pace).filter(Boolean);
   const fastest = Math.min(...pool), spread = Math.max(30, Math.max(...pool) - fastest) * 1.2;
-  document.getElementById('runSplits').innerHTML = table(d.splits || [], 'km');
+  // Auto splits (run_detail.segments): where the pace changed — reps, recoveries, warm-up, cool-down
+  const segTable = rows => `<table class="run-table seg-table"><thead><tr><th></th><th>From</th><th>Dist</th><th>Time</th><th>Pace</th><th>HR</th><th></th></tr></thead><tbody>${
+    rows.map(r => `<tr class="seg-${r.kind}"><td>${grEsc(r.label)}</td><td class="muted">${r.start_km.toFixed(2)} km</td>
+      <td>${r.distance >= 1000 ? (r.distance / 1000).toFixed(2) + ' km' : r.distance + ' m'}</td><td>${grDuration(r.sec)}</td>
+      <td>${rPace(r.pace)}</td><td>${r.hr || ''}</td>
+      <td><div class="split-bar" style="width:${r.pace ? Math.max(8, Math.min(100, (1 - (r.pace - fastest) / spread) * 100)) : 0}%"></div></td></tr>`).join('')}</tbody></table>`;
+  // Auto = intervals (warm-up / reps / recoveries) or loops of a route; a plain run is just per km
+  const loopNote = d.auto_splits === 'loops' ? (() => { const L = d.segments.filter(s => s.label.startsWith('Loop'));
+    return `<p class="muted" style="font-size:0.8rem; margin:0 0 0.4rem;">${L.length} loops of ~${(L.reduce((t, s) => t + s.distance, 0) / L.length / 1000).toFixed(2)} km${d.stream ? '' : ' · times at your average pace (no pace data)'}</p>`; })() : '';
+  RUN_SPLITS = {auto: (d.segments || []).length > 1 && d.auto_splits !== 'km' ? loopNote + segTable(d.segments) : null,
+                km: table(d.splits || [], 'km')};
+  document.querySelector('.seg-toggle').style.display = RUN_SPLITS.auto ? '' : 'none';
+  document.querySelector('.seg-toggle [data-split="auto"]').textContent = d.auto_splits === 'loops' ? 'Loops' : 'Auto';
+  showSplits(RUN_SPLITS.auto ? 'auto' : 'km');
   document.getElementById('runLaps').innerHTML = table(d.laps || [], 'Lap');
 
   // Chart: pace (inverted), HR and elevation against distance
@@ -133,4 +146,10 @@ async function saveRunName() {
   msg.textContent = '';
   renameRun(false);
   if (r.errors && r.errors.length) alert('Renamed on ' + r.renamed.join(' and ') + ', but: ' + r.errors.join('; '));
+}
+
+let RUN_SPLITS = {};
+function showSplits(which) {
+  document.getElementById('runSplits').innerHTML = RUN_SPLITS[which] || RUN_SPLITS.km || '';
+  document.querySelectorAll('.seg-toggle button').forEach(b => b.classList.toggle('active', b.dataset.split === which));
 }

@@ -864,6 +864,13 @@ def api_week():
             r["load"], r["load_source"] = rd.run_load(r)
             by_date[r["date"]]["runs"].append(r)
     intensity.annotate([r for d in days for r in d["runs"]])
+    for d in days:                         # the run's shape (warm-up, reps, recoveries) when its detail is cached
+        for r in d["runs"]:
+            try:
+                c = run_detail._cached(r["id"])
+                r["segments"] = run_detail.segments(c.get("stream"), by_time=run_detail.is_treadmill(r, c)) if c else []
+            except Exception:
+                r["segments"] = []
 
     for w in db.get_wellness_range(monday.isoformat(), end.isoformat()):
         by_date[w["date"]]["wellness"] = w

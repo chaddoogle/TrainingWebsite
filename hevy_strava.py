@@ -36,8 +36,8 @@ SET_RE = re.compile(r"^Set\s+(\d+)\s*(?:\(([^)]*)\))?\s*:\s*(.+?)\s*$", re.I)
 def parse(description):
     """[(exercise title, [(weight kg, reps, kind)])] from a Hevy description, or [] if it isn't one."""
     text = (description or "").replace("\r", "")
-    if "hevy" not in text.lower():
-        return []
+    if "hevy" not in text.lower() and not re.search(r"^Set\s+\d+\s*(?:\([^)]*\))?\s*:", text, re.I | re.M):
+        return []                                  # (the Hevy line may have been removed: sets are enough)
     out, cur = [], None
     for line in text.split("\n"):
         line = line.strip()
@@ -141,10 +141,40 @@ def sync(after=None):
     db.set_setting(DONE_KEY, json.dumps(done))
     out["unknown"] = sorted(set(out["unknown"]))
     try:
+        out["cleaned"] = clean_descriptions()
+    except Exception as e:
+        out["errors"].append(f"notes: {str(e)[:80]}")
+    try:
         out["renamed"] = rename_workouts()
     except Exception as e:
         out["errors"].append(f"rename: {str(e)[:80]}")
     return out
+
+
+HEVY_LINE = re.compile(r"^\s*logged with (?:hevy|hevyapp\.com|the hevy app)\b.*$", re.I | re.M)
+CLEANED_KEY = "hevy_strava_cleaned"
+
+
+def clean_descriptions():
+    """Take "Logged with hevyapp.com" out of the Strava notes of Hevy workouts (the sets stay). Once each."""
+    import treadmill
+    try:
+        cleaned = set(json.loads(db.get_setting(CLEANED_KEY, "[]") or "[]"))
+    except ValueError:
+        cleaned = set()
+    n = 0
+    for sid, v in _done().items():
+        if sid in cleaned or not re.match(r"\d{4}-\d{2}-\d{2}$", str(v)):
+            continue                                   # only workouts we read as Hevy ones
+        d = treadmill._strava("GET", f"/activities/{sid}")
+        desc = d.get("description") or ""
+        new = re.sub(r"\n{3,}", "\n\n", HEVY_LINE.sub("", desc)).strip()
+        if new != desc.strip():
+            treadmill._strava("PUT", f"/activities/{sid}", json={"description": new})
+            n += 1
+        cleaned.add(sid)
+    db.set_setting(CLEANED_KEY, json.dumps(sorted(cleaned)))
+    return n
 
 
 def weights_name(day_iso):

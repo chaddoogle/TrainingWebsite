@@ -900,3 +900,28 @@ button.sleep-col, button.bal-col { background: none; border: none; padding: 0; f
 .topic.done { opacity: 0.55; text-decoration: line-through; }
 .topic .muted { font-size: 0.72rem; }
 .run-title-row { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
+.seg-toggle { display: flex; gap: 0.2rem; }
+.seg-toggle .active { background: var(--surface-2); color: var(--text); font-weight: 700; }
+.seg-table tr.seg-rep td:first-child { font-weight: 700; color: var(--accent, #2aa7ff); }
+.seg-table tr.seg-recovery td, .seg-table tr.seg-easy td { color: var(--text-muted); }
+
+/* Day card: done run and lifting */
+.day-run, .day-lift { display: block; background: var(--surface-2); border-radius: 10px; padding: 0.8rem 1rem; color: inherit; text-decoration: none; margin-bottom: 0.5rem; }
+a.day-run:hover { box-shadow: inset 0 0 0 1px var(--border); }
+.day-run-head { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+.day-run-name { font-weight: 700; font-size: 1.02rem; }
+.day-run-sub { color: var(--text-muted); font-size: 0.8rem; margin: 0.1rem 0 0.5rem; }
+.day-run-stats { display: flex; flex-wrap: wrap; gap: 0.4rem 1.2rem; font-size: 0.95rem; }
+.day-run-stats strong { font-size: 1.15rem; }
+.day-run-stats small { color: var(--text-muted); }
+.run-shape { display: flex; gap: 2px; height: 10px; margin: 0.7rem 0 0.35rem; border-radius: 4px; overflow: hidden; }
+.shape-seg { background: var(--border); min-width: 3px; }
+.shape-rep, .shape-faster { background: var(--accent, #2aa7ff); }
+.shape-recovery { background: color-mix(in srgb, var(--accent, #2aa7ff) 30%, var(--border)); }
+.shape-easy, .shape-steady, .shape-slower { background: color-mix(in srgb, var(--text-muted) 45%, transparent); }
+.run-shape-text { font-size: 0.83rem; color: var(--text-muted); }
+.lift-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: 0.35rem 1rem; }
+.lift-row { display: flex; flex-direction: column; gap: 0.15rem; font-size: 0.86rem; }
+.lift-name { font-weight: 600; }
+.lift-sets { display: flex; flex-wrap: wrap; gap: 0.25rem; }
+.set-chip { background: var(--surface); border: 1px solid var(--border); border-radius: 5px; padding: 0 0.35rem; font-size: 0.78rem; font-variant-numeric: tabular-nums; }

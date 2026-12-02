@@ -51,7 +51,8 @@
 
 <div class="charts-grid">
   <section class="card">
-    <h2 class="card-title">Splits (per km)</h2>
+    <div class="card-header-row"><h2 class="card-title" style="margin:0;">Splits</h2>
+      <div class="seg-toggle"><button class="btn btn-ghost btn-sm active" data-split="auto" onclick="showSplits('auto')" title="Where your pace actually changed">Auto</button><button class="btn btn-ghost btn-sm" data-split="km" onclick="showSplits('km')">Per km</button></div></div>
     <div id="runSplits"><p class="muted">Loading…</p></div>
   </section>
   <section class="card">
