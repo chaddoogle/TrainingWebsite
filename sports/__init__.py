@@ -4,6 +4,7 @@ Sport plugins: what you train for alongside running.
 Each branch of the repo carries one plugin folder here:
   - main      → sports/martial    (Muay Thai / kickboxing classes, fights)
   - triathlon → sports/triathlon  (swims, rides, triathlon races)
+  - powerlifting → sports/powerlifting (squat / bench / deadlift, meets)
 
 Everything else (running, strength, body, shoes, sync, Outlook…) is shared
 code, identical on both branches, so either branch can pull the other's

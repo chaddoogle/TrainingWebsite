@@ -10,6 +10,7 @@ This repo is used by two people on two branches that share everything except one
 |---|---|---|
 | `main` | George | `sports/martial/` (Muay Thai / kickboxing, fights) |
 | `triathlon` | George's friend | `sports/triathlon/` (swims, rides, triathlon races) |
+| `powerlifting` | George's powerlifting friend | `sports/powerlifting/` (squat / bench / deadlift, meets) |
 
 Run `ls sports` to see which branch you're on: it holds only that branch's plugin. **Also read `sports/<plugin>/CLAUDE.md`** for what that plugin does and where to change it.
 
