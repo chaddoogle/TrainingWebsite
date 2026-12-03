@@ -7,6 +7,7 @@ how plugins plug in.
   strength.py    Nico Carrillo-style Strength A / B (slots and exercises for strength_plan)
   templates/     the Martial arts page panel, the "classes vs runs" Settings card
   static/        martial.js: attendance card + the Settings slider
+  private/       add-ons that live only on this computer (git-ignored), loaded if present
 
 Still in shared code for now (moved here in later passes): the sessions
 tracker (sessions.py, training.js), fight-week planning (plan.py, life.py),
@@ -148,3 +149,27 @@ def fuelling_targets(day, t):
         t["carbs_gkg"] = 6.5
         t["carbs_g"] = round(6.5 * now)
     return t
+
+
+# ── Private add-ons ───────────────────────────────────────────────────────────
+# Packages in private/ (git-ignored: they stay on this computer and never go to GitHub). Each one
+# has a `blueprint` (registered inside this plugin's) and may add `NAV` entries. No folder, no change.
+def _load_private():
+    import importlib
+    import os
+    import pkgutil
+    base = os.path.join(os.path.dirname(__file__), "private")
+    if not os.path.isdir(base):
+        return
+    for m in pkgutil.iter_modules([base]):
+        try:
+            mod = importlib.import_module(f"{__name__}.private.{m.name}")
+        except Exception as e:
+            print(f"[martial] private add-on {m.name}: {e}")
+            continue
+        if getattr(mod, "blueprint", None) is not None:
+            blueprint.register_blueprint(mod.blueprint)
+        NAV.extend(getattr(mod, "NAV", []))
+
+
+_load_private()
