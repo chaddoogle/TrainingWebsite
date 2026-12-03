@@ -1,0 +1,50 @@
+<section class="card">
+  <div class="card-header-row">
+    <h2 class="card-title">&#127947;&#65039; Squat · bench · deadlift</h2>
+    <span class="muted" style="font-size:0.8rem;">Best estimated 1RM (Epley) from the last {{ pl.window }} days of your lift log</span>
+  </div>
+  <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:1rem;">
+    {% for l in pl.lifts %}
+    <div style="background:var(--surface-2); border-radius:8px; padding:0.9rem 1rem;">
+      <div class="muted" style="font-size:0.8rem;">{{ l.label }}</div>
+      {% if l.e1rm %}
+      <div style="font-size:1.6rem; font-weight:700;">{{ l.e1rm }} kg</div>
+      <div class="muted" style="font-size:0.8rem;">from {{ l.best.weight_kg }} kg × {{ l.best.reps }} on {{ l.best.date }} · heaviest {{ l.heaviest }} kg</div>
+      {% else %}
+      <div class="muted">No sets logged yet</div>
+      {% endif %}
+    </div>
+    {% endfor %}
+    <div style="background:var(--surface-2); border-radius:8px; padding:0.9rem 1rem;">
+      <div class="muted" style="font-size:0.8rem;">Total</div>
+      <div style="font-size:1.6rem; font-weight:700;">{{ pl.total ~ ' kg' if pl.total else '—' }}</div>
+      <div class="muted" style="font-size:0.8rem;">
+        {% if pl.dots %}{{ pl.dots }} DOTS at {{ pl.bw }} kg{% elif pl.total %}Log a weigh-in on Body for DOTS{% else %}Needs all three lifts{% endif %}
+      </div>
+      <form method="post" action="/powerlifting/sex" style="margin-top:0.4rem;">
+        <select name="sex" onchange="this.form.submit()" aria-label="DOTS formula">
+          <option value="male"{% if pl.sex == 'male' %} selected{% endif %}>Men's DOTS</option>
+          <option value="female"{% if pl.sex == 'female' %} selected{% endif %}>Women's DOTS</option>
+        </select>
+      </form>
+    </div>
+  </div>
+</section>
+
+<section class="card">
+  <div class="card-header-row">
+    <h2 class="card-title">&#127942; Next meet</h2>
+    {% if pl.meet %}<span class="muted" style="font-size:0.8rem;">{{ pl.meet.name }} · {{ pl.meet.event_date }} · {{ pl.meet.days }} days</span>{% endif %}
+  </div>
+  {% if not pl.meet %}
+  <p class="muted">No meet yet. Add one on <a href="/events">Events</a> as a Meet.</p>
+  {% endif %}
+  <table style="width:100%; border-collapse:collapse;">
+    <tr class="muted" style="font-size:0.8rem; text-align:left;"><th>Lift</th><th>Opener (91 %)</th><th>Second (96 %)</th><th>Third (100 %)</th></tr>
+    {% for l in pl.lifts %}
+    <tr><td>{{ l.label }}</td>
+      {% for a in l.attempts %}<td>{{ a }} kg</td>{% else %}<td colspan="3" class="muted">—</td>{% endfor %}</tr>
+    {% endfor %}
+  </table>
+  <p class="muted" style="font-size:0.8rem; margin-top:0.6rem;">Suggested attempts from your e1RM, to the nearest 2.5 kg. The opener should be a weight you'd make on a bad day.</p>
+</section>
