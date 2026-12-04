@@ -202,6 +202,8 @@ async function loadWeek() {
     + (w.totals ? `<div class="week-totals muted">Relative effort <strong>${w.totals.load.total}</strong>`
         + ` (runs ${w.totals.load.running} · ${grEsc(w.totals.load_label || 'classes & gym')} ${w.totals.load.martial_arts_and_gym})`
         + ` · <strong>${grHours(w.totals.time.total_min)}</strong> exercising</div>` : '');
+  const wk = document.getElementById('weekKm');   // subtle "this week" km under the page title
+  if (wk && w.is_current) wk.textContent = `${wk.parentNode.firstChild.nodeType === 3 ? ' · ' : ''}${w.km}${w.plan ? ` / ${w.plan.planned_km}` : ''} km this week`;
   document.getElementById('weekProgress').style.width = Math.min(100, w.runs_done / w.run_target * 100) + '%';
   const pb = document.getElementById('planBar');
   if (w.plan) {

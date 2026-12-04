@@ -5,7 +5,7 @@
 <div class="page-header">
   <div>
     <h1 class="page-title">Today</h1>
-    {% if athlete_name %}<p class="page-subtitle">Welcome back, {{ athlete_name }}</p>{% endif %}
+    <p class="page-subtitle">{% if athlete_name %}Welcome back, {{ athlete_name }}{% endif %}<span id="weekKm" class="muted"></span></p>
   </div>
   <div style="display:flex; gap:0.75rem; align-items:center; flex-wrap:wrap;">
     <div class="sync-split">
