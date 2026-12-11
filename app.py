@@ -1,6 +1,8 @@
 from flask import Flask, render_template, redirect, request, jsonify, url_for, flash, session, Response, stream_with_context, g
 import json
 import os
+import secrets
+from urllib.parse import urlparse
 try:
     from dotenv import load_dotenv
     load_dotenv()
@@ -47,6 +49,34 @@ app.config["SEND_FILE_MAX_AGE_DEFAULT"] = 365 * 24 * 3600
 
 
 compute_lock.patch_requests()
+
+
+LOCAL_HOSTS = ("localhost", "127.0.0.1", "[::1]")
+
+
+@app.before_request
+def _local_only():
+    """Other websites open in your browser must not be able to use this app: the Host must be
+    this computer (stops DNS rebinding) and a form/fetch that changes anything must come from
+    one of the app's own pages (stops cross-site requests). Tools with no Origin (curl, MCP) pass."""
+    host = request.host.rsplit(":", 1)[0] if not request.host.endswith("]") else request.host
+    if host not in LOCAL_HOSTS:
+        return Response("Forbidden host", 403)
+    if request.method not in ("GET", "HEAD", "OPTIONS"):
+        src = request.headers.get("Origin") or request.headers.get("Referer")
+        if src and urlparse(src).netloc != request.host:
+            return Response("Cross-site request blocked", 403)
+
+
+def _oauth_state():
+    """A one-time value the OAuth callback must send back, so a forged callback can't link someone else's account."""
+    session["oauth_state"] = secrets.token_urlsafe(24)
+    return "&state=" + session["oauth_state"]
+
+
+def _oauth_state_ok():
+    want = session.pop("oauth_state", None)
+    return bool(want) and secrets.compare_digest(want, request.args.get("state", ""))
 
 
 @app.before_request
@@ -253,7 +283,7 @@ def auth_strava():
     if not (config.STRAVA_CLIENT_ID and config.STRAVA_CLIENT_SECRET):
         flash("Put your Strava Client ID and Secret in .env first (see README), then restart the app.", "error")
         return redirect(url_for("settings"))
-    return redirect(strava.get_auth_url())
+    return redirect(strava.get_auth_url() + _oauth_state())
 
 
 @app.route("/auth/strava/callback")
@@ -264,6 +294,9 @@ def auth_strava_callback():
         return redirect(url_for("settings"))
 
     code = request.args.get("code")
+    if not _oauth_state_ok():
+        flash("Strava sign-in didn't start from this app. Try Connect again.", "error")
+        return redirect(url_for("settings"))
     if not code:
         flash("No code received from Strava.", "error")
         return redirect(url_for("settings"))
@@ -290,7 +323,7 @@ def auth_disconnect():
 
 @app.route("/auth/outlook")
 def auth_outlook():
-    return redirect(outlook.get_auth_url())
+    return redirect(outlook.get_auth_url() + _oauth_state())
 
 
 @app.route("/auth/outlook/callback")
@@ -301,6 +334,9 @@ def auth_outlook_callback():
         return redirect(url_for("settings"))
 
     code = request.args.get("code")
+    if not _oauth_state_ok():
+        flash("Outlook sign-in didn't start from this app. Try Connect again.", "error")
+        return redirect(url_for("settings"))
     if not code:
         flash("No code received from Microsoft.", "error")
         return redirect(url_for("settings"))

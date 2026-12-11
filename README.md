@@ -8,6 +8,7 @@ A personal running tracker that runs on your own computer. It plans your trainin
 |---|---|
 | `main` | Muay Thai / kickboxing classes and fights (`sports/martial/`) |
 | `triathlon` | Swimming and cycling, built around triathlon races (`sports/triathlon/`) |
+| `powerlifting` | Squat, bench and deadlift: e1RM, total, DOTS and meet attempts (`sports/powerlifting/`) |
 
 Everything outside `sports/` is shared. Change your own `sports/<plugin>/` folder however you like. Changes to the shared code can be pulled between the two branches with `tools/pull-shared.sh` (see [Sharing changes](#sharing-changes)).
 
@@ -18,7 +19,7 @@ It's a single-user app that runs locally at http://localhost:5000. Your data sta
 You need Python 3.10 or newer.
 
 ```bash
-git clone -b triathlon https://github.com/chaddoogle/TrainingWebsite.git    # or -b main
+git clone -b triathlon https://github.com/chaddoogle/TrainingWebsite.git    # or -b main / -b powerlifting
 cd TrainingWebsite
 python3 -m venv venv
 source venv/bin/activate          # Windows: venv\Scripts\activate

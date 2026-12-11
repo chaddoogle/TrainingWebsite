@@ -30,3 +30,6 @@ shoe_photos/
 
 # Garmin login tokens (personal)
 .garmin_tokens/
+
+# Local tool output (graphify)
+graphify-out/
