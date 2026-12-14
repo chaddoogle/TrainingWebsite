@@ -526,6 +526,7 @@ button.sleep-col, button.bal-col { background: none; border: none; padding: 0; f
 :root { --st-nodata: rgba(140, 150, 170, 0.18); }
 [data-theme="light"] { --st-nodata: rgba(90, 100, 120, 0.14); }
 .st-group { display: grid; grid-template-columns: 9.5rem 1fr 7.5rem; gap: 0.6rem; align-items: center; padding: 0.28rem 0; font-size: 0.85rem; }
+.st-group-suggest { grid-column: 1 / -1; font-size: 0.75rem; margin-top: -0.2rem; }
 .st-group.is-weak .st-group-name { font-weight: 600; }
 .st-weak-chip { font-size: 0.65rem; padding: 0 0.4rem; color: var(--warning); }
 .st-bar { height: 8px; background: var(--surface-2); border-radius: 999px; overflow: hidden; }

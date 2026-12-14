@@ -910,6 +910,15 @@ def _group_lifts(m, lifts, total):
     return sorted(out, key=lambda l: -l["share"])
 
 
+def suggest_lifts(m, logged, n=2):
+    """Lifts with an established standard that work muscle m hard (≥ 0.5) and you haven't logged lately,
+    to rate a muscle with no data or only rough data. With no data at all, a rough-standard lift will do."""
+    opts = [(k, v) for k, v in LIFTS.items() if v[3] and v[4].get(m, 0) >= 0.5 and k not in logged]
+    std = [o for o in opts if o[0] in STANDARD_LIFTS]
+    pick = std or (opts if not any(m in LIFTS[k][4] and "score" in x for k, x in logged.items()) else [])
+    return [v[0] for k, v in sorted(pick, key=lambda o: -o[1][4][m])[:n]]
+
+
 def ratings(days=120):
     bw = bodyweight()
     sets = [s for s in get_sets(days=days)]
@@ -960,6 +969,8 @@ def ratings(days=120):
                          "lifts": _group_lifts(m, lifts, total)}
         else:
             groups[m] = {"key": m, "name": label, "score": None, "level": "No data", "rough": False, "lifts": []}
+    for m, g in groups.items():
+        g["suggest"] = suggest_lifts(m, lifts) if g["score"] is None or g["rough"] else []
     rated = [g for g in groups.values() if g["score"] is not None]
     overall = round(sum(g["score"] for g in rated) / len(rated)) if rated else None
     weakest = sorted(rated, key=lambda g: g["score"])[:3]

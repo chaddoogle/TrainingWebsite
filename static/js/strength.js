@@ -101,6 +101,7 @@ async function loadStrength() {
       <span class="st-group-name">${grEsc(g.name)}${d.weakest.includes(g.key) ? ' <span class="chip st-weak-chip">weakest</span>' : ''}</span>
       <div class="st-bar"><div style="width:${g.score ?? 0}%;background:${stColor(g)}"></div></div>
       <span class="st-group-level" style="color:${g.score == null ? 'var(--text-muted)' : stColor(g)}">${g.score == null ? 'no data' : `${g.rough ? '~' : ''}${g.level} ${g.score}`}</span>
+      ${g.suggest && g.suggest.length ? `<span class="st-group-suggest muted">To rate it properly: ${g.suggest.map(grEsc).join(' or ')}</span>` : ''}
     </div>`).join('');
   document.getElementById('stLegend').innerHTML = Object.entries(ST_LEVEL_COLORS).filter(([, c]) => c)
     .map(([l, c]) => `<span><i style="background:${c}"></i>${l}</span>`).join('')
@@ -202,12 +203,13 @@ function stTipHtml(g) {
   if (!g) return '';
   const head = `<div class="st-tip-head"><strong>${grEsc(g.name)}</strong> <span style="color:${g.score == null ? 'var(--text-muted)' : stColor(g)}">${
     g.score == null ? 'no data' : `${g.rough ? '~' : ''}${g.level} ${g.score}`}</span></div>`;
-  if (!g.lifts.length) return head + '<div class="muted">No rated lift trains this yet.</div>';
+  const sug = g.suggest && g.suggest.length ? `<div class="muted st-tip-foot">To rate it properly: ${g.suggest.map(grEsc).join(' or ')}</div>` : '';
+  if (!g.lifts.length) return head + '<div class="muted">No rated lift trains this yet.</div>' + sug;
   return head + g.lifts.map(l => `<div class="st-tip-row">
       <span>${grEsc(l.name)}${l.rough ? ' <span class="muted">(rough)</span>' : ''}<br><span class="muted">${grEsc(l.best_set)}</span></span>
       <span style="color:${ST_LEVEL_COLORS[l.level] || 'inherit'}">${grEsc(l.level)} ${l.score}</span>
       <span class="muted">${l.share}%</span></div>`).join('')
-    + '<div class="muted st-tip-foot">% = share of this muscle\'s score</div>';
+    + '<div class="muted st-tip-foot">% = share of this muscle\'s score</div>' + sug;
 }
 (function () {
   let tip = null;
