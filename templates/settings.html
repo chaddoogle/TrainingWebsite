@@ -16,6 +16,23 @@
   </div>
 </div>
 
+<!-- About you -->
+<div class="card">
+  <h2 class="card-title">&#128100; About you</h2>
+  <p style="color:var(--text-muted); margin-bottom:0.8rem;">Strength levels are rated for your bodyweight, sex and age.</p>
+  <div style="display:flex; gap:0.5rem; flex-wrap:wrap; align-items:center;">
+    <label for="profileSex" class="muted">Sex</label>
+    <select id="profileSex" class="form-input" style="max-width:9rem;">
+      <option value="male"{% if profile.sex == 'male' %} selected{% endif %}>Male</option>
+      <option value="female"{% if profile.sex == 'female' %} selected{% endif %}>Female</option>
+    </select>
+    <label for="profileBorn" class="muted">Date of birth</label>
+    <input id="profileBorn" type="date" value="{{ profile.birth_date }}" class="form-input" style="max-width:11rem;">
+    <button class="btn btn-primary btn-sm" onclick="setProfile()">Save</button>
+    <span id="profileMsg" class="muted" role="status">{% if profile.age %}Age {{ profile.age }}{% endif %}</span>
+  </div>
+</div>
+
 <!-- Strava Connection -->
 <div class="card">
   <h2 class="card-title">&#9889; Strava Connection</h2>

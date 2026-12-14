@@ -825,6 +825,58 @@ def bodyweight():
     return w[-1]["weight_kg"] if w else None
 
 
+# Standards in LIFTS are × bodyweight for an adult man of REF_BW kg. For anyone else they're
+# rescaled so equal DOTS points (the powerlifting score that compares bodyweights and sexes) mean
+# equal strength, then eased by the usual junior / masters age coefficients (McCulloch / Foster).
+REF_BW = 80.0
+DOTS_COEF = {"male": (-0.000001093, 0.0007391293, -0.1918759221, 24.0900756, -307.75076),
+             "female": (-0.0000010706, 0.0005158568, -0.1126655495, 13.6175032, -57.96288)}
+AGE_COEF = [(14, 1.23), (16, 1.13), (18, 1.06), (20, 1.03), (23, 1.0), (40, 1.0), (45, 1.06), (50, 1.13),
+            (55, 1.23), (60, 1.36), (65, 1.51), (70, 1.72), (75, 1.92), (80, 2.17)]
+
+
+def profile():
+    """{"sex": "male"|"female", "age": int|None} from Settings → About you."""
+    sex = db.get_setting("sex", "male") or "male"
+    born = db.get_setting("birth_date", "")
+    age = None
+    if born:
+        b, t = date.fromisoformat(born), date.today()
+        age = t.year - b.year - ((t.month, t.day) < (b.month, b.day))
+    return {"sex": sex if sex in DOTS_COEF else "male", "age": age, "birth_date": born}
+
+
+def _dots_poly(bw, sex):
+    a, b, c, d, e = DOTS_COEF[sex]
+    bw = max(40.0, min(bw, 210.0 if sex == "male" else 150.0))     # the formula's valid range
+    return a * bw ** 4 + b * bw ** 3 + c * bw ** 2 + d * bw + e
+
+
+def age_factor(age):
+    """How much more a lift is worth at this age (1.0 from 23 to 40)."""
+    if age is None:
+        return 1.0
+    pts = AGE_COEF
+    if age <= pts[0][0]:
+        return pts[0][1]
+    for (a0, f0), (a1, f1) in zip(pts, pts[1:]):
+        if age <= a1:
+            return f0 + (f1 - f0) * (age - a0) / (a1 - a0)
+    return pts[-1][1]
+
+
+def standard_bw(bw, bodyweight_lift=False, who=None):
+    """The bodyweight the × bodyweight standards are multiplied by, for your weight, sex and age.
+    Bodyweight lifts (pull-ups, dips) already carry your weight, so only sex and age change them."""
+    who = who or profile()
+    sex = who["sex"]
+    if bodyweight_lift:
+        base = bw * _dots_poly(bw, sex) / _dots_poly(bw, "male")
+    else:
+        base = REF_BW * _dots_poly(bw, sex) / _dots_poly(REF_BW, "male")
+    return base / age_factor(who["age"])
+
+
 def e1rm(weight, reps):
     return weight * (1 + min(reps, 12) / 30) if reps > 1 else weight
 
@@ -877,19 +929,21 @@ def ratings(days=120):
                 else f"{s['weight_kg']:g} kg × {s['reps']}"
             lifts[key] = {"key": key, "name": name, "e1rm": round(est, 1), "best_set": best,
                           "date": s["date"], "bodyweight_lift": is_bw}
+    who = profile()
     for key, x in lifts.items():
         stds = LIFTS[key][3]
         x["standard"] = key in STANDARD_LIFTS
         x["rough"] = bool(stds) and not x["standard"]
         if bw and stds:
+            sbw = standard_bw(bw, LIFTS[key][2], who)      # your weight, sex and age
             x["ratio"] = round(x["e1rm"] / bw, 2)
-            x["score"] = _score(x["ratio"], stds)
+            x["score"] = _score(x["e1rm"] / sbw, stds)
             x["level"] = level_for(x["score"])
-            nxt = next((i for i, v in enumerate(stds) if x["ratio"] < v), None)
+            nxt = next((i for i, v in enumerate(stds) if x["e1rm"] / sbw < v), None)
             if nxt is not None:
-                target = stds[nxt] * bw
+                target = stds[nxt] * sbw
                 x["next"] = {"level": LEVELS[nxt], "e1rm": round(target, 1), "gap": round(target - x["e1rm"], 1)}
-        x["standards_kg"] = [round(v * bw, 1) for v in stds] if bw and stds else None
+        x["standards_kg"] = [round(v * standard_bw(bw, LIFTS[key][2], who), 1) for v in stds] if bw and stds else None
 
     groups = {}
     for m, label in MUSCLES.items():
@@ -909,7 +963,7 @@ def ratings(days=120):
     rated = [g for g in groups.values() if g["score"] is not None]
     overall = round(sum(g["score"] for g in rated) / len(rated)) if rated else None
     weakest = sorted(rated, key=lambda g: g["score"])[:3]
-    return {"bodyweight": bw, "lifts": sorted(lifts.values(), key=lambda x: -(x.get("score") or 0)),
+    return {"bodyweight": bw, "profile": who, "lifts": sorted(lifts.values(), key=lambda x: -(x.get("score") or 0)),
             "groups": groups, "overall": overall, "overall_level": level_for(overall) if overall is not None else None,
             "weakest": [g["key"] for g in weakest], "untested": [g["name"] for g in groups.values() if g["score"] is None],
             "days": days}
@@ -1034,3 +1088,11 @@ def targets_for_exercises(exercises, days=120):
             ex["lift"] = key
             ex["target"] = _target(key, hist[key], bw, ex["dose"])
     return exercises
+
+
+# Self-checks: an 80 kg man under 40 is the reference; lighter / female / older lifters need less.
+_ref = {"sex": "male", "age": 30}
+assert abs(standard_bw(80, who=_ref) - 80) < 1e-6
+assert standard_bw(60, who=_ref) < 60 * 1.1 and standard_bw(100, who=_ref) < 100
+assert standard_bw(80, who={"sex": "female", "age": 30}) < 60
+assert standard_bw(80, who={"sex": "male", "age": 60}) < 60 and age_factor(30) == 1.0

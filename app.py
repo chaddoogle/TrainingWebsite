@@ -265,7 +265,7 @@ def settings():
         study_repo=db.get_setting("study_repo", ""), github_token_set=bool(db.get_setting("github_token", "")),
         revision_blocks=db.get_setting("revision_blocks", "1") == "1",
         long_run_km=_current_long_run(), meal_reminders=db.get_setting("meal_reminders", "1") == "1", lift_days=__import__("strength_plan").lift_days(),
-        hevy_csv_last=db.get_setting("hevy_csv_last", ""),
+        hevy_csv_last=db.get_setting("hevy_csv_last", ""), profile=strength.profile(),
         style=training_style.current_key(),
         sport_settings_template=sports.get("SETTINGS_TEMPLATE"), sport_settings_scripts=sports.get("SETTINGS_SCRIPTS", []),
         **(sports.hook("settings_context") or {}),
@@ -863,6 +863,25 @@ def api_set_app_name():
     else:
         db.delete_setting("app_name")
     return jsonify({"ok": True, "name": name or DEFAULT_APP_NAME})
+
+
+@app.route("/api/settings/profile", methods=["POST"])
+def api_set_profile():
+    """Sex and date of birth: strength levels are rated for your weight, sex and age."""
+    b = _json_body()
+    sex = b.get("sex")
+    if sex not in ("male", "female"):
+        raise ValueError("Sex must be male or female")
+    born = (b.get("birth_date") or "").strip()
+    if born:
+        d = _date_cls.fromisoformat(born)
+        if not _date_cls(1900, 1, 1) < d < _date_cls.today():
+            raise ValueError("That date of birth doesn't look right")
+        db.set_setting("birth_date", born)
+    else:
+        db.delete_setting("birth_date")
+    db.set_setting("sex", sex)
+    return jsonify({"ok": True, **strength.profile()})
 
 
 @app.route("/api/settings/location", methods=["POST"])

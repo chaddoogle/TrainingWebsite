@@ -99,6 +99,13 @@ async function setAppName() {
   if (r.ok) location.reload();
 }
 
+async function setProfile() {
+  const msg = document.getElementById('profileMsg');
+  const r = await (await fetch('/api/settings/profile', {method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({sex: document.getElementById('profileSex').value, birth_date: document.getElementById('profileBorn').value})})).json();
+  msg.textContent = r.ok ? `Saved${r.age ? ' · age ' + r.age : ''}` : (r.error || 'Could not save');
+}
+
 async function setWeatherLocation() {
   const msg = document.getElementById('wxMsg');
   msg.textContent = 'Looking it up…';
