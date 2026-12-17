@@ -350,7 +350,8 @@ def _adjust(suggestions, ctx):
         seen.add(sg["type"])
         _finish(sg)
         uniq.append(sg)
-    return uniq[:16]
+    import workout_library
+    return uniq[:16 + len(workout_library.saved())]   # your imported workouts on top of the usual 16
 
 
 def _why_line(ctx, low, moderate, quality_done, quality_cap, injury):
@@ -712,4 +713,21 @@ def _variants(p, z, basis):
         f"{long_fast} km easy with the final 3 km at marathon pace ({_fmt_pace(mp_finish)}).",
         ["Only if your legs feel good at halfway"], 12, hard=True, km=long_fast,
         steps=[ws.step("easy", ws.km(long_fast - 3), _fmt_range(*z["long"])), ws.step("work", "3 km", _fmt_pace(mp_finish), label="Marathon pace")])
+
+    # Your own workouts, imported from intervals.icu (workout_library.py), with targets from your paces
+    import workout_library as wl
+    targets = {"easy": E, "steady": _fmt_pace((z["easy"][0] + z["tempo"][1]) / 2), "tempo": T, "interval": I}
+    taken = {o["type"] for o in out}
+    for w in wl.saved():
+        steps = wl.suggestion_steps(w, targets)
+        lvl = wl.level(w)
+        km = ws.distance_km(steps, easy_mid)
+        minutes = ws.duration_min(steps, easy_mid)
+        if not km or not minutes:
+            continue
+        name = w["name"] if w["name"] not in taken else f"{w['name']} (yours)"
+        add(name, {2: "🟢", 3: "🟠", 4: "🟠", 5: "🔴"}[lvl], minutes, minutes * 60 / km,
+            targets[{2: "easy", 3: "steady", 4: "tempo", 5: "interval"}[lvl]], lvl,
+            f"From your intervals.icu library. {w['description']}".strip(), ["Targets come from your current paces"],
+            13, hard=lvl >= 3, km=km, steps=steps)
     return out
