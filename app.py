@@ -158,6 +158,19 @@ cronometer.init_table()
 app.jinja_env.globals['guess_kind'] = db.guess_session_kind
 
 
+@app.template_filter("nice_date")
+def _nice_date(iso):
+    """'2027-02-20' → 'Sat 20 Feb 2027 · in 9 weeks' (Events list)."""
+    try:
+        d = _date_cls.fromisoformat(str(iso)[:10])
+    except ValueError:
+        return iso
+    days = (d - _date_cls.today()).days
+    away = ("today" if days == 0 else "tomorrow" if days == 1 else f"in {days} days" if days < 14
+            else f"in {round(days / 7)} weeks" if days < 63 else f"in {round(days / 30.4)} months")
+    return f"{d:%a} {d.day} {d:%b %Y} · {away}" if days >= 0 else f"{d:%a} {d.day} {d:%b %Y}"
+
+
 @app.context_processor
 def _brand():
     """App name shown in the nav and page titles (Settings → App name)."""

@@ -926,3 +926,6 @@ a.day-run:hover { box-shadow: inset 0 0 0 1px var(--border); }
 .lift-name { font-weight: 600; }
 .lift-sets { display: flex; flex-wrap: wrap; gap: 0.25rem; }
 .set-chip { background: var(--surface); border: 1px solid var(--border); border-radius: 5px; padding: 0 0.35rem; font-size: 0.78rem; font-variant-numeric: tabular-nums; }
+
+/* The start-up sync bar is fixed under the nav: push the page down while it shows so it doesn't cover the title */
+body:has(.sync-progress.show) .page-container { padding-top: calc(1.75rem + 2.4rem); }
