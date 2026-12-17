@@ -1,4 +1,4 @@
 flask>=3.0.0
 requests>=2.31.0
-garminconnect>=0.2.19
+garminconnect>=0.3.20   # 0.3+ has its own Garmin login (garth is deprecated: Garmin changed its auth)
 python-dotenv
