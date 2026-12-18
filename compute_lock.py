@@ -6,7 +6,7 @@ row step — with several busy threads each step then waits behind them (a GIL c
 so a page that takes 0.3 s computed one request at a time took 1.3–2 s in parallel.
 
 app.py takes the lock for GET /api/* requests. Every HTTP call made with `requests`
-(Strava, Garmin via garth, Outlook, Open-Meteo) gives it up while waiting on the
+(Strava, Garmin API calls, Outlook, Open-Meteo) gives it up while waiting on the
 network, so slow fetches still overlap. Code that waits on another lock or a thread
 pool while holding the turn should do so inside `released()` to avoid deadlocks.
 POST requests (sync steps, edits) never take it.

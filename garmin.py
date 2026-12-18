@@ -10,7 +10,7 @@ CLIENT_TTL = 3600     # reuse one login for an hour (a fresh login takes ~8 s, a
 
 
 def _get_client():
-    """A logged-in Garmin client, shared between sync steps (garth refreshes its own tokens)."""
+    """A logged-in Garmin client, shared between sync steps (garminconnect refreshes its own tokens)."""
     import time
     from garminconnect import Garmin
     email = db.get_setting("garmin_email")
@@ -21,12 +21,9 @@ def _get_client():
         if _client["c"] and _client["email"] == email and time.time() - _client["at"] < CLIENT_TTL:
             return _client["c"]
         client = Garmin(email, password)
-        try:
-            client.login(tokenstore=TOKEN_DIR)       # saved tokens: no password login after a restart
-        except Exception as e:
-            print(f"[garmin] saved login didn't work ({e}); logging in again")
-            client = Garmin(email, password)
-            client.login()
+        # saved tokens: no password login after a restart; missing / rejected tokens make
+        # garminconnect log in with the password and save new ones itself
+        client.login(tokenstore=TOKEN_DIR)
         _client.update(c=client, email=email, at=time.time())
         return client
 
