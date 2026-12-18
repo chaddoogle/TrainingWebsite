@@ -24,7 +24,7 @@
 <body>
 <header class="sc-top">
   <a class="sc-logo" href="/">{% if sport_brand %}<img src="{{ url_for('sport.static', filename=sport_brand ~ '/logo.svg') }}" alt="" />{% endif %}{{ app_name }}</a>
-  <nav>{% for href, label in [('/', 'Today'), ('/runs', 'Running'), ('/strength', 'Strength')] + sport_nav + [('/health', 'Health'), ('/events', 'Events'), ('/reviews', 'Weekly review')] %}<a href="{{ href }}"{% if request.path == href or (href == '/runs' and request.path.startswith('/run/')) %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}</nav>
+  <nav>{% for href, label in [('/', 'Home'), ('/runs', 'Running'), ('/strength', 'Strength')] + sport_nav + [('/health', 'Health'), ('/events', 'Events')] %}<a href="{{ href }}"{% if request.path == href or (href == '/runs' and request.path.startswith('/run/')) %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}</nav>
   <span class="sc-tools"><a href="/settings"{% if request.path == '/settings' %} aria-current="page"{% endif %}>Settings</a><span class="sync-split"><button onclick="grSync()">Sync</button></span></span>
 </header>
 <div class="sq-lights" aria-hidden="true"></div>
@@ -33,6 +33,7 @@
   {% for category, message in get_flashed_messages(with_categories=true) %}<p class="pg-flash is-{{ category }}" role="status">{{ message }}</p>{% endfor %}
   {% block content %}{% endblock %}
 </main>{% endblock %}
+<script src="{{ url_for('static', filename='js/hold.js') }}"></script>
 <footer class="sc-sheet"><dl>{% for k, v in sheet() %}<div><dt>{{ k }}</dt><dd>{{ v }}</dd></div>{% endfor %}</dl></footer>
 {% block scripts %}{% endblock %}
 </body>

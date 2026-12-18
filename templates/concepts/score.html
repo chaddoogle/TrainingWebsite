@@ -1,9 +1,12 @@
 {% extends "base.html" %}
 {# Score: the whole app on one time axis (past ← today → race). The chosen day stays open on the left with its sessions
-   and actions; the week calendar and the timeline under it, on the right, choose the day. #}
+   and actions; the week calendar and the timeline under it, on the right, choose the day. Under those, the review of the week
+   the calendar shows, with every week and the training totals folded away. #}
 {% block title %}{{ app_name }}{% endblock %}
-{% block styles %}{% endblock %}
-{% block head %}<script src="{{ url_for('static', filename='js/score.js') }}" defer></script>
+{% block styles %}<link rel="stylesheet" href="{{ url_for('static', filename='css/concepts/score_summary.css') }}" />{% endblock %}
+{% block head %}<script src="{{ url_for('static', filename='js/score_charts.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='js/score_reviews.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='js/score.js') }}" defer></script>
   {% for s in sport_score_scripts %}<script src="{{ url_for('sport.static', filename=s) }}" defer></script>
   {% endfor %}{% endblock %}
 {% block body %}
@@ -18,6 +21,16 @@
       <div class="sc-scroll" id="scScroll"><svg id="scSvg" role="img" aria-label="Runs, classes, sleep, heart rate variability and marathon prediction by day"></svg></div>
       <div class="sc-tip" id="scTip" hidden></div>
     </section>
+    <section class="rv" id="review" aria-labelledby="rvTitle">
+      <div class="sr-head"><h2 id="rvTitle">This week in review</h2></div>
+      <div id="rvWeek"><p class="muted">Loading your week…</p></div>
+      <details class="rv-past" id="rvPast"><summary>Past weeks and training totals</summary>
+        <div class="su-numbers fit" id="suTraining"><p class="muted">Loading your training…</p></div>
+        <div class="su-charts" id="suTrainingCharts"></div>
+        <div class="pn tb-wrap" id="rvTable"></div>
+      </details>
+    </section>
+    {% if sport_home_template %}{% include sport_home_template %}{% endif %}
   </div>
 </main>
 <div class="sc-tip sc-evtip" id="scEvTip" hidden></div>

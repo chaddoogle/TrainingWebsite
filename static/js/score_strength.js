@@ -33,7 +33,7 @@ function ssNext(weeks) {
       <h2>${ssE(cClean(s.type))}</h2>
       <ol>${(s.exercises || []).map(x => `<li><b>${ssE(x.name)}</b><span>${ssE(x.dose || '')}</span>${x.target ? `<strong>${ssE(x.target.target.text)}</strong>` : ''}</li>`).join('')}</ol>
       ${(s.gym_notes || []).length ? `<details><summary>Swapped for this gym</summary>${s.gym_notes.map(n => `<p>${ssE(n)}</p>`).join('')}</details>` : ''}</article>`; }).join('')
-    || '<p class="muted">No strength session planned this week or next. You can add one from any day on Today.</p>';
+    || '<p class="muted">No strength session planned this week or next. You can add one from any day on Home.</p>';
 }
 
 // ── Targets: one box a lift, most recent first ──

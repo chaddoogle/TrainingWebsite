@@ -8,7 +8,9 @@ import config
 import compute_lock
 import database as db
 from urllib.parse import urlencode
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
+from flask import has_request_context, request
 
 GRAPH_BASE = "https://graph.microsoft.com/v1.0"
 AUTH_BASE = "https://login.microsoftonline.com/common/oauth2/v2.0"
@@ -168,14 +170,20 @@ def get_events(days_ahead=14):
 
 
 # ── Event cache ───────────────────────────────────────────────────────────────
-# Pages ask Graph for the same week several times in one load (Today: suggestions,
-# week, pending sessions…). Results are kept for EVENTS_TTL seconds per date range
-# and set of enabled calendars; concurrent requests for a range share one fetch.
+# One page asks for dozens of overlapping ranges (weeks, single days…) and Graph takes
+# ~0.4 s for each, so any range inside WINDOW is cut from one fetch of the whole window.
+# Results are kept per range and set of enabled calendars; concurrent requests for a
+# range share one fetch. Good for EVENTS_TTL seconds; a page being opened also takes one
+# up to PAGE_TTL old and has it fetched again behind it, so pages don't wait for Outlook.
 # Any write to Graph from this app, and the start of each sync step, clears it.
 
 EVENTS_TTL = 60
+PAGE_TTL = 300
+WINDOW = (-21, 49)          # days from today
 _events_cache = {}          # key -> (stored_at, events)
 _events_locks = {}          # key -> Lock, so one thread fetches while others wait
+_refreshing = set()         # keys being fetched again behind a page
+_UK = ZoneInfo("Europe/London")
 _cache_lock = threading.Lock()
 # Graph allows ~4 concurrent requests per mailbox and answers 429 past that; the
 # calendars are read in parallel and several pages load at once, so cap reads here.
@@ -209,12 +217,52 @@ def _write(fn, *args, **kwargs):
 
 def get_events_in_range(start_date_str, end_date_str):
     """Return events between two YYYY-MM-DD dates across all enabled accounts/calendars."""
+    today = date.today()
+    first, last = ((today + timedelta(days=n)).isoformat() for n in WINDOW)
+    inside = first <= start_date_str and end_date_str <= last
+    max_age = PAGE_TTL if has_request_context() and request.method == "GET" else EVENTS_TTL
     # Mostly network and lock waits: let other API requests compute meanwhile.
     with compute_lock.released():
-        return _events_in_range(start_date_str, end_date_str)
+        if inside:
+            return _cut(_events_in_range(first, last, max_age), start_date_str, end_date_str)
+        return _events_in_range(start_date_str, end_date_str, max_age)
 
 
-def _events_in_range(start_date_str, end_date_str):
+def _cut(events, start_date_str, end_date_str):
+    """The events Graph's calendarView would give for this range: the ones that overlap it.
+    Graph takes the range as UTC midnights; event times are UK time."""
+    a, b = (datetime.fromisoformat(d).replace(tzinfo=timezone.utc).astimezone(_UK).strftime("%Y-%m-%dT%H:%M:%S")
+            for d in (start_date_str, end_date_str))
+    out = []
+    for ev in events:
+        s, e = ev["start"]["dateTime"][:19], ev["end"]["dateTime"][:19]
+        if s < b and (e > a or s >= a):
+            out.append(ev)
+    return out
+
+
+def _refresh(key, sources, start_date_str, end_date_str):
+    """Fetch a range again behind a page that was given the old one."""
+    try:
+        _load(key, sources, start_date_str, end_date_str)
+    except Exception as e:
+        print(f"Outlook: refresh failed: {e}", flush=True)
+    finally:
+        with _cache_lock:
+            _refreshing.discard(key)
+
+
+def _load(key, sources, start_date_str, end_date_str):
+    with _cache_lock:
+        gen = _cache_gen
+    events, complete = _fetch_sources(sources, start_date_str, end_date_str)
+    with _cache_lock:
+        if gen == _cache_gen and complete:   # a calendar failed: try again next time
+            _events_cache[key] = (time.time(), events)
+    return events
+
+
+def _events_in_range(start_date_str, end_date_str, max_age):
     accounts = db.get_outlook_accounts()
     if not accounts:
         return []
@@ -232,14 +280,13 @@ def _events_in_range(start_date_str, end_date_str):
     with lock:
         with _cache_lock:
             hit = _events_cache.get(key)
-            gen = _cache_gen
-        if hit and time.time() - hit[0] < EVENTS_TTL:
-            return copy.deepcopy(hit[1])
-        events, complete = _fetch_sources(sources, start_date_str, end_date_str)
-        with _cache_lock:
-            if gen == _cache_gen and complete:   # a calendar failed: try again next time
-                _events_cache[key] = (time.time(), events)
-        return copy.deepcopy(events)
+            age = time.time() - hit[0] if hit else None
+            behind = hit and EVENTS_TTL <= age < max_age and key not in _refreshing
+            if behind:
+                _refreshing.add(key)
+        if behind:
+            threading.Thread(target=_refresh, args=(key, sources, start_date_str, end_date_str), daemon=True).start()
+        return copy.deepcopy(hit[1] if hit and age < max_age else _load(key, sources, start_date_str, end_date_str))
 
 
 def _is_title_session(ev):

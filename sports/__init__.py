@@ -23,10 +23,12 @@ A plugin is a package with any of these (all optional):
   LOAD_LABEL          what the non-running load is called ("classes & gym")
   TODAY_SCRIPTS       (the old Today page's scripts; no longer loaded, use SCORE_SCRIPTS)
   SCORE_SCRIPTS       JS files loaded on Today: scAddRow() adds a timeline row and a line to today
+  HOME_TEMPLATE       template included on Home, under the week's review
   EVENTS_SCRIPTS      JS files loaded on the Events page
   EVENT_FORM_TEMPLATE template with extra fields for the Add Event form
   EVENTS_TITLE / SYNC_LABEL / TIME_LABEL   wording on the Events tab, sync steps, review
-  SETTINGS_TEMPLATE   template included on the Settings page
+  SETTINGS_TEMPLATE   cards included on the Settings page's Training tab
+  SETTINGS_TAB        (label, template): its own tab on the Settings page
   SETTINGS_SCRIPTS    JS files loaded on the Settings page
   STRENGTH_LIBRARY    extra exercises for strength_plan (same tuple shape as strength_plan.LIBRARY)
   STRENGTH_SLOTS      {"A": [(slot, [exercise names], anchored)], "B": [...]} replacing strength_plan.SLOTS
@@ -116,5 +118,6 @@ def template_context():
         "sport_event_types": get("EVENT_TYPES", []),
         "sport_today_scripts": get("TODAY_SCRIPTS", []),
         "sport_score_scripts": get("SCORE_SCRIPTS", []),
+        "sport_home_template": get("HOME_TEMPLATE"),
         "sport_event_fields": get("EVENT_FORM_TEMPLATE"),
     }

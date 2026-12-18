@@ -1,4 +1,4 @@
-// Score's numbers and small charts, used by every page but Today. The charts in a group share their steps along the bottom
+// Score's numbers and small charts, used by every page. The charts in a group share their steps along the bottom
 // (days, weeks or km): point at one and all of them show that step.
 
 const SU = {days: 30, groups: {}};

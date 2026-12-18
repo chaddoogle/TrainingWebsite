@@ -256,9 +256,12 @@ async function awayLoad() {
   document.getElementById('trainsRow').style.display = r.read_mail ? 'flex' : 'none';
   const hs = document.getElementById('homeStation');
   if (hs && !hs.value) hs.value = r.home_station || 'Edinburgh';
-  el.innerHTML = r.periods.length ? r.periods.map(p => `<div class="kit-item" style="display:flex; gap:0.6rem; align-items:center; margin:0.2rem 0;">
+  const gymPick = (on, attrs) => `<select ${attrs}>${r.gyms.map(g => `<option${g.toLowerCase() === on.toLowerCase() ? ' selected' : ''}>${grEsc(g)}</option>`).join('')}</select>`;
+  document.getElementById('awayGym').innerHTML = gymPick('', 'aria-label="Gym while away"');
+  el.innerHTML = r.periods.length ? r.periods.map(p => `<div class="kit-item" style="display:flex; gap:0.6rem; align-items:center; flex-wrap:wrap; margin:0.2rem 0;">
       <strong>${grEsc(p.place)}</strong> <span>${grDate(p.start)} → ${grDate(p.end)}</span>
       <span class="muted" style="font-size:0.78rem;">${p.source === 'train' ? 'from your trains' : 'added by you'}</span>
+      ${gymPick(p.gym || p.place, `aria-label="Gym in ${grEsc(p.place)}" onchange="awaySetGym('${p.id}', this.value)"`)}
       <span style="font-size:0.8rem;">· classes there: ${(r.class_calendars || []).map(c => `<label style="margin-left:0.3rem;"><input type="checkbox" ${(p.calendars || []).includes(c) ? 'checked' : ''} onchange="awayCalendars('${p.id}')" data-away-cal="${p.id}" value="${grEsc(c)}"> ${grEsc(c)}</label>`).join('')}</span>
       <button class="btn btn-ghost btn-sm" onclick="awayRemove('${p.id}')" >Remove</button></div>`).join('')
     : '<p class="muted" style="font-size:0.85rem; margin:0;">No away dates.</p>';
@@ -266,7 +269,7 @@ async function awayLoad() {
 
 async function awayAdd() {
   const body = {start: document.getElementById('awayStart').value, end: document.getElementById('awayEnd').value,
-                place: document.getElementById('awayPlace').value};
+                place: document.getElementById('awayPlace').value, gym: document.querySelector('#awayGym select').value};
   const msg = document.getElementById('awayMsg');
   if (!body.start || !body.end) { msg.textContent = 'Pick both dates'; return; }
   const r = await (await fetch('/api/away', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)})).json();
@@ -277,6 +280,11 @@ async function awayAdd() {
 async function awayCalendars(id) {
   const calendars = [...document.querySelectorAll(`[data-away-cal="${id}"]:checked`)].map(i => i.value);
   await fetch(`/api/away/${id}/calendars`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({calendars})});
+}
+
+async function awaySetGym(id, gym) {
+  const r = await (await fetch(`/api/away/${id}/gym`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({gym})})).json();
+  document.getElementById('awayMsg').textContent = r.ok ? `Saved: ${gym}.` : (r.error || 'Could not save');
 }
 
 async function awayRemove(id) {

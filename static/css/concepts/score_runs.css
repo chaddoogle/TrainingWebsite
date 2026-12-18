@@ -2,7 +2,7 @@
 .sr-main { padding: 32px var(--gut) 80px; } .sr-main > section + section { margin-top: 48px; }
 .muted { color: var(--mute); } .is-bad, .shoe-flag, .soon { color: var(--warn); }
 .sr-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 20px; margin-bottom: 14px; font-size: 14px; color: var(--mute); }
-.sr-head h1 { font-size: 25px; font-weight: 600; line-height: 1.2; color: var(--ink); margin-right: auto; }
+.sr-head :is(h1, h2) { font-size: 25px; font-weight: 600; line-height: 1.2; color: var(--ink); margin-right: auto; }
 .sr-head .sc-link { color: var(--mute); } .sr-head .sc-link:hover, .sr-head label:hover { color: var(--ink); } .sr-head label { cursor: pointer; }
 input[type="checkbox"] { accent-color: var(--run); vertical-align: -2px; }
 .sr-main input:not([type="checkbox"], [type="color"], [type="file"]), .sr-main select { background: var(--bg); border: 1px solid var(--edge); border-radius: 3px; padding: 5px 8px; }
@@ -49,3 +49,7 @@ input[type="checkbox"] { accent-color: var(--run); vertical-align: -2px; }
 /* Links to a long page's sections */
 .sr-jump { display: flex; flex-wrap: wrap; gap: 6px 24px; margin-bottom: 26px; } .sr-jump a { color: var(--mute); text-underline-offset: 3px; } .sr-jump a:hover { color: var(--ink); }
 .sr-main > section[id] { scroll-margin-top: 16px; }
+
+/* Placeholders while a part loads (hold.js) */
+.hold { position: relative; width: 100%; grid-column: 1 / -1; overflow: hidden; } .hold span { position: absolute; clip-path: inset(50%); } .hold i { position: absolute; border: 1px solid var(--hair); background: color-mix(in srgb, var(--side) 55%, transparent); animation: hold 1.4s ease-in-out infinite alternate; }
+@keyframes hold { to { opacity: .45; } } @media (prefers-reduced-motion: reduce) { .hold i { animation: none; } }

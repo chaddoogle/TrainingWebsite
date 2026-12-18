@@ -36,9 +36,9 @@ def _save(ps):
     db.set_setting(KEY, json.dumps(ps))
 
 
-def add(start, end, place="London", source="manual", ref=None, gym=None):
+def add(start, end, place="Away", source="manual", ref=None, gym=None):
     """Add an away period (or update the one from the same source reference). `gym`: the gym (from
-    Settings → Gyms) your strength sessions use while you're away."""
+    Settings → Gyms) your strength sessions use while you're away; without one there's no gym (gyms.for_session)."""
     date.fromisoformat(start), date.fromisoformat(end)
     if end < start:
         raise ValueError("The end date is before the start date")
@@ -101,6 +101,15 @@ def set_calendars(pid, calendars):
     for p in ps:
         if p["id"] == pid:
             p["calendars"] = [c for c in calendars if c]
+    _save(ps)
+
+
+def set_gym(pid, gym):
+    """The gym you have during away period `pid`, or "No gym"."""
+    ps = periods()
+    for p in ps:
+        if p["id"] == pid:
+            p["gym"] = gym
     _save(ps)
 
 

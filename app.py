@@ -198,7 +198,7 @@ def _sync_events():
 
 @app.route("/")
 def dashboard():
-    """Today: the chosen day, last night, the week calendar and the timeline."""
+    """Home: the chosen day, last night, the week calendar, the timeline and the week's review."""
     _sync_events()
     return render_template("concepts/score.html")
 
@@ -222,23 +222,17 @@ def events_page():
                            events_scripts=sports.get("EVENTS_SCRIPTS", []))
 
 
-@app.route("/reviews")
-def reviews_page():
-    """One week in full, training over the last 12 weeks, every week in a table."""
-    return render_template("concepts/score_reviews.html")
-
-
 @app.route("/health")
 def health_page():
-    """Daily health, weight, injuries and Garmin's fitness numbers (one night in full is on Today)."""
+    """Daily health, weight, injuries and Garmin's fitness numbers (one night in full is on Home)."""
     return render_template("concepts/score_health.html")
 
 
 # Old addresses → their new home (bookmarks and the sport plugins' links keep working)
 OLD_PAGES = {"/calendar": "/", "/plan": "/", "/train": "/runs", "/running": "/runs", "/races": "/events", "/summary": "/health", "/body": "/health",
-             "/progress": "/reviews", "/v/score": "/", "/v/score/runs": "/runs", "/v/score/summary": "/health", "/v/score/strength": "/strength"}
-OLD_TABS = {"events": "/events", "predictions": "/runs#predictions", "pbs": "/runs#pbs", "review": "/reviews", "analysis": "/runs#zones",
-            "strength": "/strength", "overview": "/reviews", "runs": "/runs"}
+             "/reviews": "/#review", "/progress": "/#review", "/v/score": "/", "/v/score/runs": "/runs", "/v/score/summary": "/health", "/v/score/strength": "/strength"}
+OLD_TABS = {"events": "/events", "predictions": "/runs#predictions", "pbs": "/runs#pbs", "review": "/#review", "analysis": "/runs#zones",
+            "strength": "/strength", "overview": "/#review", "runs": "/runs"}
 
 
 def _old_page():
@@ -284,7 +278,7 @@ def settings():
         long_run_km=_current_long_run(), meal_reminders=db.get_setting("meal_reminders", "1") == "1", lift_days=__import__("strength_plan").lift_days(),
         hevy_csv_last=db.get_setting("hevy_csv_last", ""), profile=strength.profile(),
         style=training_style.current_key(),
-        sport_settings_template=sports.get("SETTINGS_TEMPLATE"), sport_settings_scripts=sports.get("SETTINGS_SCRIPTS", []),
+        sport_settings_template=sports.get("SETTINGS_TEMPLATE"), sport_settings_tab=sports.get("SETTINGS_TAB"), sport_settings_scripts=sports.get("SETTINGS_SCRIPTS", []),
         **(sports.hook("settings_context") or {}),
         credentials_set=credentials_set,
         garmin_connected=garmin_connected,
@@ -1061,7 +1055,7 @@ def api_week():
         except Exception as e:
             print(f"[week] totals: {e}")
     return jsonify({
-        "plan": plan_summary, "totals": totals, "gyms": [g["name"] for g in gyms.get_gyms()],
+        "plan": plan_summary, "totals": totals, "gyms": [g["name"] for g in gyms.get_gyms() + [gyms.NO_GYM]],
         "days": days, "today": today.isoformat(), "start": monday.isoformat(),
         "is_current": monday <= today < end,
         "run_target": target, "runs_done": sum(len(d["runs"]) for d in days),
@@ -1502,10 +1496,10 @@ def api_settings_plan_outlook():
 
 @app.route("/api/away", methods=["GET", "POST"])
 def api_away():
-    """Away periods ({start, end, place}); POST adds one and declines those classes in Outlook."""
+    """Away periods ({start, end, place, gym}); POST adds one and declines those classes in Outlook."""
     if request.method == "POST":
         b = _json_body()
-        away.add(b["start"], b["end"], b.get("place") or "London", gym=b.get("gym") or None)
+        away.add(b["start"], b["end"], b.get("place") or "Away", gym=b.get("gym") or None)
         if outlook.is_connected():
             try:
                 away.decline_events()
@@ -1513,13 +1507,19 @@ def api_away():
                 print(f"[away] {e}")
     import trains as _trains
     return jsonify({"ok": True, "periods": away.periods(), "read_mail": db.get_setting("outlook_mail", "0") == "1",
-                    "home_station": _trains.home(),
+                    "home_station": _trains.home(), "gyms": [gyms.NO_GYM["name"]] + [g["name"] for g in gyms.get_gyms()],
                     "class_calendars": sorted(c["calendar_name"] for c in db.get_tracked_session_calendars())})
 
 
 @app.route("/api/away/<pid>/calendars", methods=["POST"])
 def api_away_calendars(pid):
     away.set_calendars(pid, _json_body().get("calendars") or [])
+    return jsonify({"ok": True, "periods": away.periods()})
+
+
+@app.route("/api/away/<pid>/gym", methods=["POST"])
+def api_away_gym(pid):
+    away.set_gym(pid, str(_json_body()["gym"]))
     return jsonify({"ok": True, "periods": away.periods()})
 
 

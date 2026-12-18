@@ -5,6 +5,7 @@ Settings → Gyms: any number of named gyms, each with a tick list from EQUIPMEN
 setting, a JSON list; the first is the default). Each planned session uses the default gym
 unless you pick another for it (Today → day card; `gym_choice` setting, keyed "date|A").
 No gyms set up = everything is available (the plan works as before).
+Away (away.py) there is no gym (NO_GYM) unless the period names one, or a gym has the place's name.
 """
 
 import json
@@ -22,6 +23,7 @@ EQUIPMENT = [
     ("battle_ropes", "Battle ropes"), ("jump_rope", "Jump rope"),
 ]
 ALL = {k for k, _ in EQUIPMENT}
+NO_GYM = {"name": "No gym", "equipment": []}
 
 
 def get_gyms():
@@ -53,18 +55,22 @@ def _choices():
 
 
 def for_session(day, kind):
-    """The gym for the session on `day` (ISO date) of kind A/B, or None when no gyms are set up."""
-    gs = get_gyms()
-    if not gs:
-        return None
-    want = _choices().get(f"{day}|{kind}")
-    if not want:
-        try:
-            import away
-            want = (away.where(day) or {}).get("gym")      # away: lift at the gym named for that trip
-        except Exception:
-            want = None
-    return next((g for g in gs if g["name"] == want), gs[0])
+    """The gym for the session on `day` (ISO date) of kind A/B, or None when no gyms are set up.
+    NO_GYM when you're away with none, or picked it."""
+    import away
+    gs, trip = get_gyms(), away.where(day)
+    want = _choices().get(f"{day}|{kind}") or (trip and (trip.get("gym") or trip["place"])) or ""
+    found = next((g for g in gs if g["name"].lower() == want.lower()), None)
+    if found:
+        return found
+    if trip or want == NO_GYM["name"]:
+        return NO_GYM
+    return gs[0] if gs else None
+
+
+def none_on(day):
+    """True on a day you're away with no gym."""
+    return for_session(day, "") is NO_GYM
 
 
 def set_choice(day, kind, name):

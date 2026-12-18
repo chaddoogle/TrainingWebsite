@@ -84,7 +84,7 @@ async function raScan(b) { b.textContent = 'Reading, up to 150 runs'; let r; awa
 async function raExams() {
   const r = await cGet('/api/uni'), box = raId('raExams'), span = x => `${suDay(x.start)} to ${suDay(x.end)}`;
   if (!r.exams) { box.innerHTML = suFail('your exams'); return; }
-  raId('raTerm').innerHTML = !r.university ? '<a href="/settings">Choose your university</a> for term dates' : r.period ? `${raE(r.period.label)}, ${span(r.period)}` : r.next_diet ? `${raE(r.next_diet.label)}, ${span(r.next_diet)}` : '';
+  raId('raTerm').innerHTML = !r.university ? '<a href="/settings?tab=calendar">Choose your university</a> for term dates' : r.period ? `${raE(r.period.label)}, ${span(r.period)}` : r.next_diet ? `${raE(r.next_diet.label)}, ${span(r.next_diet)}` : '';
   const open = new Set([...box.querySelectorAll('details[open]')].map(x => x.dataset.key));
   box.innerHTML = r.exams.map(x => `<article class="pn"><p class="muted">${cFmt(x.date, {weekday: 'long', day: 'numeric', month: 'long'})}${x.time ? `, ${raE(x.time)}` : ''}</p><h2>${raE(x.course)}</h2><p class="su-val">${raAway(x.date)}</p>
       <p class="pn-note">${[x.code, x.place, x.source === 'manual' ? 'added by you' : ''].filter(Boolean).map(raE).join(', ')}</p>

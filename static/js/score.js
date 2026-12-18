@@ -22,7 +22,7 @@ async function scHero() {
 function scCalendar(start) {
   const el = document.getElementById('scCal'), shown = el.querySelector('.cal-day');
   return cCalendar(el, {start: start || (shown ? shown.dataset.date : el.calWeek), onPick: scPick, onDraw: items => {
-    SC.shown = items; scTipOff(); scMark(); scWk(el.querySelector('.cal-day').dataset.date);
+    SC.shown = items; scTipOff(); scMark(); scWk(el.querySelector('.cal-day').dataset.date); rvShow(el.querySelector('.cal-day').dataset.date); if (document.getElementById('rvPast').open) scPast();
     el.querySelectorAll('.cal-ev[title]').forEach(b => { b.setAttribute('aria-label', b.title); b.removeAttribute('title'); });   // scTip shows it instead
     el.querySelector('.cal-today').addEventListener('click', () => { SC.calAt = SC.today; scOpenDay(SC.today); });
     if (scNarrow.matches) el.querySelectorAll('.cal-nav[data-go]:not(.cal-today)').forEach(b => { b.onclick = () => scCalShift(Math.sign(b.dataset.go)); b.setAttribute('aria-label', b.dataset.go < 0 ? 'Earlier days' : 'Later days'); }); }});
@@ -47,6 +47,8 @@ function scPart(over) {
   if (on) cal.dataset.part = box.dataset.on = on; else { delete cal.dataset.part; delete box.dataset.on; }
   box.querySelectorAll('[data-part]').forEach(x => { x.classList.toggle('is-on', x.dataset.part === on); if (x.tagName === 'BUTTON') x.setAttribute('aria-pressed', x.dataset.part === SC.part); });
 }
+// Every week and the training totals, under the review. Charts need the fold open to know their width.
+function scPast() { rvPast(); suTraining(); }
 // On a phone seven columns are too thin to read, so it shows three days, and ‹ › move by three
 const scNarrow = matchMedia('(max-width: 600px)');
 const scCalFirst = days => Math.max(0, Math.min(4, cDays(days[0].dataset.date, SC.calAt || SC.date || SC.today) - 1));
@@ -504,7 +506,7 @@ async function scStrengthOptions(btn) {
 }
 
 // ── Actions (each re-reads everything it changed) ──
-const scReload = () => Promise.all([scHero(), scScore(), scCalendar()]);
+const scReload = () => Promise.all([scHero(), scScore(), scCalendar(), ...C_PARTS.map(f => f())]);
 const scAfter = open => { const was = SC.date; return async () => { await scReload(); if (SC.view === 'day') await scOpenDay(SC.date, SC.date === was ? open : undefined); }; };
 const scClassDone = (m, f) => `${m.title || 'Class'}: ${f.attended ? 'went' : "didn't go"}${f.rating ? `, ${f.rating} out of 10` : ''}.`;
 const scClassUndo = (m, date) => () => cLogClass(m, date, {attended: m.attended ?? null, rating: m.rating ?? null});
@@ -584,6 +586,7 @@ scSvg.addEventListener('click', ev => { if (SC.geo) scPick(scDayAt(ev)); });
 scSvg.addEventListener('mousemove', scHover);
 scSvg.addEventListener('mouseleave', () => { scGlow(null); document.getElementById('scTip').hidden = true; document.getElementById('scHair').setAttribute('x1', -9); document.getElementById('scHair').setAttribute('x2', -9); });
 const scCalEl = document.getElementById('scCal');
+document.getElementById('rvPast').addEventListener('toggle', ev => { if (ev.target.open) scPast(); });
 scCalEl.addEventListener('pointermove', scCalHover);
 const scWkEl = document.getElementById('scWk'), scPartOf = ev => (ev.target.closest('[data-part]') || {dataset: {}}).dataset.part;
 scWkEl.addEventListener('pointerover', ev => { if (ev.pointerType === 'mouse') scPart(scPartOf(ev)); });

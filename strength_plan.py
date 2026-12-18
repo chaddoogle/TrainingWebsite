@@ -481,9 +481,15 @@ def add_to_week(out_days, sessions, phase, cluster, fight_days, fight_weeks_out,
         if after_fight or fight_days.get(d) in ("rest", "race", "taper") or fight_days.get(n) in ("race",) \
                 or any(s["date"] == d and s.get("kind") == "gym" for s in sessions):
             return True
+        if gyms.none_on(d):
+            return True          # away with no gym (adding a session yourself still works)
         if d in main_days:
             return d == long_day   # your set lifting days hold, except on the long run itself
         return d == long_day or n == long_day or n in hard_run
+
+    no_gym = [d for d in days if d >= date.today().isoformat() and gyms.none_on(d)]
+    if no_gym:
+        why.append("No gym while you're away: " + ", ".join(date.fromisoformat(d).strftime("%a") for d in no_gym))
 
     def gap_to_long(d):
         return (date.fromisoformat(long_day) - date.fromisoformat(d)).days if long_day else 9
