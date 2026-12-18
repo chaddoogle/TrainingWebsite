@@ -41,6 +41,7 @@ A plugin is a package with any of these (all optional):
                            intensity alone (e.g. "speed") just counts in the 14-day mix
   fuelling_targets(day, targets)  replace a day's food targets (fuelling.targets: carbs/protein/kcal, plus optional
                       fibre_max_g, sodium_max_mg, water_l, cut, notes), or None to keep them
+  outlook_scopes()    extra Microsoft Graph permissions for the Outlook sign-in (" Mail.Send"), or ""
   MCP_TOOLS           extra read-only tools for mcp_server.py: [(name, description, input_schema_properties, fn(**args) -> str)]
   daily_loads(since)  {date: {"load", "minutes", "hard": [kinds]}} extra training load
   plan_week(monday, event, phase, blocked)  extra planned sessions for a week

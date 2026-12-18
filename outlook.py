@@ -16,8 +16,11 @@ SCOPES = "Calendars.ReadWrite offline_access User.Read"
 
 
 def _scopes():
-    """SCOPES, plus Mail.Read when "Read my Trainline emails" is on (Settings → Away & trains)."""
-    return SCOPES + (" Mail.Read" if db.get_setting("outlook_mail", "0") == "1" else "")
+    """SCOPES, plus Mail.Read when "Read my Trainline emails" is on (Settings → Away & trains)
+    and any the sport plugin needs."""
+    import sports
+    return (SCOPES + (" Mail.Read" if db.get_setting("outlook_mail", "0") == "1" else "")
+            + sports.hook("outlook_scopes", default=""))
 # Times are read and written in local UK time so the calendar matches Outlook
 # (previously UTC, which put events an hour out during British Summer Time).
 LOCAL_TZ = "GMT Standard Time"  # Windows name for UK time (handles GMT/BST)
