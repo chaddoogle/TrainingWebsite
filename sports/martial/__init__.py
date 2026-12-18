@@ -5,8 +5,8 @@ how plugins plug in.
 
   attendance.py  classes a week per semester / since tracking started
   strength.py    Nico Carrillo-style Strength A / B (slots and exercises for strength_plan)
-  templates/     the Martial arts page, the "classes vs runs" Settings card
-  static/        martial.js: the Martial arts page; martial-settings.js: the Settings slider
+  templates/     Home's "Classes a week", Settings' Classes tab and "classes vs runs" card
+  static/        martial.js: classes on Home and in Settings; martial-settings.js: the Settings slider
   private/       add-ons that live only on this computer (git-ignored), loaded if present
 
 Still in shared code for now (moved here in later passes): the sessions
@@ -16,22 +16,24 @@ club runs (outlook.py, schedule.py, names.py) and Muay Thai pills on Today.
 
 import re
 
-from flask import Blueprint, jsonify, render_template, request
+from flask import Blueprint, jsonify, redirect, request
 
 import database as db
 
 from . import attendance
 from .strength import STRENGTH_LIBRARY, STRENGTH_SLOTS, STRENGTH_SESSIONS  # Carrillo-style A/B
 
-NAV = [("/martial-arts", "Martial arts")]
+NAV = []                    # no page of its own; private add-ons may add theirs
 BRAND = "brand"
 EVENT_TYPES = [("fight", "Fight", "🥊")]
 EVENTS_TITLE = "Fights & races"
 RUNS_PER_WEEK = 5
 LOAD_LABEL = "classes & gym"
 SETTINGS_TEMPLATE = "martial_settings.html"
-SETTINGS_SCRIPTS = ["martial-settings.js"]
-SCORE_SCRIPTS = []          # private add-ons add theirs
+SETTINGS_TAB = ("Classes", "martial_classes.html")
+SETTINGS_SCRIPTS = ["martial-settings.js", "martial.js"]
+HOME_TEMPLATE = "martial_home.html"
+SCORE_SCRIPTS = ["martial.js"]   # private add-ons add theirs
 PRIVATE = []                # loaded private add-ons (_load_private)
 
 KINDS = {"muaythai", "kickboxing"}
@@ -43,8 +45,8 @@ blueprint = Blueprint("sport", __name__, template_folder="templates",
 
 @blueprint.route("/martial-arts")
 def martial_arts():
-    """Weekly attendance and the session tracker for Muay Thai and kickboxing."""
-    return render_template("martial.html")
+    """The old page: classes a week are on Home, every class in Settings → Classes."""
+    return redirect("/#classes")
 
 
 @blueprint.route("/api/sessions/attendance")

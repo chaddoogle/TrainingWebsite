@@ -1,4 +1,4 @@
-// Martial arts plugin: the Martial arts page. Classes a week, then every class with whether you went and how hard it was.
+// Martial arts plugin. Home: classes a week. Settings → Classes: every class with whether you went and how hard it was, and semester dates.
 
 const MT = {days: 60, cal: ''}, mtE = s => grEsc(cText(s));
 
@@ -11,12 +11,16 @@ async function attLoad(range) {
   const kinds = ['muaythai', 'kickboxing'].map(k => d.kinds[k]).filter(Boolean);
   document.getElementById('attNow').innerHTML = kinds.flatMap(k => [[mtE(k.label), `${k.avg ?? 0} a week`, `${k.total} classes, ${k.confirmed} confirmed`], [`${mtE(k.label)}, last 4 weeks`, `${k.last4 ?? 0} a week`, k.this_week != null ? `${k.this_week} this week` : '']]).map(suTile).join('');
   suGroup('attCharts', kinds.map((k, i) => ({name: mtE(k.label), kind: 'bar', series: [{cls: i ? 'mt-kick' : 'su-class', values: k.per_week}], fmt: n => `${n} class${n === 1 ? '' : 'es'}`, when: suWeek})), d.weeks, d.range.label);
-  document.getElementById('attDates').innerHTML = d.semesters.map((s, i) => `<label>Name <input name="name" value="${mtE(s.name)}"></label><label>From <input type="date" name="start" value="${s.start}"></label><label>To <input type="date" name="end" value="${s.end}"></label><i style="width:100%"></i>`).join('') + '<button class="sc-chip">Save dates</button> <p role="alert"></p>';
+}
+async function attDates() {
+  const d = await cGet('/api/sessions/attendance'), box = document.getElementById('attDates');
+  if (!d.semesters) { box.innerHTML = suFail('your semester dates'); return; }
+  box.innerHTML = d.semesters.map((s, i) => `<label>Name <input name="name" value="${mtE(s.name)}"></label><label>From <input type="date" name="start" value="${s.start}"></label><label>To <input type="date" name="end" value="${s.end}"></label><i style="width:100%"></i>`).join('') + '<button class="sc-chip">Save dates</button> <p role="alert"></p>';
 }
 function attSave(ev) {
   ev.preventDefault();
   const f = new FormData(ev.target), [names, starts, ends] = ['name', 'start', 'end'].map(k => f.getAll(k));
-  suSave(ev.submitter, ev.target.querySelector('[role="alert"]'), () => cSend('/api/settings/semesters', {semesters: names.map((name, i) => ({name, start: starts[i], end: ends[i]}))}), attLoad);
+  suSave(ev.submitter, ev.target.querySelector('[role="alert"]'), () => cSend('/api/settings/semesters', {semesters: names.map((name, i) => ({name, start: starts[i], end: ends[i]}))}), attDates);
 }
 
 async function mtLoad() {
@@ -35,13 +39,11 @@ async function mtLoad() {
       <td>${went ? `<select aria-label="Effort, 1 to 10" onchange="mtRate(this, ${i})"><option value="">None</option>${Array.from({length: 19}, (_, k) => 1 + k / 2).map(n => `<option${n === rate ? ' selected' : ''}>${n}</option>`).join('')}</select>${s.rating == null && rate != null ? '<small>Estimate</small>' : ''}` : ''}</td>
       <td>${went ? s.re_score ?? '' : ''}</td><td class="muted">${went ? mtE(s.recovery_label || '') : ''}<small class="warn" role="alert"></small></td></tr>`; };
   box.innerHTML = past.length ? `<table class="tb mt-tb"><thead><tr><th>Date</th><th>Class</th><th>Did you go?</th><th>How hard, of 10</th><th>Effort</th><th>Recovery</th></tr></thead><tbody>${past.map(row).join('')}</tbody></table>`
-    : MT.list.length ? '<p class="muted">No classes in this time.</p>' : '<p class="muted">No class calendars yet. Choose them in <a href="/settings">Settings</a>, under Outlook.</p>';
+    : MT.list.length ? '<p class="muted">No classes in this time.</p>' : '<p class="muted">No class calendars yet. Choose them in <a href="/settings?tab=connections">Connections</a>, under Outlook Calendar.</p>';
 }
 const mtUrl = i => `/api/sessions/${encodeURIComponent(MT.list[i].event_id)}`, mtLine = b => b.closest('tr').querySelector('[role="alert"]');
-const mtAgain = () => Promise.all([mtLoad(), attLoad()]);
 // Pressing the one that's already lit takes your answer back
-function mtWent(b, i, went) { const on = b.getAttribute('aria-pressed') === 'true'; suSave(b, mtLine(b), () => cSend(mtUrl(i) + '/attendance', {attended: on ? null : went}), mtAgain); }
-function mtRate(s, i) { suSave(s, mtLine(s), () => cSend(mtUrl(i) + '/rating', {rating: s.value ? +s.value : null}), mtAgain); }
+function mtWent(b, i, went) { const on = b.getAttribute('aria-pressed') === 'true'; suSave(b, mtLine(b), () => cSend(mtUrl(i) + '/attendance', {attended: on ? null : went}), mtLoad); }
+function mtRate(s, i) { suSave(s, mtLine(s), () => cSend(mtUrl(i) + '/rating', {rating: s.value ? +s.value : null}), mtLoad); }
 
-function grRefresh() { cBust(); attLoad(); mtLoad(); }
-attLoad(); mtLoad();
+cPage(['attNow', attLoad], ['mtList', mtLoad], ['attDates', attDates]);
