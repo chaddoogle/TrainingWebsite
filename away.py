@@ -18,6 +18,7 @@ import uuid
 from datetime import date, timedelta
 
 import database as db
+import sports
 
 KEY, DECLINED_KEY = "away_periods", "away_declined"
 
@@ -88,7 +89,7 @@ def hides(day, calendar):
     calendar isn't one for the place you're in — listed on the away period (`calendars`, e.g.
     ["LFF"]) or with the place in its name (e.g. "London MT")."""
     p = where(day)
-    if not p:
+    if not p or (calendar and calendar == sports.get("TITLE_SESSIONS")):   # your own plans, not the club's timetable
         return False
     cal = (calendar or "").lower()
     return cal not in {c.lower() for c in p.get("calendars") or []} and (p.get("place") or "").lower() not in cal

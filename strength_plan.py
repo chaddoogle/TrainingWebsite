@@ -330,9 +330,9 @@ def _session(kind, phase, injuries, weakest, light=False, day=None, hard_day=Fal
             "gym": gym["name"] if gym else None, "gym_notes": notes,
             "swapped": sorted(set(swapped)),
             "description": own.get("description") or (
-                "Explosive work first while you're fresh, then heavy and crisp — stop with 1–2 reps in reserve."
+                "Explosive work, then heavy lifts, stopping with 1–2 reps in reserve."
                 if kind == "A" else
-                "Controlled tempo. The areas runners and fighters most often get hurt: calves, hamstrings, hips, core, neck.")}
+                "Controlled tempo. Calves, hamstrings, hips, core and neck.")}
 
 
 def _lifted_days(days):

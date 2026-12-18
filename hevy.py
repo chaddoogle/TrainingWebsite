@@ -257,7 +257,7 @@ def push_plan():
     if not push_enabled():
         return {"skipped": "turned off in Settings"}
     import plan
-    app_name = db.get_setting("app_name", "") or "My Runs"
+    app_name = db.get_setting("app_name", "") or "The Athlete Blueprint"
     today = date.today()
     monday = today - timedelta(days=today.weekday())
     nxt = {}

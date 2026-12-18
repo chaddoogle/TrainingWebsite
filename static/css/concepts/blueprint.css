@@ -1,0 +1,38 @@
+/* The blueprint drawing on top of score.css, loaded last on every page: fine and heavy grid lines with lit crossings, white frames
+   round the drawings, hatching, and bars as outlines. The colours themselves are at the top of score.css. */
+body { --sq: rgb(160 195 255 / .075); --sq2: rgb(170 205 255 / .17);
+  background:
+    linear-gradient(var(--sq) 1px, transparent 1px) var(--gut) 24px / 48px 48px, linear-gradient(90deg, var(--sq) 1px, transparent 1px) var(--gut) 24px / 48px 48px,
+    radial-gradient(circle, rgb(190 226 255 / .75) 0 1px, rgb(130 195 255 / .28) 1.6px, transparent 6px) calc(var(--gut) - 119.5px) -95.5px / 240px 240px,
+    linear-gradient(var(--sq2) 1px, transparent 1px) var(--gut) 24px / 240px 240px, linear-gradient(90deg, var(--sq2) 1px, transparent 1px) var(--gut) 24px / 240px 240px,
+    radial-gradient(1500px 900px at 60% 260px, #1a3b80, transparent) no-repeat, var(--bg); }
+/* Drawings get a white frame; blocks of text a thin one */
+.sc-side, .sc-chart, .sc-week .cal-grid, .ss-panel { border: 2px solid var(--ink); border-radius: 0; background: var(--side); }
+.su-tile, .su-charts figure, .sr-run, .ss-card, .shoe-tile, .pn, .pg .card, .sc-ask, .ss-box { border: 1px solid var(--edge); border-radius: 0; background: var(--side); }
+.su-tile:hover, .su-charts figure:hover, .sr-run:hover, .ss-card:hover { box-shadow: 0 0 0 1px var(--ink); border-color: var(--ink); }
+.sc-chart, .sc-week .cal { --cal-bg: #11244f; background: #11244f; } .sc-week .cal { background: none; }
+#scSvg .r-ev, #scSvg .now { stroke: #11244f; } #scSvg .cut { fill: #11244f; }
+.sc-chip, .sc-btn, .sc-option, .sc-rate button, .sc-note, .cal-ev, .sr-main :is(input, select, textarea, .btn) { border-radius: 0 !important; }
+/* The header is ruled into boxes, the page you're on filled in */
+.sc-top { align-items: stretch; gap: 0; padding-block: 0; border-bottom: 2px solid var(--ink); } .sc-logo, .sc-top nav a, .sc-tools button { padding: 12px 16px; } .sc-logo { padding-left: 0; }
+.sc-top nav { gap: 0; } .sc-top nav a { border-left: 1px solid var(--hair); } .sc-top nav a:last-child { border-right: 1px solid var(--hair); } .sc-top nav a:hover { text-decoration: none; background: var(--side); } .sc-top nav a[aria-current] { background: var(--ink); color: var(--bg); font-weight: 500; text-decoration: none; } .sc-tools { gap: 0; } .sc-tools .sync-split button { padding-right: 0; }
+.sc-sheet dl { border: 2px solid var(--ink); } .sc-sheet div { border-color: var(--edge); }
+.sr-head { border-bottom: 1px solid var(--edge); padding-bottom: 8px; }
+.sc-row, .ss-card li { border-bottom: 1px dotted var(--edge); } .ss-card li { border-top: 0; } .sc-sleep .sc-row:last-child { border: 0; }
+/* Bars are outlined with a light wash, like parts on a drawing */
+.su-plot rect, #scSvg :is(.run, .class, .sleep) { fill: color-mix(in srgb, var(--b) 34%, transparent) !important; stroke: var(--b); stroke-width: 1; } .su-plot rect { --b: #b5c8ee; } .su-plot .run, #scSvg .run { --b: var(--run); } .su-plot .su-class, #scSvg .class { --b: var(--class); } #scSvg .sleep { --b: #a9bde4; } #scSvg .sleep.warn, .su-plot .is-warn { --b: var(--warn); }
+.su-plot .su-deep { --b: #5d95e8; } .su-plot .su-rem { --b: #a8dcff; } .su-plot .su-light { --b: #7489b8; } i.su-deep { background: #5d95e8; } i.su-rem { background: #a8dcff; } i.su-light { background: #7489b8; } .su-plot .z1 { --b: #7489b8; } .su-plot .z2 { --b: #7fcbff; } .su-plot .z3 { --b: #ffd061; } .su-plot .z4 { --b: #ffab78; } .su-plot .z5 { --b: #ff8390; } i.z1 { background: #7489b8; } i.z2 { background: #7fcbff; }
+.su-grid { stroke-dasharray: 1 3; stroke: var(--edge); opacity: .6; }
+.wk .wk-bar { height: 18px; } .wk .wk-bar i { border: 1px solid var(--c); background: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--c) 62%, transparent) 0 1px, transparent 1px 6px), color-mix(in srgb, var(--c) 16%, transparent); } .wk .wk-bar i[data-part="plan"] { background: none; } .wk-bar i::after { display: none; } .wk [data-part="other"] { --c: #9db3dd; }
+.wk .wk-bar, .nt-draw { margin-top: 12px; } .shoe-bar { height: 8px; border: 1px solid var(--edge); background: none; } .shoe-bar div { background: repeating-linear-gradient(-45deg, var(--run) 0 1px, transparent 1px 5px), color-mix(in srgb, var(--run) 30%, transparent); } .is-worn .shoe-bar div { background: repeating-linear-gradient(-45deg, var(--warn) 0 1px, transparent 1px 5px); }
+.nt-draw { --st-deep: #4d86dd; --st-rem: #a8dcff; --st-light: #60779f; --st-awake: #fff0c9; }
+.sc-dim { border-color: var(--ink); color: var(--ink); padding: 0 2px; } .sc-dim b::before, .sc-dim b::after { background: var(--ink); } .sc-dim::before, .sc-dim::after { content: ""; border: solid transparent; border-width: 4px 8px; flex: none; } .sc-dim::before { border-left-width: 0; border-right-color: var(--ink); } .sc-dim::after { border-right-width: 0; border-left-color: var(--ink); }
+.sc-week .cal { --kick: #f3a3c6; --travel: #6fd6c8; --meal: #f2cd88; --study: #b1bfff; --other: #9db3dd; } .sc-week .cal-ev:not(.k-plan) { background: color-mix(in srgb, var(--c, var(--other)) 20%, var(--cal-bg)); border: 1px solid var(--c, var(--other)); border-left-width: 3px; }
+.sc-week .cal-day.is-picked, .sc-week .cal-col.is-picked, .sc-week .cal-day.is-hover:not(.is-picked) { background: #1b3368; }
+/* Muscles: white outlines, filled by level */
+.st-body path, .st-body ellipse { fill: #11244f; stroke: var(--ink); stroke-width: 1; } .st-region { stroke: var(--ink); stroke-width: .7; } .ss-lines path { stroke: #c4d5f6; }
+.ss-bar { background: linear-gradient(90deg, transparent calc(100% - 1px), var(--edge) 0) 0 0 / 20% 100%; border: 1px solid var(--edge); } .ss-box { border-color: var(--ink); background: var(--bg); } .ss-box footer { border-color: var(--edge); }
+.st-tip, .sc-tip { background: var(--bg); border-color: var(--ink); }
+.run-map .leaflet-tile-pane { filter: grayscale(1) invert(1) sepia(1) hue-rotate(182deg) saturate(3.2) brightness(.72) contrast(1.1); }
+@media (max-width: 1000px) { .sc-top nav { border-top: 1px solid var(--hair); } .sc-top nav a:first-child { border-left: 0; } .sc-tools .sync-split button { padding-right: 0; } }
+@media (max-width: 600px) { .sc-top nav { gap: 0; } .sc-top nav a { padding: 11px 14px; } .wk .wk-bar { height: 14px; } }

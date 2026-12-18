@@ -641,47 +641,13 @@ def get_pace_trend(days=60):
     return [dict(r) for r in rows]
 
 
-def get_personal_records():
-    """Return personal bests."""
+def get_longest_run():
     conn = get_db()
-    pr = {}
-
-    # Fastest pace over runs >= 5km
     row = conn.execute(
-        """SELECT name, date, distance_km, avg_pace_sec_km
-           FROM activities WHERE type = 'Run' AND distance_km >= 5
-           ORDER BY avg_pace_sec_km ASC LIMIT 1"""
+        "SELECT id, name, date, distance_km FROM activities WHERE type = 'Run' ORDER BY distance_km DESC LIMIT 1"
     ).fetchone()
-    pr["fastest_5k_plus"] = dict(row) if row else None
-
-    # Longest run
-    row = conn.execute(
-        "SELECT name, date, distance_km FROM activities WHERE type = 'Run' ORDER BY distance_km DESC LIMIT 1"
-    ).fetchone()
-    pr["longest_run"] = dict(row) if row else None
-
-    # Most elevation
-    row = conn.execute(
-        "SELECT name, date, elevation_m FROM activities WHERE type = 'Run' ORDER BY elevation_m DESC LIMIT 1"
-    ).fetchone()
-    pr["most_elevation"] = dict(row) if row else None
-
     conn.close()
-    return pr
-
-
-def get_5k_times():
-    """Return estimated 5K finish times from runs >= 5km, ordered by date."""
-    conn = get_db()
-    rows = conn.execute(
-        """SELECT date, name, distance_km, duration_sec, avg_pace_sec_km,
-                  CAST(ROUND(avg_pace_sec_km * 5.0) AS INTEGER) AS time_5k_sec
-           FROM activities
-           WHERE type = 'Run' AND distance_km >= 5 AND avg_pace_sec_km > 0
-           ORDER BY date ASC"""
-    ).fetchall()
-    conn.close()
-    return [dict(r) for r in rows]
+    return dict(row) if row else None
 
 
 def upsert_garmin_activity(act):

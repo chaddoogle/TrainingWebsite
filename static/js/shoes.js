@@ -302,7 +302,7 @@ function renderShoes() {
   el.className = `shoe-grid style-${style}`;
   const only = GR_SHOE_ONLY && GR_SHOES.find(s => s.id === GR_SHOE_ONLY);
   if (only) document.getElementById('shoesNotice').insertAdjacentHTML('beforeend',
-    `<p class="why-line shoe-issues">👟 Showing the ${only.runs} run${only.runs === 1 ? '' : 's'} in <strong>${grEsc(only.name)}</strong>
+    `<p class="why-line shoe-issues">Showing the ${only.runs} run${only.runs === 1 ? '' : 's'} in <strong>${grEsc(only.name)}</strong>
      <button class="btn btn-secondary btn-sm" onclick="showShoeRuns(${only.id})">Show all runs</button></p>`);
   const showRetired = document.getElementById('shoesShowRetired').checked;
   const list = GR_SHOES.filter(s => showRetired || !s.retired);
@@ -310,6 +310,15 @@ function renderShoes() {
   document.getElementById('shoesCard').style.display = GR_SHOES.length ? '' : 'none';
   if (!GR_SHOES.length) return;
   el.innerHTML = list.map(shoeTile).join('') || '<p class="muted">All your shoes are retired.</p>';
+}
+
+// How fast a pair is wearing out (shoes.advice)
+function shoeWear(s) {
+  if (s.worn_out) return '<div class="shoe-wear soon">Worn out. Time for a new pair?</div>';
+  const w = ((GR_SHOES_INFO.advice || {}).shoes || []).find(x => x.id === s.id);
+  if (!w || !w.per_week) return '<div class="shoe-wear">Not used in the last 6 weeks</div>';
+  return `<div class="shoe-wear${w.weeks_left != null && w.weeks_left <= 4 ? ' soon' : ''}">${w.per_week} km a week, ${w.share}% of your running${
+    w.wears_out && w.weeks_left < 52 ? `. Worn out around ${grDate(w.wears_out, {month: 'long', year: 'numeric'})}` : ''}</div>`;
 }
 
 function shoeTile(s) {
@@ -328,8 +337,7 @@ function shoeTile(s) {
         <div class="shoe-nick">${grEsc(s.nick || s.name)}</div>
         <div class="shoe-km"><strong>${Math.round(s.km)}</strong> / ${s.retire_km} km · <a href="#" onclick="showShoeRuns(${s.id}); return false;" title="Show these runs">${s.runs} run${s.runs === 1 ? '' : 's'}</a>${s.last_used ? ` · last ${grDate(s.last_used, {day: 'numeric', month: 'short'})}` : ''}</div>
         <div class="shoe-bar"><div style="width:${pct}%"></div></div>
-        <div class="muted shoe-where">${where || 'not linked'}${s.strava_gear_id && s.garmin_uuid && s.strava_name !== s.garmin_name ? ` · <a href="#" onclick="shoePatch(${s.id}, {unpair: true}); return false;">unpair</a>` : ''}
-          ${s.worn_out && !s.retired ? ' · <span class="is-bad">time for a new pair?</span>' : ''}</div>
+        ${s.retired ? '' : shoeWear(s)}
       </div>
     </div>
     <details class="shoe-edit">
@@ -354,6 +362,7 @@ function shoeTile(s) {
         <div class="shoe-field-row">
           ${s.photo_url ? `<label class="shoe-field inline" title="Untick if the cut-out looks wrong for this photo"><input type="checkbox" ${s.keep_bg ? '' : 'checked'} onchange="shoePatch(${s.id}, {keep_bg: !this.checked})"> Remove background</label>` : ''}
         </div>
+        <div class="muted shoe-where">${where ? `Linked to ${where}` : 'Not linked'}${s.strava_gear_id && s.garmin_uuid && s.strava_name !== s.garmin_name ? ` · <a href="#" onclick="shoePatch(${s.id}, {unpair: true}); return false;">unpair</a>` : ''}</div>
         ${pair}
         <div class="shoe-msg muted" id="shoeMsg${s.id}"></div>
       </div>
@@ -402,14 +411,12 @@ function shoePhotoRemove(id) {
   return shoeReq(id, `/api/shoes/${id}/photo`, {method: 'DELETE'});
 }
 
-document.addEventListener('DOMContentLoaded', () => { if (document.getElementById('shoesCard')) loadShoes(); });
+document.addEventListener('DOMContentLoaded', () => { if (document.getElementById('shoesCard')) loadShoes().catch(() => {
+  document.getElementById('shoesList').innerHTML = '<p class="muted">Couldn\'t load your shoes. Reload the page to try again.</p>';
+}); });
 
-// Rotation advice (shoes.advice): wear rate per pair, when to buy the next one, missing roles
+// Rotation advice (shoes.advice): when to buy the next pair, missing roles
 function renderShoeAdvice(a) {
   const el = document.getElementById('shoesAdvice');
-  if (!el || !a || !a.shoes.length) { if (el) el.innerHTML = ''; return; }
-  const rows = a.shoes.filter(s => s.per_week > 0 || s.left <= 100).map(s => `<span class="shoe-wear${s.weeks_left != null && s.weeks_left <= 4 ? ' soon' : ''}">
-      <strong>${grEsc(s.name)}</strong> ${s.per_week} km/wk · ${s.share}% of km · ${s.left > 0 ? `${s.left} km left` : 'worn out'}${s.wears_out && s.weeks_left < 52 ? ` · ~${grDate(s.wears_out, {day: 'numeric', month: 'short'})}` : ''}</span>`).join('');
-  el.innerHTML = `<div class="shoe-advice">${rows ? `<div class="shoe-wear-row">${rows}</div>` : ''}
-    ${a.notes.length ? `<ul class="shoe-notes">${a.notes.map(n => `<li>${grEsc(n)}</li>`).join('')}</ul>` : ''}</div>`;
+  if (el) el.innerHTML = a && a.notes.length ? `<ul class="shoe-notes">${a.notes.map(n => `<li>${grEsc(n.replace(/\s+—\s+/g, '. '))}</li>`).join('')}</ul>` : '';
 }

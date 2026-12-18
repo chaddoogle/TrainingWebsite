@@ -882,14 +882,14 @@ def e1rm(weight, reps):
 
 
 def _score(ratio, stds):
-    """0–100 from a 1RM/bodyweight ratio: 20 per level, linear in between."""
+    """0–100 from a 1RM/bodyweight ratio: 20 per level, linear in between. Rounded down: just short of a level isn't that level."""
     if ratio <= 0:
         return 0
     if ratio < stds[0]:
-        return round(20 * ratio / stds[0])
+        return int(20 * ratio / stds[0])
     for i in range(len(stds) - 1):
         if ratio < stds[i + 1]:
-            return round(20 * (i + 1) + 20 * (ratio - stds[i]) / (stds[i + 1] - stds[i]))
+            return int(20 * (i + 1) + 20 * (ratio - stds[i]) / (stds[i + 1] - stds[i]))
     return 100
 
 
@@ -1059,9 +1059,12 @@ def _target(key, sessions, bw, dose=None):
     if parsed and not lo - 1 <= reps <= hi + 2:
         t_w = _round_to(best / (1 + lo / 30) * 0.95 - (bw if is_bw else 0), step, down=True)
         t_r, rule = lo, f"new rep range: from your estimated 1RM ({best:.0f} kg)"
+    elif not parsed and reps < lo - 1:          # a heavy single: more reps at that weight can't be done yet
+        t_w = _round_to(best / (1 + lo / 30) * 0.95 - (bw if is_bw else 0), step, down=True)
+        t_r, rule = lo, f"lighter for {lo} reps, from your estimated 1RM ({best:.0f} kg)"
     elif reps >= hi:
         t_w = _round_to(w + step, step) if w % step == 0 else w + step
-        t_r, rule = lo, f"you hit {reps} reps at {w:g} kg: add {t_w - w:g} kg"
+        t_r, rule = lo, f"you hit {reps} reps at {w:g} kg: add {t_w - w:g} kg" if w or not is_bw else f"you hit {reps} reps at bodyweight: add {t_w:g} kg"
     elif reps < lo and len(sessions) > 1 and _top(sessions[1][1])[1] < lo and _top(sessions[1][1])[0] >= w:
         t_w, t_r, rule = _round_to(w * 0.9, step, down=True), lo, f"short of {lo} reps twice: back off 10 %"
     else:
@@ -1100,6 +1103,11 @@ def targets_for_exercises(exercises, days=120):
             ex["target"] = _target(key, hist[key], bw, ex["dose"])
     return exercises
 
+
+_t = _target("deadlift", [("2026-01-05", [(120.0, 2, 1), (140.0, 1, 1)])], 80)["target"]
+assert _t["weight_kg"] == 120 and _t["reps"] == 3                                        # never 3 reps at a one-rep best
+assert _score(1.99, [1, 2, 3, 4, 5]) == 39 and _score(2, [1, 2, 3, 4, 5]) == 40
+assert "bodyweight" in _target("dip", [("2026-01-05", [(0.0, 12, 3)])], 80)["rule"]
 
 # Self-checks: an 80 kg man under 40 is the reference; lighter / female / older lifters need less.
 _ref = {"sex": "male", "age": 30}

@@ -1,5 +1,5 @@
 @echo off
-rem Starts George Runs (http://localhost:5000). Output goes to george-runs.log in the project folder.
+rem Starts The Athlete Blueprint (http://localhost:5000). Output goes to george-runs.log in the project folder.
 cd /d "%~dp0.."
 set PYTHONUTF8=1
 set PYTHONIOENCODING=utf-8

@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{# Weight, injuries and Garmin's fitness numbers. Sleep is on Today, daily health on Summary. #}
+{% block title %}Body, {{ app_name }}{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{{ url_for('static', filename='css/concepts/score_summary.css') }}" />{% endblock %}
+{% block head %}<script src="{{ url_for('static', filename='js/score_charts.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='js/score_body.js') }}" defer></script>{% endblock %}
+{% block body %}
+<main class="sr-main">
+  <section aria-label="Weight">
+    <div class="sr-head"><h1>Weight</h1><span id="boWhen"></span></div>
+    <div class="su-numbers" id="boWeight"><p class="muted">Loading your weight…</p></div>
+    <div class="su-charts wide" id="boChart"></div>
+    <div id="boPlan"></div>
+  </section>
+  <section aria-label="Injuries">
+    <div class="sr-head"><h1>Injuries</h1></div>
+    <div class="pn-grid" id="boInjuries"><p class="muted">Loading…</p></div>
+    <details class="sr-add" style="margin-top:14px"><summary>Add an injury or a niggle</summary>
+      <form onsubmit="boAdd(event)">
+        <label>Where <select name="body_part" required></select></label>
+        <label>Side <select name="side"><option value="">Neither</option><option>Left</option><option>Right</option><option>Both</option></select></label>
+        <label>Pain, 0 to 10 <input type="number" name="pain" min="0" max="10" value="3" required /></label>
+        <label>Notes <input name="notes" /></label><button class="sc-chip">Save</button> <p id="boMsg" role="alert"></p>
+      </form>
+    </details>
+  </section>
+  <section aria-label="Fitness">
+    <div class="sr-head"><h1>Fitness</h1><span>From Garmin</span></div>
+    <div class="su-numbers" id="boFit"><p class="muted">Loading…</p></div>
+    <div class="su-charts wide" id="boVo2"></div>
+  </section>
+</main>
+{% endblock %}

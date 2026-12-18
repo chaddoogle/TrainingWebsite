@@ -56,7 +56,7 @@ def _description(s):
     g = s.get("gym_time") or {}
     if g.get("why"):
         out += f"\nWhy this time: {g['why']}."
-    return out + "\n\nAdded by George Runs. Move or delete it freely — the app won't put it back."
+    return out + "\n\nAdded by The Athlete Blueprint. Move or delete it freely — the app won't put it back."
 
 
 def _load():

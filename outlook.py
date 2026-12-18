@@ -16,8 +16,11 @@ SCOPES = "Calendars.ReadWrite offline_access User.Read"
 
 
 def _scopes():
-    """SCOPES, plus Mail.Read when "Read my Trainline emails" is on (Settings → Away & trains)."""
-    return SCOPES + (" Mail.Read" if db.get_setting("outlook_mail", "0") == "1" else "")
+    """SCOPES, plus Mail.Read when "Read my Trainline emails" is on (Settings → Away & trains)
+    and any the sport plugin needs."""
+    import sports
+    return (SCOPES + (" Mail.Read" if db.get_setting("outlook_mail", "0") == "1" else "")
+            + sports.hook("outlook_scopes", default=""))
 # Times are read and written in local UK time so the calendar matches Outlook
 # (previously UTC, which put events an hour out during British Summer Time).
 LOCAL_TZ = "GMT Standard Time"  # Windows name for UK time (handles GMT/BST)
@@ -239,7 +242,17 @@ def _events_in_range(start_date_str, end_date_str):
         return copy.deepcopy(events)
 
 
+def _is_title_session(ev):
+    """Training outside the class calendars that the sport plugin knows by its title ("Muay Thai with Nim").
+    Never a run, an all-day event or one of the app's own events (e.g. "Eat now" reminders)."""
+    import sports
+    return (not ev.get("isAllDay") and not is_locked_calendar(ev["_calendar"]) and not is_run_event(ev)
+            and not (ev.get("subject") or "").startswith("✅") and not NOT_RUN_CATEGORIES & set(ev.get("categories") or [])
+            and sports.hook("is_title_session", ev.get("subject"), default=False))
+
+
 def _fetch_sources(sources, start_date_str, end_date_str):
+    import sports
     tokens = {}
     for acc, _ in sources:
         if acc["id"] not in tokens:
@@ -267,6 +280,8 @@ def _fetch_sources(sources, start_date_str, end_date_str):
             ev["_account"] = acc["display_name"] or acc["email"]
             ev["_account_id"] = acc["id"]
             ev["_calendar"] = cal["calendar_name"] if cal else ""
+            if _is_title_session(ev):
+                ev["_calendar"] = sports.get("TITLE_SESSIONS")
         return events
 
     all_events = []

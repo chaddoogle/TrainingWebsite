@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{# Score, Runs and shoes: every pair with its photo, then every run as a card, by month. Shoes come from shoes.js. #}
+{% block title %}Runs and shoes, {{ app_name }}{% endblock %}
+{% block styles %}{% endblock %}
+{% block head %}<script src="{{ url_for('static', filename='js/shoes.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='js/score_runs.js') }}" defer></script>{% endblock %}
+{% block body %}
+<main class="sr-main">
+  <section id="shoesCard" aria-label="Shoes">
+    <div class="sr-head">
+      <h1>Shoes</h1>
+      <label><input type="checkbox" id="shoesShowRetired" onchange="renderShoes()"> Show retired</label>
+      <button class="sc-link shoes-sync-btn" onclick="syncShoes(false)" title="Only runs since you last did this. A few seconds.">Update from new runs</button>
+      <button class="sc-link shoes-sync-btn" onclick="syncShoes(true)" title="Every past run, and fixes Garmin to match Strava. Can take a few minutes.">Recheck every run</button>
+    </div>
+    <div id="shoesAdvice"></div>
+    <div id="shoesList" class="shoe-grid"><p class="muted">Loading your shoes…</p></div>
+    <div id="shoesNotice"></div>
+  </section>
+
+  <section aria-label="Runs">
+    <div class="sr-head">
+      <h1>Runs</h1>
+      <div class="sr-kinds" id="srKinds" role="group" aria-label="Kind of run"></div>
+      <input type="search" id="srSearch" placeholder="Search name, kind, month or shoe" aria-label="Search runs" oninput="srRender()" />
+    </div>
+    <details class="sr-add" id="srAdd">
+      <summary>Add a run by hand</summary>
+      <form onsubmit="srAdd(event)">
+        <label>Name <input name="name" value="Morning Run" required /></label>
+        <label>Date <input type="date" name="date" required /></label>
+        <label>Start <input type="time" name="start_time" /></label>
+        <label>Distance, km <input type="number" name="distance_km" step="0.01" min="0.1" required /></label>
+        <label>Time <input name="duration" placeholder="25:30" pattern="(\d+:)?\d+:\d{2}" title="Minutes and seconds, like 25:30, or 1:45:00" required /></label>
+        <label>Climb, m <input type="number" name="elevation_m" min="0" /></label>
+        <button class="sc-chip">Save run</button>
+        <p class="warn" id="srAddMsg" role="alert"></p>
+      </form>
+    </details>
+    <div id="activityList"><p class="muted">Loading your runs…</p></div>
+  </section>
+</main>
+{% endblock %}

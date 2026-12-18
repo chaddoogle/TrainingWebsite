@@ -44,7 +44,7 @@ async function syncGarminActivities() {
   try {
     const res = await fetch('/api/garmin/sync/activities', {method: 'POST'});
     const data = await res.json();
-    if (data.ok) { btn.textContent = `✓ Added ${data.added} new runs`; btn.style.background = 'var(--success)'; }
+    if (data.ok) { btn.textContent = `Added ${data.added} new runs`; btn.style.background = 'var(--success)'; }
     else { btn.textContent = 'Error: ' + data.error; btn.style.background = 'var(--danger)'; }
   } catch(e) { btn.textContent = 'Sync failed'; btn.style.background = 'var(--danger)'; }
   setTimeout(() => { btn.disabled = false; btn.textContent = '⟳ Sync Runs'; btn.style.background = ''; }, 5000);
@@ -56,10 +56,10 @@ async function syncGarminWellness() {
   try {
     const res = await fetch('/api/garmin/sync/wellness', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({days: 30})});
     const data = await res.json();
-    if (data.ok) { btn.textContent = `✓ Synced ${data.added} days`; btn.style.background = 'var(--success)'; }
+    if (data.ok) { btn.textContent = `Synced ${data.added} days`; btn.style.background = 'var(--success)'; }
     else { btn.textContent = 'Error: ' + data.error; btn.style.background = 'var(--danger)'; }
   } catch(e) { btn.textContent = 'Sync failed'; btn.style.background = 'var(--danger)'; }
-  setTimeout(() => { btn.disabled = false; btn.textContent = '♥ Sync Wellness'; btn.style.background = ''; }, 5000);
+  setTimeout(() => { btn.disabled = false; btn.textContent = 'Sync Wellness'; btn.style.background = ''; }, 5000);
 }
 
 async function syncStrava() {
@@ -71,7 +71,7 @@ async function syncStrava() {
     const res = await fetch('/api/sync', {method: 'POST'});
     const data = await res.json();
     if (data.ok) {
-      btn.textContent = `✓ Added ${data.added} new activities`;
+      btn.textContent = `Added ${data.added} new activities`;
       btn.style.background = 'var(--success)';
     } else {
       btn.textContent = 'Error: ' + data.error;
@@ -204,7 +204,7 @@ function gymRender() {
       <div style="display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap;">
         <input class="gym-name" value="${grEsc(g.name)}" placeholder="Gym name" style="flex:1; min-width:10rem;">
         ${i === 0 ? '<span class="chip">default</span>' : `<button class="btn btn-ghost btn-sm" onclick="gymMove(${i})">Make default</button>`}
-        <button class="btn btn-ghost btn-sm" onclick="gymDelete(${i})" title="Remove">&#128465;</button>
+        <button class="btn btn-ghost btn-sm" onclick="gymDelete(${i})" >Remove</button>
       </div>
       <div class="gym-equip">${GR_EQUIP.map(([k, l]) => `<label class="kit-item"><input type="checkbox" value="${k}" ${g.equipment.includes(k) ? 'checked' : ''}> ${grEsc(l)}</label>`).join('')}</div>
     </div>`).join('');
@@ -260,7 +260,7 @@ async function awayLoad() {
       <strong>${grEsc(p.place)}</strong> <span>${grDate(p.start)} → ${grDate(p.end)}</span>
       <span class="muted" style="font-size:0.78rem;">${p.source === 'train' ? 'from your trains' : 'added by you'}</span>
       <span style="font-size:0.8rem;">· classes there: ${(r.class_calendars || []).map(c => `<label style="margin-left:0.3rem;"><input type="checkbox" ${(p.calendars || []).includes(c) ? 'checked' : ''} onchange="awayCalendars('${p.id}')" data-away-cal="${p.id}" value="${grEsc(c)}"> ${grEsc(c)}</label>`).join('')}</span>
-      <button class="btn btn-ghost btn-sm" onclick="awayRemove('${p.id}')" title="Remove">&#128465;</button></div>`).join('')
+      <button class="btn btn-ghost btn-sm" onclick="awayRemove('${p.id}')" >Remove</button></div>`).join('')
     : '<p class="muted" style="font-size:0.85rem; margin:0;">No away dates.</p>';
 }
 
@@ -338,7 +338,7 @@ function placeRender() {
     <input data-pl="name" data-i="${i}" value="${grEsc(p.name)}" placeholder="Name (Home, Gym…)" style="width:9rem;">
     <input data-pl="address" data-i="${i}" value="${grEsc(p.address)}" placeholder="Address or postcode" style="flex:1; min-width:14rem;">
     <input data-pl="words" data-i="${i}" value="${grEsc((p.words || []).join(', '))}" placeholder="Means this place (calendars, words)" style="flex:1; min-width:12rem;">
-    <button class="btn btn-ghost btn-sm" onclick="PLACES.splice(${i},1); placeRender()" title="Remove">&#128465;</button></div>`).join('');
+    <button class="btn btn-ghost btn-sm" onclick="PLACES.splice(${i},1); placeRender()" >Remove</button></div>`).join('');
 }
 function placeAdd() { placeCollect(); PLACES.push({name: '', address: '', words: []}); placeRender(); }
 function placeCollect() {

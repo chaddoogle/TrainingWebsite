@@ -540,7 +540,7 @@ def _base_suggestions():
             "effort": "Easy (5/10)",
             "description": (f"You've run {p['this_week_km']:.1f} km this week vs a usual ~{p['weekly_km']:.0f} km. "
                             f"An easy {km} km keeps you on track."),
-            "tips": ["Keep it fully easy — it's about volume, not speed"],
+            "tips": ["Easy pace throughout"],
             "steps": [ws.step("easy", ws.km(km), _fmt_range(*z["easy"]))],
             "basis": basis,
             "priority": 3,
@@ -675,7 +675,7 @@ def _variants(p, z, basis):
                ws.step("work", ws.km(prog_km / 3), T, label="Tempo")])
     add("Fartlek", "🟠", 40, easy_mid * 0.92, f"easy / {_fmt_pace(int_mid)}", 4,
         "40 minutes: 10 min easy, then 8 × (1 min fast / 1 min easy), then easy to finish.",
-        ["Fast = about 5K effort", "Great for fighters — it's like rounds"], 9, hard=True,
+        ["Fast = about 5K effort", "Same work and rest pattern as rounds"], 9, hard=True,
         steps=[ws.step("warm", "10 min", E), ws.step("work", "1 min", f"5K effort · {_fmt_pace(int_mid)}", label="Fast", reps=8, recovery="1 min easy"),
                ws.step("cool", "14 min", E)])
     add("Hill Repeats", "🟠", 40, easy_mid, "hard uphill effort", 4,

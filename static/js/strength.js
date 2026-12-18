@@ -218,7 +218,7 @@ function stTipHtml(g) {
     return tip;
   }
   document.addEventListener('mouseover', e => {
-    const t = e.target.closest && e.target.closest('#stBodies [data-group], #stGroups [data-group]');
+    const t = e.target.closest && e.target.closest('#stBodies [data-group], .ss-call[data-group]');
     if (!t || !stData) { if (tip) tip.style.display = 'none'; return; }
     const box = el(); box.innerHTML = stTipHtml(stData.groups[t.dataset.group]); box.style.display = 'block';
   });
@@ -226,7 +226,7 @@ function stTipHtml(g) {
     if (!tip || tip.style.display !== 'block') return;
     const w = tip.offsetWidth, h = tip.offsetHeight;
     let x = e.clientX + 14, y = e.clientY + 14;
-    if (x + w > innerWidth - 8) x = e.clientX - w - 14;
+    if (x + w > innerWidth - 8) x = Math.max(8, e.clientX - w - 14);
     if (y + h > innerHeight - 8) y = e.clientY - h - 14;
     tip.style.left = x + 'px'; tip.style.top = y + 'px';
   });

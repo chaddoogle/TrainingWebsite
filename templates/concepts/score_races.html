@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{# Races (with the sport plugin's events), predictions and pacing, personal bests, exams and revision. #}
+{% block title %}{{ events_title }}, {{ app_name }}{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{{ url_for('static', filename='css/concepts/score_summary.css') }}" />{% endblock %}
+{% block head %}<script src="{{ url_for('static', filename='js/score_charts.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='js/score_races.js') }}" defer></script>
+  {% for s in events_scripts %}<script src="{{ url_for('sport.static', filename=s) }}" defer></script>
+  {% endfor %}{% endblock %}
+{% block body %}
+<main class="sr-main">
+  <section aria-label="{{ events_title }}">
+    <div class="sr-head"><h1>{{ events_title }}</h1></div>
+    <div class="pn-grid" id="raEvents"><p class="muted">Loading…</p></div>
+    <details class="sr-add" style="margin-top:14px"><summary>Add {% if sport_event_types %}a race or {% for v, label, icon in sport_event_types %}{{ label|lower }}{% if not loop.last %} or {% endif %}{% endfor %}{% else %}a race{% endif %}</summary>
+      <form onsubmit="raAdd(event)" id="eventForm">
+        <label>Name <input id="evName" placeholder="London Marathon" required /></label>
+        <label>Date <input type="date" id="evDate" required /></label>
+        <label>Type <select id="evType"><option value="race">Race</option>{% for value, label, icon in sport_event_types %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></label>
+        {% if sport_event_fields %}{% include sport_event_fields %}{% endif %}{# the sport plugin's extra fields #}
+        <label>Priority, 1 to 10 <input type="number" id="evPriority" min="1" max="10" value="7" /></label>
+        <label>Notes <input id="evNotes" /></label>
+        <button class="sc-chip">Save</button> <p id="raAddMsg" role="alert"></p>
+      </form>
+    </details>
+  </section>
+  <section aria-label="Predictions" id="predictions">
+    <div class="sr-head"><h1>Predictions</h1><div class="sr-kinds" id="raDist" role="group" aria-label="Distance"></div></div>
+    <div class="su-numbers" id="raNow"><p class="muted">Loading your predictions…</p></div>
+    <div class="su-charts wide" id="raChart"></div>
+    <div class="pn-two" id="raMore"></div>
+    <div id="raPace"></div>
+  </section>
+  <section aria-label="Personal bests" id="pbs">
+    <div class="sr-head"><h1>Personal bests</h1><span id="raScan"></span></div>
+    <div class="pn tb-wrap" id="raPbs"><p class="muted">Loading…</p></div>
+  </section>
+  <section aria-label="Exams and revision" id="exams">
+    <div class="sr-head"><h1>Exams and revision</h1><span id="raTerm"></span></div>
+    <div class="pn-grid" id="raExams"></div>
+    <details class="sr-add" style="margin-top:14px"><summary>Add an exam</summary>
+      <form onsubmit="raExamAdd(event)">
+        <label>Course <input name="course" required /></label><label>Code <input name="code" /></label><label>Date <input type="date" name="date" required /></label>
+        <label>Time <input type="time" name="time" /></label><label>Place <input name="place" /></label><button class="sc-chip">Save</button> <p id="raExamMsg" role="alert"></p>
+      </form>
+    </details>
+  </section>
+</main>
+{% endblock %}

@@ -1,4 +1,4 @@
-/* Shared by the three concepts: reset, the sync bar and the concept switcher. Everything else is each concept's own. */
+/* Score's base: reset, the sync bar and the week calendar's layout. Colours and everything else are in score.css. */
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 html { color-scheme: dark; -webkit-text-size-adjust: 100%; }
 body { min-height: 100vh; -webkit-font-smoothing: antialiased; }
@@ -16,15 +16,8 @@ img, svg { display: block; }
 .sync-fill { height: 100%; width: 0; background: #fff; transition: width .4s; }
 .sync-label { padding: 6px 16px; }
 
-/* A thin strip above everything, only while the three are compared */
-.concept-switch { display: flex; gap: 18px; padding: 7px 20px; background: #000; border-bottom: 1px solid #222; font: 13px/1.3 system-ui, sans-serif; }
-.concept-switch a { color: #999; text-decoration: none; }
-.concept-switch a small { color: #666; margin-left: 4px; }
-.concept-switch a[aria-current] { color: #fff; text-decoration: underline; text-underline-offset: 3px; }
-@media (max-width: 760px) { .concept-switch small { display: none; } }
-
 /* Week calendar, laid out like Outlook: hour grid, a block per event in its category colour.
-   Each concept sets --cal-bg / --cal-line / --cal-ink / --cal-mute / --cal-now to match itself. */
+   score.css sets --cal-bg / --cal-line / --cal-ink / --cal-mute / --cal-now. */
 .cal { --done: #3aa8f5; --plan: #8a9bb3; --class: #f2626f; --kick: #3fcf98; --gym: #ae8cf8; --travel: #2fc8e0; --meal: #f0a23a; --study: #8d95f2; --race: #f3cd5a; --other: #9c9a93; }
 .cal-bar { display: flex; align-items: center; gap: 6px; margin-bottom: 10px; }
 .cal-bar b { margin-left: 10px; font-weight: 600; }
@@ -41,13 +34,14 @@ img, svg { display: block; }
 .cal-scroll { max-height: 560px; overflow-y: auto; scrollbar-gutter: stable; }
 .cal-body { position: relative; display: grid; grid-template-columns: 52px repeat(7, minmax(0, 1fr));
   background-image: repeating-linear-gradient(to bottom, var(--cal-line) 0 1px, transparent 1px 44px); }
-.cal-hours { position: relative; } .cal-hours span { position: absolute; right: 6px; transform: translateY(-50%); font-size: 11px; color: var(--cal-mute); }
+.cal-hours { position: relative; } .cal-hours span { position: absolute; right: 6px; transform: translateY(-50%); font-size: 11px; color: var(--cal-mute); background: var(--cal-bg); padding: 0 3px; }
 .cal-hours span:first-child { transform: none; }
 .cal-col { position: relative; border-left: 1px solid var(--cal-line); }
 .cal-col.is-today { background: color-mix(in srgb, var(--cal-now) 6%, transparent); }
 .cal-ev { position: absolute; overflow: hidden; display: flex; flex-direction: column; gap: 1px; padding: 2px 5px 2px 6px; text-align: left; font-size: 12px; line-height: 1.25;
   color: var(--cal-ink); background: color-mix(in srgb, var(--c, var(--other)) 26%, var(--cal-bg)); border-left: 3px solid var(--c, var(--other)); border-radius: 3px; }
 .cal-ev b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .cal-ev span { color: var(--cal-ink); opacity: .75; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cal-ev.is-short span { display: none; } .cal-ev.is-short b { line-height: 1.1; }
 .cal-ev:hover { background: color-mix(in srgb, var(--c, var(--other)) 40%, var(--cal-bg)); }
 .k-done { --c: var(--done); } .k-class { --c: var(--class); } .k-kick { --c: var(--kick); } .k-gym { --c: var(--gym); } .k-travel { --c: var(--travel); }
 .k-meal { --c: var(--meal); } .k-study { --c: var(--study); } .k-race { --c: var(--race); } .k-other { --c: var(--other); }

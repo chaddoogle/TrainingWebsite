@@ -1,4 +1,4 @@
-// Shared data and actions for the concept UIs (Score, Almanac, Console).
+// Score's shared data and actions.
 // Reads the same /api/* as the old pages; every write goes through one of the c* actions below.
 
 const C = {cache: {}};
@@ -36,10 +36,6 @@ const cWeek = iso => cGet('/api/week?start=' + cMonday(iso || cToday()));
 const cReadiness = () => cGet('/api/readiness');
 const cSuggest = date => cGet('/api/suggestions' + (date && date !== cToday() ? '?date=' + date : ''));
 
-function cScoreLevel(r) {
-  if (!r || r.score == null) return 'none';
-  return r.score >= (r.ready_at || 65) ? 'good' : r.score < (r.low_at || 45) ? 'low' : 'mid';
-}
 
 // Everything on one day as items with a time, sorted. Briefing items (today only) add timed calendar events.
 function cDayItems(d, today, brief) {
@@ -133,20 +129,12 @@ function cStepParts(steps) {
   return out;
 }
 
-// Small helper for buttons that run an action, then re-render
-async function cAct(btn, fn, after) {
-  const was = btn && btn.textContent;
-  if (btn) { btn.disabled = true; btn.textContent = '…'; }
-  try { await fn(); if (after) await after(); }
-  catch (e) { if (btn) { btn.disabled = false; btn.textContent = was; } alert(e.message); }
-}
-
 // The app's sentences use spaced em dashes ("Take it steadier today — HRV 74"); show them as a colon instead
 const cText = s => s == null ? '' : String(s).replace(/\s+—\s+/g, ': ');
 
 // ── The week calendar (Outlook's own events, laid out like Outlook) ──
-// cCalendar(el, {start, onPick(date)}): a Mon–Sun grid of hours with your Outlook events, done runs, classes
-// (went / missed), gym, trains, meals and study blocks; ‹ Today › move a week; clicking anything calls onPick(date).
+// cCalendar(el, {start, onPick(date, event), onDraw(events)}): a Mon–Sun grid of hours with your Outlook events, done runs, classes
+// (went / missed), gym, trains, meals and study blocks; ‹ Today › move a week; clicking anything calls onPick(date), with the event if it was one.
 const CAL = {h0: 6, h1: 23, px: 44};
 const cCalKind = (ev, kinds) => {
   const c = ev.categories || [], s = ev.subject || '';
@@ -160,14 +148,15 @@ const cCalKind = (ev, kinds) => {
   if (/^[🏁🥊]/u.test(s)) return 'race';
   return 'other';
 };
-async function cCalendar(el, opts = {}) {
-  const start = cMonday(opts.start || cToday()), today = cToday();
+// The week's events as {date, start, end, dur, title, kind, where, cal, state}; all-day ones have allDay and no times
+async function cWeekEvents(start) {
+  const today = cToday();
   const data = await cGet('/api/calendar/week?start=' + start);
   const kinds = data.session_kinds || {}, sess = data.sessions || {}, linked = new Set((data.activities || []).map(a => a.outlook_event_id).filter(Boolean));
-  const items = [], allDay = {};
+  const items = [];
   (data.events || []).forEach(ev => {
     const d = (ev.start.dateTime || ev.start.date || '').slice(0, 10), kind = cCalKind(ev, kinds);
-    if (ev.isAllDay) { (allDay[d] = allDay[d] || []).push({title: cText(cClean(ev.subject)), kind}); return; }
+    if (ev.isAllDay) { items.push({date: d, allDay: true, title: cText(cClean(ev.subject)), kind, where: cClean((ev.location || {}).displayName || ''), cal: ev._calendar}); return; }
     const done = linked.has(ev.id) || kind === 'done';
     if (d < today && kind === 'plan' && !done) return;   // a planned run that didn't happen just goes, as on the Calendar page
     const t = ev.start.dateTime.slice(11, 16), end = ev.end.dateTime.slice(11, 16), s = sess[ev.id] || {};
@@ -178,21 +167,29 @@ async function cCalendar(el, opts = {}) {
   });
   (data.activities || []).forEach(a => { if (a.outlook_event_id && (data.events || []).some(ev => ev.id === a.outlook_event_id) || !a.start_time) return;
     items.push({date: a.date, start: a.start_time.slice(0, 5), dur: Math.round(a.duration_sec / 60), title: `${a.name} · ${a.distance_km} km`, kind: 'done', where: ''}); });
+  return items.map((it, k) => ({...it, k}));
+}
+async function cCalendar(el, opts = {}) {
+  const start = cMonday(opts.start || cToday()), today = cToday();
+  el.calWeek = start;
+  const items = await cWeekEvents(start);
+  if (el.calWeek !== start) return;   // another week was asked for meanwhile
   const days = Array.from({length: 7}, (_, i) => cAdd(start, i)), H = (CAL.h1 - CAL.h0) * CAL.px;
   const y = t => (cMin(t) - CAL.h0 * 60) / 60 * CAL.px;
-  const col = d => { const its = cLanes(items.filter(i => i.date === d && cMin(i.start) >= CAL.h0 * 60 - 30));
+  const col = d => { const its = cLanes(items.filter(i => i.date === d && !i.allDay && cMin(i.start) >= CAL.h0 * 60 - 30));
     return `<div class="cal-col${d === today ? ' is-today' : ''}${d < today ? ' is-past' : ''}" data-date="${d}">
-      ${its.map(i => `<button class="cal-ev k-${i.kind}${i.state ? ' s-' + i.state : ''}" data-date="${d}" title="${grEsc(`${i.start}–${i.end || ''} ${i.title}${i.where ? ' · ' + i.where : ''}`)}"
+      ${its.map(i => `<button class="cal-ev k-${i.kind}${i.state ? ' s-' + i.state : ''}${i.dur / 60 * CAL.px < 36 ? ' is-short' : ''}" data-date="${d}" data-k="${i.k}" title="${grEsc(`${i.start}–${i.end || ''} ${i.title}${i.where ? ' · ' + i.where : ''}`)}"
         style="top:${Math.max(0, y(i.start))}px;height:${Math.max(18, i.dur / 60 * CAL.px - 2)}px;left:calc(${i.lane / i.lanes * 100}% + 2px);width:calc(${100 / i.lanes}% - 4px)">
         <b>${grEsc(i.title)}</b><span>${i.start}${i.where ? ' · ' + grEsc(i.where) : ''}${i.state === 'went' ? ' · went' : i.state === 'missed' ? " · didn't go" : ''}</span></button>`).join('')}
       ${d === today ? `<i class="cal-now" style="top:${y(cHM(cNowMin()))}px"></i>` : ''}</div>`; };
   el.innerHTML = `<div class="cal-bar"><button class="cal-nav" data-go="-7" aria-label="Previous week">‹</button><button class="cal-nav cal-today" data-go="0">Today</button>
       <button class="cal-nav" data-go="7" aria-label="Next week">›</button><b>${cFmt(start, {day: 'numeric', month: 'long'})} – ${cFmt(cAdd(start, 6), {day: 'numeric', month: 'long', year: 'numeric'})}</b></div>
     <div class="cal-grid"><div class="cal-head"><span></span>${days.map(d => `<button class="cal-day${d === today ? ' is-today' : ''}" data-date="${d}"><small>${cFmt(d, {weekday: 'short'})}</small>${cDate(d).getDate()}</button>`).join('')}</div>
-      <div class="cal-allday"><span>all day</span>${days.map(d => `<div>${(allDay[d] || []).map(a => `<button class="cal-ev k-${a.kind}" data-date="${d}"><b>${grEsc(a.title)}</b></button>`).join('')}</div>`).join('')}</div>
+      <div class="cal-allday"><span>all day</span>${days.map(d => `<div>${items.filter(i => i.allDay && i.date === d).map(a => `<button class="cal-ev k-${a.kind}" data-date="${d}" data-k="${a.k}"><b>${grEsc(a.title)}</b></button>`).join('')}</div>`).join('')}</div>
       <div class="cal-scroll"><div class="cal-body" style="height:${H}px"><div class="cal-hours">${Array.from({length: CAL.h1 - CAL.h0}, (_, k) => `<span style="top:${k * CAL.px}px">${String(CAL.h0 + k).padStart(2, '0')}:00</span>`).join('')}</div>
         ${days.map(col).join('')}</div></div></div>`;
   el.querySelectorAll('[data-go]').forEach(b => b.onclick = () => cCalendar(el, {...opts, start: +b.dataset.go ? cAdd(start, +b.dataset.go) : cToday()}));
-  el.querySelectorAll('[data-date]').forEach(b => b.addEventListener('click', ev => { ev.stopPropagation(); if (opts.onPick) opts.onPick(b.dataset.date); }));
+  el.querySelectorAll('[data-date]').forEach(b => b.addEventListener('click', ev => { ev.stopPropagation(); if (opts.onPick) opts.onPick(b.dataset.date, items[b.dataset.k]); }));
   const sc = el.querySelector('.cal-scroll'); sc.scrollTop = Math.max(0, y('06:40'));
+  if (opts.onDraw) opts.onDraw(items);
 }

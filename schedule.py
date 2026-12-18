@@ -82,6 +82,7 @@ def projected_sessions(start, end):
     out = []
     import outlook
     import away
+    import sports
     for s in _load_series():
         kind = db.session_kind_for(s.get("calendar"))
         if not kind or outlook.is_run_title(s.get("subject")):
@@ -100,7 +101,7 @@ def projected_sessions(start, end):
     # One-off classes in your class calendars too (e.g. a London timetable added for a trip)
     try:
         seen = {(x["date"], x["time"], x["calendar"]) for x in out}
-        tracked = {c["calendar_name"] for c in db.get_tracked_session_calendars()}
+        tracked = {c["calendar_name"] for c in db.get_tracked_session_calendars()} | {sports.get("TITLE_SESSIONS")}
         for ev in outlook.get_events_in_range(start.isoformat(), end.isoformat()):
             cal, st_ = ev.get("_calendar") or "", (ev.get("start") or {}).get("dateTime") or ""
             if ev.get("isAllDay") or cal not in tracked or outlook.is_run_title(ev.get("subject")) or not st_:

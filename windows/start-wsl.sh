@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs George Runs inside WSL (http://localhost:5000). Started at Windows login by the
+# Runs The Athlete Blueprint inside WSL (http://localhost:5000). Started at Windows login by the
 # "George Runs (WSL).vbs" file that install-startup-wsl.sh puts in the Startup folder.
 # Runs in the foreground on purpose: the hidden wsl.exe that started it keeps WSL alive.
 cd "$(dirname "$0")/.." || exit 1

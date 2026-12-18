@@ -1,65 +1,25 @@
-<!DOCTYPE html>
-{# Score: the whole app as one timeline (past ← today → race). After rune.energy: one heavy statement with a single
-   highlighted phrase, line drawings with values written on them, and a week list where only today is lit. #}
-<html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="color-scheme" content="dark" />
-  <title>{{ app_name }}</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;700;800&display=swap" />
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/concepts/base.css') }}" />
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/concepts/score.css') }}" />
-  <script src="{{ url_for('static', filename='js/common.js') }}"></script>
-  <script src="{{ url_for('static', filename='js/core.js') }}"></script>
-  <script src="{{ url_for('static', filename='js/score.js') }}" defer></script>
-</head>
-<body>
-{% include "concepts/_switch.html" %}
-<header class="sc-top">
-  <a class="sc-logo" href="/v/score">{{ app_name }}</a>
-  <span class="sc-clock" id="scClock"></span>
-  <nav class="sc-tools"><button onclick="grSync()">Sync</button><a href="/settings">Settings</a></nav>
-</header>
-
-<main>
-  <section class="sc-hero">
-    <h1 class="sc-statement" id="scStatement">Reading your day…</h1>
-    <p class="sc-advice" id="scAdvice"></p>
-    <p class="sc-parts" id="scParts"></p>
-    <div class="sc-todo" id="scTodo"></div>
-  </section>
-
-  <section class="sc-score-wrap" aria-label="Timeline">
-    <div class="sc-score-bar">
-      <h2>The last 3 months and the plan to race day</h2>
-      <div class="sc-zoom" role="group" aria-label="Zoom"><button data-z="weeks" class="on">Weeks</button><button data-z="season">Season</button></div>
-    </div>
-    <div class="sc-score">
+{% extends "base.html" %}
+{# Score: the whole app on one time axis (past ← today → race). The chosen day stays open on the left with its sessions
+   and actions; the week calendar and the timeline under it, on the right, choose the day. #}
+{% block title %}{{ app_name }}{% endblock %}
+{% block styles %}{% endblock %}
+{% block head %}<script src="{{ url_for('static', filename='js/score.js') }}" defer></script>
+  {% for s in sport_score_scripts %}<script src="{{ url_for('sport.static', filename=s) }}" defer></script>
+  {% endfor %}{% endblock %}
+{% block body %}
+<main class="sc-main">
+  <aside class="sc-side"><div class="sc-dayview" id="scDay" aria-label="Chosen day"><h1>Loading…</h1></div></aside>
+  <div class="sc-time">
+    <section class="sc-week" aria-label="Your calendar">
+      <div class="sc-heads" data-lights><div class="wk" id="scWk"></div><section class="nt" id="scNight" aria-label="Sleep"></section></div>
+      <div class="cal" id="scCal"></div></section>
+    <section class="sc-chart" aria-label="Timeline">
       <div class="sc-lanes" id="scLaneNames"></div>
-      <div class="sc-scroll" id="scScroll"><svg id="scSvg" role="img" aria-label="Training timeline"></svg></div>
+      <div class="sc-scroll" id="scScroll"><svg id="scSvg" role="img" aria-label="Runs, classes, sleep, heart rate variability and marathon prediction by day"></svg></div>
       <div class="sc-tip" id="scTip" hidden></div>
-    </div>
-    <p class="sc-hint">Point at a day to read it, click to open it.</p>
-  </section>
-
-  <section class="sc-week">
-    <h2>Your calendar</h2>
-    <div class="cal" id="scCal"></div>
-  </section>
-
-  <footer class="sc-more">
-    <a href="/progress?tab=predictions">Race predictions and pacing</a><a href="/progress?tab=pbs">Personal bests</a><a href="/progress?tab=review">Weekly reviews</a>
-    <a href="/progress?tab=analysis">Heart rate zones and form</a><a href="/train">Every run and your shoes</a><a href="/train?tab=strength">Strength log</a>
-    {% for href, label in sport_nav %}<a href="{{ href }}">{{ label }}</a>{% endfor %}<a href="/plan">Calendar and races</a><a href="/body">Weight and injuries</a>
-  </footer>
+    </section>
+  </div>
 </main>
-
-<aside class="sc-inspector" id="scInspector" aria-hidden="true">
-  <button class="sc-close" onclick="scClose()" aria-label="Close">×</button>
-  <div id="scInspectorBody"></div>
-</aside>
-</body>
-</html>
+<div class="sc-tip sc-evtip" id="scEvTip" hidden></div>
+<div class="sc-note" id="scNote" hidden></div>
+{% endblock %}

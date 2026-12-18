@@ -1,9 +1,7 @@
-{%- set needs_charts = request.path in ('/', '/train', '/progress', '/body') or request.path.startswith('/run/') -%}
-{%- set fonts = {'wakeout': 'Plus+Jakarta+Sans:wght@400;600;800', 'rune': 'Archivo:wght@400;600;800',
-                 'groundhog': 'Space+Grotesk:wght@400;500;700', 'nodeops': 'Inter:wght@400;600;800',
-                 't72t': 'Manrope:wght@400;600;800'} -%}
 <!DOCTYPE html>
-<html lang="en" data-theme="dark" data-look="{{ ui_style }}">
+{# Every page's frame: header, footer and styles. Pages either fill "body" (Score's own) or "content" (Settings, a run, a sport
+   plugin's section.html page), which also gets pages.css. #}
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -11,59 +9,29 @@
   <title>{% block title %}{{ app_name }}{% endblock %}</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family={{ fonts.get(ui_style, fonts.nodeops) }}&display=swap" />
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/shell.css') }}" />
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/look/' ~ ui_style ~ '.css') }}" />
-  {% if needs_charts %}<link rel="preconnect" href="https://cdn.jsdelivr.net" />{% endif %}
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;500;600;700&display=swap" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/concepts/base.css') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/concepts/score.css') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/concepts/score_runs.css') }}" />
+  {% block styles %}<link rel="stylesheet" href="{{ url_for('static', filename='css/concepts/pages.css') }}" />{% endblock %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/concepts/blueprint.css') }}" />
   <script src="{{ url_for('static', filename='js/common.js') }}"></script>
-  <script src="{{ url_for('static', filename='js/shell.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='js/core.js') }}"></script>
+  {% block head %}{% endblock %}
 </head>
-<body class="group-{{ nav_group or 'none' }}">
-
-{# Five places, Sync and Settings. On a phone the five become a bottom tab bar. #}
-<nav class="navbar">
-  <a href="/" class="nav-brand" aria-label="{{ app_name }} home">
-    <span class="brand-mark" aria-hidden="true"></span>
-    <span class="brand-name">{{ brand_first }}{% if brand_first and not brand_last.startswith('.') %} {% endif %}<span>{{ brand_last }}</span></span>
-  </a>
-  <ul class="nav-links">
-    {% for key, href, label, icon in [
-        ('today', '/', 'Today', 'M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z'),
-        ('plan', '/plan', 'Plan', 'M4 6h16v14H4zM4 10h16M9 3v4M15 3v4'),
-        ('train', '/train', 'Train', 'M4 18l5-6 4 3 7-9M15 6h5v5'),
-        ('progress', '/progress', 'Progress', 'M5 20V11M12 20V4M19 20v-6'),
-        ('body', '/body', 'Body', 'M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z')] %}
-    <li><a href="{{ href }}" class="nav-link{% if nav_group == key %} active{% endif %}"{% if nav_group == key %} aria-current="page"{% endif %}>
-      <svg class="nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ icon }}"/></svg><span>{{ label }}</span></a></li>
-    {% endfor %}
-  </ul>
-  <div class="nav-tools">
-    {% include "panels/_sync.html" %}
-    <a href="/settings" class="nav-settings{% if nav_group == 'settings' %} active{% endif %}" aria-label="Settings" title="Settings">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM19.4 13a7.6 7.6 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.4 7.4 0 0 0-1.7-1L15 3.4h-4L10.7 6a7.4 7.4 0 0 0-1.7 1l-2.4-1-2 3.4L6.6 11a7.6 7.6 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7.4 7.4 0 0 0 1.7 1l.3 2.6h4l.3-2.6a7.4 7.4 0 0 0 1.7-1l2.4 1 2-3.4z"/></svg>
-    </a>
-  </div>
-</nav>
-
-<main class="page-container">
-  {% with messages = get_flashed_messages(with_categories=true) %}
-    {% if messages %}
-      <div class="flash-container">
-        {% for category, message in messages %}
-          <div class="flash flash-{{ category }}">{{ message }}</div>
-        {% endfor %}
-      </div>
-    {% endif %}
-  {% endwith %}
-
+<body>
+<header class="sc-top">
+  <a class="sc-logo" href="/">{{ app_name }}</a>
+  <nav>{% for href, label in [('/', 'Today'), ('/summary', 'Summary'), ('/runs', 'Runs and shoes'), ('/strength', 'Strength')] + sport_nav + [('/races', 'Races'), ('/reviews', 'Weekly reviews'), ('/body', 'Body'), ('/settings', 'Settings')] %}<a href="{{ href }}"{% if request.path == href or (href == '/runs' and request.path.startswith('/run/')) %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}</nav>
+  <span class="sc-tools"><span class="sync-split"><button onclick="grSync()">Sync</button></span></span>
+</header>
+<div class="sq-lights" aria-hidden="true"></div>
+<script src="{{ url_for('static', filename='js/score_lights.js') }}" defer></script>
+{% block body %}<main class="sr-main pg">
+  {% for category, message in get_flashed_messages(with_categories=true) %}<p class="pg-flash is-{{ category }}" role="status">{{ message }}</p>{% endfor %}
   {% block content %}{% endblock %}
-</main>
-
-{# Chart.js only on pages that draw charts, at the end of <body> so it never blocks the first paint #}
-{% if needs_charts %}
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
-{% endif %}
+</main>{% endblock %}
+<footer class="sc-sheet"><dl>{% for k, v in sheet() %}<div><dt>{{ k }}</dt><dd>{{ v }}</dd></div>{% endfor %}</dl></footer>
 {% block scripts %}{% endblock %}
 </body>
 </html>

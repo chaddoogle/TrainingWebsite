@@ -1,69 +1,44 @@
 {% extends "base.html" %}
-{% block title %}{{ act.name }} — {{ app_name }}{% endblock %}
+{% block title %}{{ act.name }}, {{ app_name }}{% endblock %}
+{% block styles %}<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/concepts/score_summary.css') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/concepts/pages.css') }}" />{% endblock %}
 
 {% block content %}
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-<div class="page-header">
-  <div>
-    <a href="/running" class="muted" style="font-size:0.85rem;">&larr; Runs</a>
-    <div class="run-title-row"><h1 class="page-title" id="runTitle" data-run-id="{{ act.id }}">{{ act.name }}</h1>
-      <button class="btn btn-ghost btn-sm" onclick="renameRun()" title="Rename on Strava and Garmin">&#9998; Rename</button></div>
-    <div id="renameRow" style="display:none; gap:0.4rem; align-items:center; margin:0.3rem 0;">
-      <input id="renameInput" style="min-width:18rem;" onkeydown="if (event.key === 'Enter') saveRunName(); if (event.key === 'Escape') renameRun(false)">
-      <button class="btn btn-primary btn-sm" onclick="saveRunName()">Save on Strava &amp; Garmin</button>
-      <button class="btn btn-ghost btn-sm" onclick="renameRun(false)">Cancel</button>
-      <span class="muted" id="renameMsg" style="font-size:0.82rem;"></span>
-    </div>
-    {% if act.run_kind %}<p class="run-kind-line"><span class="kind-badge kind-{{ act.run_kind }}">{{ {'quality': 'Quality', 'speed': 'Speed', 'easy': 'Easy', 'junk': '⚠ Junk run'}[act.run_kind] }}{% if act.run_type and act.run_kind == 'quality' %} · {{ {'vo2': 'VO2 max', 'threshold': 'Threshold', 'tempo': 'Tempo'}[act.run_type] }}{% endif %}</span>
-      <span class="muted">{{ act.run_kind_why }}</span></p>{% endif %}
-    <p class="page-subtitle" id="runSub"></p>
-  </div>
-  <div style="display:flex; gap:0.5rem; align-items:center;">
-    <span class="muted" id="runSource" style="font-size:0.8rem;"></span>
-    <button class="btn btn-secondary btn-sm" onclick="loadRun(true)" title="Fetch again from Strava / Garmin">&#8635; Refresh</button>
-  </div>
+<a href="/runs" class="run-back">All runs</a>
+<div class="sr-head"><h1 id="runTitle" data-run-id="{{ act.id }}">{{ act.name }}</h1>
+  <div class="sr-kinds"><button onclick="renameRun()">Rename</button><button onclick="editRun()">Correct this run</button><button onclick="loadRun(true)">Read it again from <span id="runSource" style="color:inherit">Strava</span></button></div></div>
+<div id="renameRow" class="pn-form" hidden>
+  <input id="renameInput" aria-label="Name" style="min-width:18rem" onkeydown="if (event.key === 'Enter') saveRunName(); if (event.key === 'Escape') renameRun(false)">
+  <button class="sc-chip" onclick="saveRunName()">Save on Strava and Garmin</button> <button class="sc-link" onclick="renameRun(false)">Cancel</button> <span id="renameMsg" role="alert"></span>
 </div>
+<form id="editRow" class="pn-form" onsubmit="saveRunEdit(event)" hidden>
+  <label>Date <input type="date" name="date" required></label><label>Started <input type="time" name="start_time"></label><label>Distance, km <input name="distance_km" inputmode="decimal" size="6" required></label>
+  <label>Time, h:mm:ss <input name="time" size="8" pattern="(\d+:)?\d{1,2}:\d{2}" required></label><label>Climb, m <input name="elevation_m" inputmode="decimal" size="5"></label>
+  <button class="sc-chip">Save here</button> <button type="button" class="sc-link" onclick="editRun(false)">Cancel</button> <span id="editMsg" role="alert"></span>
+</form>
+<p class="pn-note"><span id="runSub"></span>{% if act.run_kind %} {{ {'quality': 'Quality run', 'speed': 'Speed run', 'easy': 'Easy run', 'junk': 'Junk run'}[act.run_kind] }}{% if act.run_type and act.run_kind == 'quality' %} ({{ {'vo2': 'VO2 max', 'threshold': 'threshold', 'tempo': 'tempo'}[act.run_type] }}){% endif %}: {{ act.run_kind_why }}{% endif %}</p>
+<div id="runError" role="alert"></div>
 
-<div id="runError"></div>
-
-<section class="card">
-  <div id="runStats" class="run-stats"><div class="loading-text">Loading…</div></div>
-  <div id="runShoe"></div>
-</section>
-
-<div class="charts-grid run-top">
-  <section class="card" id="mapCard">
-    <h2 class="card-title">&#128506;&#65039; Route</h2>
-    <div id="runMap" class="run-map"><p class="muted">Loading…</p></div>
-  </section>
-  <section class="card">
-    <h2 class="card-title">&#127780;&#65039; Weather</h2>
-    <div id="runWeather"><p class="muted">Loading…</p></div>
-    <h2 class="card-title" style="margin-top:1.1rem;">&#127942; Best efforts</h2>
-    <div id="runEfforts"><p class="muted">Loading…</p></div>
-  </section>
+<div id="runStats" class="su-numbers fit" style="margin-top:16px"><p class="muted">Loading…</p></div>
+<div id="runShoe" style="margin-top:12px"></div>
+<div class="run-two">
+  <section class="card" id="mapCard" style="padding:0"><div id="runMap" class="run-map"></div></section>
+  <section class="card"><h2 class="card-title">Weather</h2><div id="runWeather"></div>
+    <h2 class="card-title" style="margin-top:20px">Best efforts</h2><div id="runEfforts"></div></section>
 </div>
-
-<section class="card" id="chartsCard">
-  <h2 class="card-title">Pace, heart rate &amp; elevation</h2>
-  <div class="run-chart"><canvas id="runChart"></canvas></div>
-</section>
-
-<div class="charts-grid">
-  <section class="card">
-    <div class="card-header-row"><h2 class="card-title" style="margin:0;">Splits</h2>
-      <div class="seg-toggle"><button class="btn btn-ghost btn-sm active" data-split="auto" onclick="showSplits('auto')" title="Where your pace actually changed">Auto</button><button class="btn btn-ghost btn-sm" data-split="km" onclick="showSplits('km')">Per km</button></div></div>
-    <div id="runSplits"><p class="muted">Loading…</p></div>
-  </section>
-  <section class="card">
-    <h2 class="card-title">Laps</h2>
-    <div id="runLaps"><p class="muted">Loading…</p></div>
-  </section>
+<div class="su-charts wide" id="runCharts"></div>
+<div class="run-two even">
+  <section class="card"><div class="card-header-row sr-head" style="border:0;margin:0;padding:0"><h2 class="card-title">Splits</h2>
+      <div class="sr-kinds seg-toggle"><button data-split="auto" onclick="showSplits('auto')">By pace</button><button data-split="km" onclick="showSplits('km')">Every km</button></div></div>
+    <div id="runSplits" class="tb-wrap"></div></section>
+  <section class="card"><h2 class="card-title">Laps</h2><div id="runLaps" class="tb-wrap"></div></section>
 </div>
 {% endblock %}
 
 {% block scripts %}
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="{{ url_for('static', filename='js/score_charts.js') }}"></script>
 <script src="{{ url_for('static', filename='js/shoes.js') }}"></script>
 <script src="{{ url_for('static', filename='js/run.js') }}"></script>
 {% endblock %}

@@ -1,36 +1,12 @@
 {% extends "base.html" %}
-{% block title %}{{ title }} — {{ app_name }}{% endblock %}
-
+{# A sport plugin's page: panels from templates/panels/<key>.html, with tabs if there are several (?tab=<key> opens one; common.js). #}
+{% block title %}{{ title }}, {{ app_name }}{% endblock %}
 {% block content %}
-{# One top-level section (Calendar, Running, Martial arts, Strength, Events): its tabs are
-   panels from templates/panels/<key>.html; common.js switches them (?tab=<key> opens one). #}
-<header class="page-header">
-  <div class="page-heading">
-    <h1 class="page-title">{{ title }}</h1>
-    {% if subtitle %}<p class="page-subtitle">{{ subtitle }}</p>{% endif %}
-  </div>
-  {# Train's tabs plus the sport plugin's pages, which sit under Train too #}
-  {% set links = sport_nav if nav_group == 'train' else [] %}
-  {% if tabs|length > 1 or links %}
-  <div class="tab-switcher page-tabs" role="tablist">
-    {% if request.path in ('/train', '/plan', '/progress') %}
-    {% for key, label in tabs %}<button class="tab-btn{% if loop.first %} active{% endif %}" data-tab="{{ key }}">{{ label|safe }}</button>
-    {% endfor %}
-    {% else %}{# a sport page: Train's tabs are links back #}
-    <a class="tab-btn" href="/train">Runs</a><a class="tab-btn" href="/train?tab=strength">Strength</a>
-    {% endif %}
-    {% for href, label in links %}<a class="tab-btn{% if request.path == href %} active{% endif %}" href="{{ href }}">{{ label }}</a>{% endfor %}
-  </div>
-  {% endif %}
-</header>
-
+<div class="sr-head"><h1>{{ title }}</h1>{% if tabs|length > 1 %}<div class="sr-kinds page-tabs" role="tablist">{% for key, label in tabs %}<button class="tab-btn{% if loop.first %} active{% endif %}" data-tab="{{ key }}">{{ label|safe }}</button>{% endfor %}</div>{% endif %}</div>
 {% for key, label in tabs %}
-<div id="tab-{{ key }}" class="tab-panel"{% if not loop.first %} style="display:none;"{% endif %}>
-{% include "panels/" ~ key ~ ".html" %}
-</div><!-- /tab-{{ key }} -->
+<div id="tab-{{ key }}" class="tab-panel"{% if not loop.first %} style="display:none;"{% endif %}>{% include "panels/" ~ key ~ ".html" %}</div>
 {% endfor %}
 {% endblock %}
-
 {% block scripts %}
 {# "sport:x.js" = a file in the sport plugin's static/ folder #}
 {% for s in scripts %}<script src="{{ url_for('sport.static', filename=s[6:]) if s.startswith('sport:') else url_for('static', filename='js/' ~ s) }}"></script>

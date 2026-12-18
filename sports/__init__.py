@@ -20,7 +20,8 @@ A plugin is a package with any of these (all optional):
   RACE_TYPES          event types the running plan treats as a target race
   RUNS_PER_WEEK       default runs a week for the plan
   LOAD_LABEL          what the non-running load is called ("classes & gym")
-  TODAY_SCRIPTS       JS files (in the plugin's static/) loaded on the Today page
+  TODAY_SCRIPTS       (the old Today page's scripts; no longer loaded, use SCORE_SCRIPTS)
+  SCORE_SCRIPTS       JS files loaded on Today: scAddRow() adds a timeline row and a line to today
   EVENTS_SCRIPTS      JS files loaded on the Events page
   EVENT_FORM_TEMPLATE template with extra fields for the Add Event form
   EVENTS_TITLE / SYNC_LABEL / TIME_LABEL   wording on the Events tab, sync steps, review
@@ -36,11 +37,14 @@ A plugin is a package with any of these (all optional):
   after_garmin_sync() extra Garmin work after the runs sync; returns number added
   class_factor(kind)  how much a class of this kind counts vs a run (1.0 = same)
   classify_event(subject)  event type for an Outlook event title, or None
+  TITLE_SESSIONS / is_title_session(subject)  events outside the class calendars that are training because of
+                           their title; they get TITLE_SESSIONS as their calendar name
   club_run_kind(title)     {"quality": bool, "label", "intensity"} for a club run in a class calendar, or None.
                            "quality" = a quality session (uses a quality slot, a hard day); an
                            intensity alone (e.g. "speed") just counts in the 14-day mix
   fuelling_targets(day, targets)  replace a day's food targets (fuelling.targets: carbs/protein/kcal, plus optional
                       fibre_max_g, sodium_max_mg, water_l, cut, notes), or None to keep them
+  outlook_scopes()    extra Microsoft Graph permissions for the Outlook sign-in (" Mail.Send"), or ""
   MCP_TOOLS           extra read-only tools for mcp_server.py: [(name, description, input_schema_properties, fn(**args) -> str)]
   daily_loads(since)  {date: {"load", "minutes", "hard": [kinds]}} extra training load
   plan_week(monday, event, phase, blocked)  extra planned sessions for a week
@@ -109,5 +113,6 @@ def template_context():
         "sport_nav": get("NAV", []),
         "sport_event_types": get("EVENT_TYPES", []),
         "sport_today_scripts": get("TODAY_SCRIPTS", []),
+        "sport_score_scripts": get("SCORE_SCRIPTS", []),
         "sport_event_fields": get("EVENT_FORM_TEMPLATE"),
     }

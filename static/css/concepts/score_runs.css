@@ -1,0 +1,47 @@
+/* Score's page frame, headings and fields (every page but Today), then Runs and shoes. Colours and type come from score.css; runs and shoes sit on the same panel green as the day column. */
+.sr-main { padding: 32px var(--gut) 80px; } .sr-main > section + section { margin-top: 48px; }
+.muted { color: var(--mute); } .is-bad, .shoe-flag, .soon { color: var(--warn); }
+.sr-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 20px; margin-bottom: 14px; font-size: 14px; color: var(--mute); }
+.sr-head h1 { font-size: 25px; font-weight: 600; line-height: 1.2; color: var(--ink); margin-right: auto; }
+.sr-head .sc-link { color: var(--mute); } .sr-head .sc-link:hover, .sr-head label:hover { color: var(--ink); } .sr-head label { cursor: pointer; }
+input[type="checkbox"] { accent-color: var(--run); vertical-align: -2px; }
+.sr-main input:not([type="checkbox"], [type="color"], [type="file"]), .sr-main select { background: var(--bg); border: 1px solid var(--edge); border-radius: 3px; padding: 5px 8px; }
+.sr-main .btn { display: inline-block; padding: 4px 10px; border: 1px solid var(--edge); border-radius: 3px; cursor: pointer; color: var(--ink); } .sr-main .btn:hover { background: var(--hair); }
+
+/* Shoes: the photo leads */
+.shoe-notes { list-style: none; margin-bottom: 14px; }
+.shoe-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr)); gap: 10px; align-items: start; }
+.shoe-tile { background: var(--side); border-radius: 3px; padding: 14px 20px 14px 14px; border: 1px solid transparent; } .shoe-tile.is-picked { border-color: var(--ink); } .shoe-tile.is-retired { opacity: .6; }
+.shoe-top { display: flex; gap: 20px; align-items: center; } .shoe-main { flex: 1; min-width: 0; }
+.shoe-pic { flex: 0 0 170px; height: 132px; overflow: hidden; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.shoe-pic .shoe-photo { width: 168px !important; height: 168px !important; object-fit: contain; } .shoe-pic .shoe-photo:not([data-cut]) { height: 120px !important; border-radius: 3px; } .shoe-pic .shoe-icon { width: 120px; height: 75px; }
+.shoe-photo[data-cut] { filter: drop-shadow(0 0 10px color-mix(in srgb, var(--glow, var(--shoe-c1)) 45%, transparent)); }
+.shoe-nick { font-size: 20px; font-weight: 600; line-height: 1.2; } .shoe-model, .shoe-km, .shoe-wear { color: var(--mute); font-size: 14px; } .shoe-wear.soon { color: var(--warn); }
+.shoe-km { margin-top: 8px; } .shoe-km strong { color: var(--ink); font-size: 17px; font-weight: 600; } .shoe-km a { text-underline-offset: 3px; }
+.shoe-bar { height: 6px; background: var(--hair); margin: 6px 0 8px; } .shoe-bar div { height: 100%; background: var(--run); } .is-worn .shoe-bar div { background: var(--warn); }
+.shoe-edit { margin-top: 6px; font-size: 14px; } .shoe-edit summary, .sr-add summary { cursor: pointer; color: var(--mute); width: max-content; } .shoe-edit summary:hover, .sr-add summary:hover { color: var(--ink); }
+.shoe-fields { display: grid; gap: 12px; margin-top: 12px; } .shoe-field { display: grid; gap: 4px; color: var(--mute); } .shoe-field.inline { display: flex; align-items: center; gap: 6px; } .shoe-field-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+.shoe-field input[type="color"] { width: 34px; height: 26px; border: 1px solid var(--edge); background: none; }
+#shoesNotice .why-line { margin-top: 12px; } .shoe-issues .btn { margin-left: 10px; }
+
+/* Runs */
+.sr-kinds { display: flex; flex-wrap: wrap; gap: 4px 16px; } .sr-kinds button[aria-pressed="true"] { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; } .sr-kinds button:hover { color: var(--ink); } .sr-kinds span { font-size: 12.5px; font-variant-numeric: tabular-nums; }
+#srSearch { width: 290px; max-width: 100%; color: var(--ink); } #srSearch::placeholder { color: var(--mute); opacity: 1; }
+.sr-add { font-size: 14px; } .sr-add form { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; padding: 14px 0 4px; } .sr-add label { display: grid; gap: 4px; color: var(--mute); } .sr-add input { color: var(--ink); } .sr-add input[type="number"], .sr-add [name="duration"] { width: 110px; }
+.sr-month { margin-top: 26px; content-visibility: auto; contain-intrinsic-size: auto 480px; } .sr-month h2 { font-size: 17px; font-weight: 600; margin-bottom: 10px; } .sr-month h2 span { margin-left: 10px; font-size: 14px; font-weight: 400; color: var(--mute); }
+.sr-runs { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 10px; }
+.sr-run { display: flex; flex-direction: column; background: var(--side); border-radius: 3px; padding: 14px 16px 12px; min-width: 0; }
+.sr-run h3 { font-size: 16px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; } .sr-run h3 a { text-decoration: none; } .sr-run h3 a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.sr-when { display: flex; justify-content: space-between; gap: 10px; color: var(--mute); font-size: 14px; }
+.kind-quality .sr-kind { color: var(--run); } .kind-junk .sr-kind { color: var(--warn); }
+.sr-run dl { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px 8px; margin: 12px 0; }
+.sr-run dt { font-size: 12.5px; color: var(--mute); line-height: 1.3; } .sr-run dd { font-size: 18px; font-weight: 600; line-height: 1.3; font-variant-numeric: tabular-nums; white-space: nowrap; } .sr-run dd small { font-size: 12.5px; font-weight: 400; color: var(--mute); }
+.run-shoe { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 2px 10px; align-items: center; min-height: 48px; margin-top: auto; padding-top: 8px; border-top: 1px solid var(--hair); font-size: 14px; }
+.run-shoe-icon { grid-row: 1; } .run-shoe-icon .shoe-photo { width: 48px !important; height: 48px !important; object-fit: contain; margin: -6px 0; filter: none; } .run-shoe-icon .shoe-icon { width: 40px; opacity: .6; }
+.sr-main .run-shoe-select { width: 100%; background: var(--side); border-color: transparent; color: var(--mute); padding: 3px 4px; } .sr-main .run-shoe-select:hover, .sr-main .run-shoe-select:focus { border-color: var(--edge); color: var(--ink); }
+.run-shoe-msg { grid-column: 2; font-size: 13px; } .run-shoe-msg:empty { display: none; }
+
+@media (max-width: 760px) {
+  .sr-main { padding: 20px var(--gut) 60px; } .sr-head h1 { width: 100%; } #srSearch { width: 100%; font-size: 16px; }
+  .shoe-top { gap: 14px; } .shoe-pic { flex-basis: 116px; height: 100px; } .shoe-pic .shoe-photo { width: 116px !important; height: 116px !important; }
+}

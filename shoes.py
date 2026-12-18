@@ -709,7 +709,7 @@ def photo_from_url(shoe_id, url):
     url = (url or "").strip()
     if not re.match(r"^https?://", url):
         raise ValueError("Paste a link starting with http:// or https://")
-    r = requests.get(url, timeout=20, stream=True, headers={"User-Agent": "Mozilla/5.0 (George Runs shoe photo)"})
+    r = requests.get(url, timeout=20, stream=True, headers={"User-Agent": "Mozilla/5.0 (shoe photo)"})
     r.raise_for_status()
     ctype = r.headers.get("Content-Type", "")
     if "image/" not in ctype:

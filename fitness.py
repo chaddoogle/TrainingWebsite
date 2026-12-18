@@ -60,6 +60,23 @@ def _lt_pace(speed):
     return None
 
 
+def _vo2_readings(c):
+    """{date: VO2 max} over the last year. Garmin only has a reading on days with a run it could judge,
+    so asking about today alone misses nearly all of them. 28 days per request, Garmin's limit."""
+    out, end = {}, date.today()
+    known = vo2_history()
+    back = 364 if len(known) < 10 else 56      # the whole year once, then only what's recent
+    while back > 0:
+        start = end - timedelta(days=27)
+        for r in c.connectapi(f"{c.garmin_connect_metrics_url}/{start}/{end}") or []:
+            g = r.get("generic") or {}
+            v = g.get("vo2MaxPreciseValue") or g.get("vo2MaxValue")
+            if v and g.get("calendarDate"):
+                out[g["calendarDate"]] = v
+        end, back = start - timedelta(days=1), back - 28
+    return out
+
+
 def sync():
     """Fetch everything Garmin has for today. Returns the stored snapshot."""
     import garmin
@@ -93,9 +110,9 @@ def sync():
         bal = _first(ts, "trainingBalanceFeedbackPhrase")
         if bal:
             snap["status"]["balance"] = bal.replace("_", " ").capitalize()
-    if not snap.get("vo2max"):
-        mm = grab("vo2max", lambda: c.get_max_metrics(today))
-        snap["vo2max"] = _first(mm, "vo2MaxPreciseValue", "vo2MaxValue")
+    hist = {**vo2_history(), **(grab("vo2max", lambda: _vo2_readings(c)) or {})}
+    if hist and not snap.get("vo2max"):
+        snap["vo2max"] = hist[max(hist)]
 
     hrv = grab("hrv", lambda: c.get_hrv_data(today))
     if hrv:
@@ -131,12 +148,7 @@ def sync():
         lh[today] = snap["lactate"]["pace"]
         cutoff = (date.today() - timedelta(days=400)).isoformat()
         db.set_setting("garmin_lt_history", json.dumps({k: v for k, v in sorted(lh.items()) if k >= cutoff}))
-    if snap.get("vo2max"):
-        try:
-            hist = json.loads(db.get_setting("garmin_vo2_history") or "{}")
-        except ValueError:
-            hist = {}
-        hist[today] = snap["vo2max"]
+    if hist:
         cutoff = (date.today() - timedelta(days=400)).isoformat()
         db.set_setting("garmin_vo2_history", json.dumps({k: v for k, v in sorted(hist.items()) if k >= cutoff}))
     return snap

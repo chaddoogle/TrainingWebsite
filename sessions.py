@@ -13,7 +13,7 @@ then computes smart attendance assumptions:
 
 import outlook
 import database as db
-from datetime import datetime
+from datetime import datetime, timedelta
 
 
 def _compute_recovery(rating, duration_min, factor=1.0):
@@ -62,6 +62,19 @@ def sync_sessions(days=90):
             fetched = list(pool.map(fetch, calendars))
     else:
         fetched = [fetch(cal) for cal in calendars]
+
+    # Training known by its title, in any other calendar (the sport plugin's TITLE_SESSIONS)
+    import sports
+    name = sports.get("TITLE_SESSIONS")
+    if name:
+        now = datetime.now()
+        try:
+            for ev in outlook.get_events_in_range((now - timedelta(days=days)).strftime("%Y-%m-%d"), (now + timedelta(days=1)).strftime("%Y-%m-%d")):
+                if ev["_calendar"] == name and ev["start"]["dateTime"][:16] <= now.strftime("%Y-%m-%dT%H:%M"):
+                    calendars.append({"account_id": ev["_account_id"], "calendar_id": "", "calendar_name": name})
+                    fetched.append([ev])
+        except Exception as e:
+            print(f"[sessions] sessions by title: {e}")
 
     for cal, events in zip(calendars, fetched):
         if events is None:

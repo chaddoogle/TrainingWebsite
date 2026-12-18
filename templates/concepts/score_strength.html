@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{# Score, Strength: what's next, what to lift, how strong you are, then the log. The figures and imports come from strength.js. #}
+{% block title %}Strength, {{ app_name }}{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{{ url_for('static', filename='css/concepts/score_strength.css') }}" />{% endblock %}
+{% block head %}<script src="{{ url_for('static', filename='js/strength.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='js/score_strength.js') }}" defer></script>{% endblock %}
+{% block body %}
+<main class="sr-main">
+  <section aria-label="Next sessions">
+    <div class="sr-head"><h1>Next sessions</h1></div>
+    <div class="ss-next" id="ssNext"><p class="muted">Loading your plan…</p></div>
+  </section>
+  <section aria-label="Targets">
+    <div class="sr-head"><h1>Next session targets</h1></div>
+    <div class="ss-targets" id="ssTargets"><p class="muted">Loading your lifts…</p></div>
+    <details class="ss-how"><summary>Target rule</summary><p>Same weight and one more rep each session up to the top of the rep range, then the smallest weight increase at the bottom of the range. Below the range twice in a row: 10% less.</p></details>
+  </section>
+  <section aria-label="Strength levels">
+    <div class="sr-head"><h1>Strength levels</h1><span id="ssOverall"></span></div>
+    <div class="ss-both ss-panel">
+      <div class="ss-lifts" id="ssLifts"></div>
+      <div class="ss-body"><ol class="ss-calls" id="ssFront"></ol><div class="st-bodies" id="stBodies"></div><ol class="ss-calls" id="ssBack"></ol><svg class="ss-lines" id="ssLines" aria-hidden="true"></svg></div>
+    </div>
+    <details class="ss-how"><summary>Rating method</summary><p>Your best set from the last 120 days is turned into a one-rep max and compared with standards for your bodyweight. Machines, cables and dumbbells differ between gyms, so those are a rough guide and count half as much. Muscles rated mostly from them are drawn faded.</p></details>
+  </section>
+  <section aria-label="Log">
+    <div class="sr-head"><h1>Log</h1><span id="ssSource"></span></div>
+    <details class="sr-add"><summary>Add a set by hand</summary>
+      <form onsubmit="ssAdd(event)">
+        <label>Lift <select name="lift" onchange="ssLift(this)"></select></label>
+        <label><span id="ssKg">Weight, kg</span> <input type="number" name="weight_kg" step="0.5" min="0" /></label>
+        <label>Reps <input type="number" name="reps" min="1" max="50" required /></label>
+        <label>Sets <input type="number" name="sets" min="1" max="20" value="1" required /></label>
+        <label>Date <input type="date" name="date" required /></label>
+        <button class="sc-chip">Save set</button>
+        <p id="ssAddMsg" role="status"></p>
+      </form>
+    </details>
+    <details class="sr-add"><summary>Import from Notes, Hevy or Strong</summary>
+      <div class="ss-import">
+        <label>Paste a workout note <textarea id="stPaste" rows="7" placeholder="Squat 100kg 3x5"></textarea></label>
+        <div class="ss-fields"><label>Your name in shared notes <input id="stPerson" /></label><label>Date for lines without one <input type="date" id="stDate" /></label></div>
+        <div class="ss-fields"><button class="sc-chip" onclick="ssImport(() => stImport(true))">Preview</button><button class="sc-chip" onclick="ssImport(() => stImport(false))">Import</button></div>
+        <label>Or choose a CSV file exported from Hevy or Strong <input type="file" id="stCsv" accept=".csv,text/csv" onchange="ssImport(() => stUploadCsv(this))" /></label>
+        <p id="stImportMsg" role="status"></p><div id="stPreview"></div>
+      </div>
+    </details>
+    <div class="ss-log" id="ssLog"></div>
+  </section>
+</main>
+{% endblock %}

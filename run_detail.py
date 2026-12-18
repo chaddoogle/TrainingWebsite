@@ -14,6 +14,7 @@ sync, or a bigger batch from the "Scan history" button). pbs() returns the board
 """
 
 import json
+import math
 import time
 from datetime import date, datetime, timedelta
 
@@ -350,14 +351,24 @@ def recent_best(names=("5K", "10K", "Half-Marathon"), days=84):
     return out
 
 
-def five_k_trend():
-    """Your fastest 5K inside each run, oldest first (for the 5K chart)."""
+def vdot(metres, sec):
+    """Daniels' VDOT: one score for a performance at any distance (higher = better)."""
+    t = sec / 60
+    v = metres / t
+    return ((-4.6 + 0.182258 * v + 0.000104 * v * v)
+            / (0.8 + 0.1894393 * math.exp(-0.012778 * t) + 0.2989558 * math.exp(-0.1932605 * t)))
+
+
+def best_run():
+    """Your best performance for its distance: the 5 km or longer stretch, run without stopping the clock, with the
+    highest VDOT. Whole-run times aren't used: an interval session's leaves out the rests."""
     conn = db.get_db()
     rows = [dict(r) for r in conn.execute(
-        """SELECT b.date, b.elapsed_sec AS time_5k_sec, a.name FROM best_efforts b
-           JOIN activities a ON a.id = b.activity_id WHERE b.name = '5K' ORDER BY b.date""")]
+        """SELECT b.activity_id AS id, b.name AS distance, b.distance_m, b.elapsed_sec, b.date, a.name
+           FROM best_efforts b JOIN activities a ON a.id = b.activity_id
+           WHERE b.distance_m >= 4990 AND b.elapsed_sec > 0""")]
     conn.close()
-    return rows
+    return max(rows, key=lambda r: vdot(r["distance_m"], r["elapsed_sec"]), default=None)
 
 
 # ── Auto splits: where the pace actually changes ─────────────────────────────

@@ -37,11 +37,11 @@ import fitness
 import run_detail
 
 import traceback
-from datetime import date as _date_cls, timedelta
+from datetime import date as _date_cls, datetime as _datetime, timedelta
 from werkzeug.exceptions import HTTPException
 
 app = Flask(__name__)
-DEFAULT_APP_NAME = "My Runs"
+DEFAULT_APP_NAME = "The Athlete Blueprint"
 app.secret_key = config.SECRET_KEY
 # Static files are cached by the browser for a year; url_for adds ?v=<mtime>, so an
 # edited file gets a new URL and is fetched straight away.
@@ -173,16 +173,18 @@ def _nice_date(iso):
 def _brand():
     """App name shown in the nav and page titles (Settings → App name)."""
     name = db.get_setting("app_name", "") or DEFAULT_APP_NAME
-    first, _, last = name.rpartition(" ")
-    if not first and "." in name.strip(".") :          # "George.com" → George + gradient ".com"
-        first, last = name[:name.rindex(".")], name[name.rindex("."):]
-    path = request.path
-    group = ("plan" if path == "/plan" else "train" if path == "/train" or path.startswith("/run/")
-             or any(path == h for h, _ in sports.get("NAV", [])) else "progress" if path == "/progress"
-             else "body" if path == "/body" else "settings" if path == "/settings" else "today" if path == "/" else "")
-    return {"app_name": name, "brand_first": first, "brand_last": last, "nav_group": group,
-            # shortcut: UI_STYLE env picks one of the five looks while George compares them; hard-code the winner after
-            "ui_style": os.environ.get("UI_STYLE", "nodeops"), **sports.template_context()}
+    return {"app_name": name, "sheet": _sheet, **sports.template_context()}
+
+
+def _sheet():
+    """The table at the foot of every page: what's next and when the app last synced."""
+    rows, today = [], _date_cls.today()
+    for ev in sorted(db.get_events(include_past=False), key=lambda e: e["event_date"])[:2]:
+        rows.append((ev["name"], f"in {(_date_cls.fromisoformat(ev['event_date'][:10]) - today).days} days"))
+    marks = _marks()
+    if marks:
+        rows.append(("Last sync", _datetime.fromtimestamp(max(marks.values())).strftime("%a %-d %b, %H:%M")))
+    return rows + [("Today", f"{today:%a} {today.day} {today:%B %Y}")]
 
 
 # ── Page routes ────────────────────────────────────────────────────────────────
@@ -196,93 +198,59 @@ def _sync_events():
 
 @app.route("/")
 def dashboard():
-    """Today: sessions to log, readiness + today's suggestion, this week."""
+    """Today: the chosen day, last night, the week calendar and the timeline."""
     _sync_events()
-    return render_template(
-        "dashboard.html",
-        connected=strava.is_connected(),
-        athlete_name=db.get_setting("athlete_name", ""),
-    )
+    return render_template("concepts/score.html")
 
 
-# ── Top-level sections (templates/section.html + templates/panels/<tab>.html) ──
-# Five places: Today (/), Plan, Train, Progress, Body; the sport plugin's pages (NAV) sit under Train.
-PROGRESS_TABS = [("overview", "Overview"), ("predictions", "Predictions"), ("pbs", "PBs"),
-                 ("review", "Weekly review"), ("analysis", "Analysis")]
-RUN_SCRIPTS = ["app.js", "dashboard.js", "review.js", "pbs.js", "predictions.js", "activities.js", "shoes.js", "analysis.js"]
+@app.route("/summary")
+def summary_page():
+    return render_template("concepts/score_summary.html")
 
 
-@app.route("/body")
-def body():
-    """Weight, injuries, sleep and Garmin health on one page."""
-    return render_template("body.html", garmin_connected=garmin.is_connected())
-
-
-@app.route("/plan")
-def plan_page():
-    """What's coming: the week / calendar, then races, fights and exams."""
-    _sync_events()
-    connected = outlook.is_connected()
-    return render_template("section.html", title="Plan", tabs=[("calendar", "Week & calendar"), ("events", sports.get("EVENTS_TITLE", "Races") + " & exams")],
-                           outlook_connected=connected, upcoming_events=db.get_events(include_past=False),
-                           scripts=["training.js"] + (["training-calendar.js"] if connected else []) + ["events.js", "uni.js"]
-                           + ["sport:" + s for s in sports.get("EVENTS_SCRIPTS", [])])
-
-
-@app.route("/train")
-def train_page():
-    """Log and look back: runs (+ shoes) and strength; the sport plugin's pages are linked beside them."""
-    return render_template("section.html", title="Train", tabs=[("runs", "Runs"), ("strength", "Strength")],
-                           scripts=["app.js", "dashboard.js", "activities.js", "shoes.js", "training.js", "strength.js"])
-
-
-@app.route("/progress")
-def progress_page():
-    """Am I getting better: overview, race predictions, PBs, weekly review, analysis."""
-    return render_template("section.html", title="Progress", tabs=PROGRESS_TABS, scripts=RUN_SCRIPTS)
-
-
-# Three concept UIs to compare (templates/concepts/<name>.html): by time, by record, by intent
-CONCEPTS = ("score", "almanac", "console")
-
-
-@app.route("/v/<name>")
-def concept_page(name):
-    if name not in CONCEPTS:
-        return redirect("/v/score")
-    marks = _marks()
-    def last(prefix):
-        ts = [v for k, v in marks.items() if k.startswith(prefix)]
-        return max(ts) if ts else None
-    # Hevy without the API still arrives through Strava (Hevy posts each workout there; sync step hevy_strava)
-    hevy_api = hevy.is_connected()
-    sources = [{"key": k, "name": n, "connected": c, "last": last(p), "via": v} for k, n, c, p, v in [
-        ("strava", "Strava", strava.is_connected(), "strava_", ""), ("garmin", "Garmin", garmin.is_connected(), "garmin_", ""),
-        ("outlook", "Outlook", outlook.is_connected(), "outlook_", ""),
-        ("hevy" if hevy_api else "strava", "Hevy", hevy_api or strava.is_connected(), "hevy", "" if hevy_api else "via Strava")]]
-    return render_template(f"concepts/{name}.html", concept=name, garmin_connected=garmin.is_connected(), sources=sources)
-
-
-# Old addresses → their new home (links in the scripts and bookmarks keep working)
-@app.route("/calendar")
-def calendar():
-    return redirect("/plan")
-
-
-@app.route("/events")
-def events_page():
-    return redirect("/plan?tab=events")
+@app.route("/runs")
+def runs_page():
+    return render_template("concepts/score_runs.html")
 
 
 @app.route("/strength")
 def strength_page():
-    return redirect("/train?tab=strength")
+    return render_template("concepts/score_strength.html")
 
 
-@app.route("/running")
-def running():
-    tab = request.args.get("tab", "runs")
-    return redirect("/train" if tab == "runs" else f"/progress?tab={tab}")
+@app.route("/races")
+def races_page():
+    """Races (and the plugin's events), predictions and pacing, personal bests, exams."""
+    _sync_events()
+    return render_template("concepts/score_races.html", events_title=sports.get("EVENTS_TITLE", "Races"),
+                           events_scripts=sports.get("EVENTS_SCRIPTS", []))
+
+
+@app.route("/reviews")
+def reviews_page():
+    """Week by week, then heart-rate zones and running form."""
+    return render_template("concepts/score_reviews.html")
+
+
+@app.route("/body")
+def body():
+    """Weight, injuries and Garmin's fitness numbers (sleep and daily health are on Today and Summary)."""
+    return render_template("concepts/score_body.html")
+
+
+# Old addresses → their new home (bookmarks and the sport plugins' links keep working)
+OLD_PAGES = {"/calendar": "/", "/plan": "/", "/events": "/races", "/train": "/runs", "/running": "/runs", "/progress": "/summary",
+             "/v/score": "/", "/v/score/runs": "/runs", "/v/score/summary": "/summary", "/v/score/strength": "/strength"}
+OLD_TABS = {"events": "/races", "predictions": "/races#predictions", "pbs": "/races#pbs", "review": "/reviews", "analysis": "/reviews#zones",
+            "strength": "/strength", "overview": "/summary", "runs": "/runs"}
+
+
+def _old_page():
+    return redirect(OLD_TABS.get(request.args.get("tab"), OLD_PAGES[request.path]))
+
+
+for _path in OLD_PAGES:
+    app.add_url_rule(_path, "old" + _path.replace("/", "_"), _old_page)
 
 
 @app.route("/api/review")
@@ -498,7 +466,7 @@ def api_activities():
 def run_page(activity_id):
     act = db.get_activity(activity_id)
     if not act:
-        return redirect(url_for("running"))
+        return redirect(url_for("runs_page"))
     intensity.annotate([act])
     return render_template("run.html", act=act)
 
@@ -725,8 +693,10 @@ def api_stats():
         "chart_type": chart_type,
         "monthly": db.get_monthly_stats(6),
         "pace_trend": db.get_pace_trend(min(days, 90)),
-        "prs": db.get_personal_records(),
-        "fiveK_trend": run_detail.five_k_trend() or db.get_5k_times(),
+        "longest_run": db.get_longest_run(),
+        "best_run": run_detail.best_run(),
+        # highest rated for your bodyweight, all time; only lifts with an established standard (not machines)
+        "best_lift": next((x for x in strength.ratings(36500)["lifts"] if x["standard"] and "score" in x), None),
     })
 
 
@@ -785,13 +755,13 @@ def api_training_summary():
         today = date.today()
         days_away = (date.fromisoformat(ev["event_date"]) - today).days
         if days_away <= 7:
-            advice = "Focus on rest and final sharpening — you're almost there."
+            advice = "Race week: rest and short, light sessions."
         elif days_away <= 21:
-            advice = "Peak phase — keep quality sessions in but protect recovery."
+            advice = "Peak phase: keep the quality sessions, add no volume."
         elif days_away <= 56:
-            advice = "Build specific fitness progressively over the coming weeks."
+            advice = "Build phase."
         else:
-            advice = "Good base-building phase — prioritise consistency over intensity."
+            advice = "Base phase."
         parts.append(
             f"Top priority: '{ev['name']}' ({ev['event_type']}) in {days_away} day{'s' if days_away != 1 else ''}. {advice}"
         )
@@ -825,6 +795,13 @@ def api_garmin_sync_wellness():
 def api_garmin_wellness():
     days = int(request.args.get("days", 30))
     return jsonify({"wellness": db.get_wellness(days)})
+
+
+@app.route("/api/garmin/night")
+def api_garmin_night():
+    """One night's sleep stages, heart rate and HRV (drawn behind the day on Score)."""
+    day = _date_cls.fromisoformat(request.args.get("date") or _date_cls.today().isoformat()).isoformat()
+    return jsonify({"ok": True, "date": day, "night": garmin.night(day)})
 
 
 @app.route("/api/suggestions")

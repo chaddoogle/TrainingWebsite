@@ -170,22 +170,6 @@ def sync_wellness(days=None):
         days = 30 if full else 3
     client = _get_client()
     today = date.today()
-    end_str = today.isoformat()
-    start_str = (today - timedelta(days=days - 1)).isoformat()
-
-    # Body battery: fetch whole range in one call
-    bb_by_date = {}
-    try:
-        bb_data = client.get_body_battery(start_str, end_str)
-        for entry in (bb_data or []):
-            # entry may be {"date": "...", "charged": 85} or similar
-            d = str(entry.get("date") or "")[:10]
-            val = entry.get("charged") or entry.get("value")
-            if d and val is not None:
-                bb_by_date[d] = max(bb_by_date.get(d, 0), int(val))
-    except Exception:
-        pass
-
     added = 0
     for i in range(days):
         d = (today - timedelta(days=i)).isoformat()
@@ -194,7 +178,9 @@ def sync_wellness(days=None):
         try:
             stats = client.get_stats(d)
             row["steps"] = stats.get("totalSteps")
-            row["avg_stress"] = stats.get("averageStressLevel")
+            stress = stats.get("averageStressLevel")
+            row["avg_stress"] = stress if stress is not None and stress >= 0 else None     # -1 / -2 = not measured
+            row["body_battery_high"] = stats.get("bodyBatteryHighestValue")                # not "charged": that's the gain
             if not row.get("resting_hr"):
                 row["resting_hr"] = stats.get("restingHeartRate")
         except Exception:
@@ -234,13 +220,53 @@ def sync_wellness(days=None):
         except Exception:
             pass
 
-        row["body_battery_high"] = bb_by_date.get(d)
         if db.upsert_wellness(row):
             added += 1
 
     if days >= 30:
         db.set_setting("garmin_wellness_full_at", str(_t.time()))
     return added
+
+
+STAGES = {0: "deep", 1: "light", 2: "rem", 3: "awake"}
+NIGHT_TTL = 1800      # last night can still change (a late sync), so today's is asked for again after this
+
+
+def _parse_night(raw):
+    """Garmin's sleep data → {start, end, stages: [[start, end, kind]], hr: [[time, bpm]], hrv: [[time, ms]]}, times in
+    local clock time as epoch ms (read them as UTC), or {} when there's no night."""
+    dto = (raw or {}).get("dailySleepDTO") or {}
+    start, end = dto.get("sleepStartTimestampGMT"), dto.get("sleepEndTimestampGMT")
+    if not start or not end or end <= start:
+        return {}
+    shift = (dto.get("sleepStartTimestampLocal") or start) - start
+    ms = lambda t: t if isinstance(t, (int, float)) else datetime.fromisoformat(t.rstrip("Z") + "+00:00").timestamp() * 1000
+    points = lambda key: [[int(ms(p["startGMT"]) + shift), p["value"]] for p in raw.get(key) or []
+                          if p.get("value") and start <= ms(p["startGMT"]) <= end]
+    stages = [[int(max(ms(x["startGMT"]), start) + shift), int(min(ms(x["endGMT"]), end) + shift), STAGES[int(x["activityLevel"])]]
+              for x in raw.get("sleepLevels") or [] if int(x.get("activityLevel", -1)) in STAGES and ms(x["endGMT"]) > start and ms(x["startGMT"]) < end]
+    return {"start": start + shift, "end": end + shift, "stages": stages, "hr": points("sleepHeartRate"), "hrv": points("hrvData")} if stages else {}
+
+
+def night(day):
+    """The night you woke up from on `day` (YYYY-MM-DD), minute by minute. Read from Garmin once, then kept."""
+    import compute_lock
+    conn = db.get_db()
+    conn.execute("CREATE TABLE IF NOT EXISTS garmin_nights (date TEXT PRIMARY KEY, data TEXT NOT NULL, fetched_at REAL NOT NULL)")
+    row = conn.execute("SELECT data, fetched_at FROM garmin_nights WHERE date = ?", (day,)).fetchone()
+    conn.close()
+    now, today = datetime.now().timestamp(), date.today().isoformat()
+    if day > today or not is_connected():
+        return {}
+    if row and (day < today and row["fetched_at"] > (datetime.fromisoformat(day) + timedelta(days=2)).timestamp() or now - row["fetched_at"] < NIGHT_TTL):
+        return json.loads(row["data"])
+    with compute_lock.released():
+        data = _parse_night(_get_client().get_sleep_data(day))
+    conn = db.get_db()
+    conn.execute("INSERT OR REPLACE INTO garmin_nights (date, data, fetched_at) VALUES (?, ?, ?)", (day, json.dumps(data), now))
+    conn.commit()
+    conn.close()
+    return data
 
 
 def sync_weight(days=120):
