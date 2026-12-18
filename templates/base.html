@@ -22,8 +22,8 @@
 <body>
 <header class="sc-top">
   <a class="sc-logo" href="/">{{ app_name }}</a>
-  <nav>{% for href, label in [('/', 'Today'), ('/summary', 'Summary'), ('/runs', 'Runs and shoes'), ('/strength', 'Strength')] + sport_nav + [('/races', 'Races'), ('/reviews', 'Weekly reviews'), ('/body', 'Body'), ('/settings', 'Settings')] %}<a href="{{ href }}"{% if request.path == href or (href == '/runs' and request.path.startswith('/run/')) %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}</nav>
-  <span class="sc-tools"><span class="sync-split"><button onclick="grSync()">Sync</button></span></span>
+  <nav>{% for href, label in [('/', 'Today'), ('/runs', 'Running'), ('/strength', 'Strength')] + sport_nav + [('/health', 'Health'), ('/events', 'Events'), ('/reviews', 'Weekly review')] %}<a href="{{ href }}"{% if request.path == href or (href == '/runs' and request.path.startswith('/run/')) %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}</nav>
+  <span class="sc-tools"><a href="/settings"{% if request.path == '/settings' %} aria-current="page"{% endif %}>Settings</a><span class="sync-split"><button onclick="grSync()">Sync</button></span></span>
 </header>
 <div class="sq-lights" aria-hidden="true"></div>
 <script src="{{ url_for('static', filename='js/score_lights.js') }}" defer></script>

@@ -11,8 +11,9 @@ function sqLight() {
   const inset = parseFloat(getComputedStyle(document.body).backgroundPositionX) || 0, across = y1 - y0 < 300 || Math.random() < .5;
   const line = (a, b, off) => { const i = Math.ceil((a - off) / SQ.step), j = Math.floor((b - off) / SQ.step); return (i + Math.floor(Math.random() * (j - i + 1))) * SQ.step + off; };
   const at = across ? line(y0 + scrollY, y1 + scrollY, 24) : line(x0, x1, inset), from = across ? x0 - 144 : y0 + scrollY - 144, to = across ? x1 : y1 + scrollY;
-  const pos = v => across ? `translate(${v}px, ${at}px)` : `translate(${at + 1}px, ${v}px) rotate(90deg)`, el = document.createElement('i');
-  el.style.cssText = `--c:${SQ.colours[SQ.n++ % 3]};transform-origin:0 0`;
+  const d = devicePixelRatio || 1, thick = Math.max(1, Math.round(d)) / d;   // whole screen pixels, or it blinks at zooms under 100 %
+  const pos = v => across ? `translate(${v}px, ${Math.round(at * d) / d}px)` : `translate(${Math.round(at * d) / d + thick}px, ${v}px) rotate(90deg)`, el = document.createElement('i');
+  el.style.cssText = `--c:${SQ.colours[SQ.n++ % 3]};height:${thick}px;transform-origin:0 0`;
   SQ.box.append(el);
   el.animate([{transform: pos(from), opacity: 0}, {opacity: .9, offset: .15}, {opacity: .9, offset: .8}, {transform: pos(to), opacity: 0}], {duration: (to - from) / .17, easing: 'linear'}).onfinish = () => el.remove();
 }

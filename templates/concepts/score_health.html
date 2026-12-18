@@ -1,18 +1,25 @@
 {% extends "base.html" %}
-{# Weight, injuries and Garmin's fitness numbers. Sleep is on Today, daily health on Summary. #}
-{% block title %}Body, {{ app_name }}{% endblock %}
+{# Daily health from Garmin, weight, injuries and Garmin's fitness numbers. One night in full is on Today. #}
+{% block title %}Health, {{ app_name }}{% endblock %}
 {% block styles %}<link rel="stylesheet" href="{{ url_for('static', filename='css/concepts/score_summary.css') }}" />{% endblock %}
 {% block head %}<script src="{{ url_for('static', filename='js/score_charts.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='js/score_summary.js') }}" defer></script>
   <script src="{{ url_for('static', filename='js/score_body.js') }}" defer></script>{% endblock %}
 {% block body %}
 <main class="sr-main">
-  <section aria-label="Weight">
+  <nav class="sr-jump" aria-label="On this page"><a href="#daily">Daily health</a><a href="#weight">Weight</a><a href="#injuries">Injuries</a><a href="#fitness">Fitness</a></nav>
+  <section aria-label="Daily health" id="daily">
+    <div class="sr-head"><h1>Daily health</h1><div class="sr-kinds" id="suSpan" role="group" aria-label="How far back"></div></div>
+    <div class="su-numbers" id="suHealth"><p class="muted">Loading your health…</p></div>
+    <div class="su-charts" id="suHealthCharts"></div>
+  </section>
+  <section aria-label="Weight" id="weight">
     <div class="sr-head"><h1>Weight</h1><span id="boWhen"></span></div>
     <div class="su-numbers" id="boWeight"><p class="muted">Loading your weight…</p></div>
     <div class="su-charts wide" id="boChart"></div>
     <div id="boPlan"></div>
   </section>
-  <section aria-label="Injuries">
+  <section aria-label="Injuries" id="injuries">
     <div class="sr-head"><h1>Injuries</h1></div>
     <div class="pn-grid" id="boInjuries"><p class="muted">Loading…</p></div>
     <details class="sr-add" style="margin-top:14px"><summary>Add an injury or a niggle</summary>
@@ -24,7 +31,7 @@
       </form>
     </details>
   </section>
-  <section aria-label="Fitness">
+  <section aria-label="Fitness" id="fitness">
     <div class="sr-head"><h1>Fitness</h1><span>From Garmin</span></div>
     <div class="su-numbers" id="boFit"><p class="muted">Loading…</p></div>
     <div class="su-charts wide" id="boVo2"></div>

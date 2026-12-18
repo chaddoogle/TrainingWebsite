@@ -203,13 +203,9 @@ def dashboard():
     return render_template("concepts/score.html")
 
 
-@app.route("/summary")
-def summary_page():
-    return render_template("concepts/score_summary.html")
-
-
 @app.route("/runs")
 def runs_page():
+    """Runs, shoes, personal bests, predictions and pacing, heart-rate zones, running form."""
     return render_template("concepts/score_runs.html")
 
 
@@ -218,31 +214,31 @@ def strength_page():
     return render_template("concepts/score_strength.html")
 
 
-@app.route("/races")
-def races_page():
-    """Races (and the plugin's events), predictions and pacing, personal bests, exams."""
+@app.route("/events")
+def events_page():
+    """Races (and the plugin's events), exams and revision."""
     _sync_events()
-    return render_template("concepts/score_races.html", events_title=sports.get("EVENTS_TITLE", "Races"),
+    return render_template("concepts/score_events.html", events_title=sports.get("EVENTS_TITLE", "Races"),
                            events_scripts=sports.get("EVENTS_SCRIPTS", []))
 
 
 @app.route("/reviews")
 def reviews_page():
-    """Week by week, then heart-rate zones and running form."""
+    """One week in full, training over the last 12 weeks, every week in a table."""
     return render_template("concepts/score_reviews.html")
 
 
-@app.route("/body")
-def body():
-    """Weight, injuries and Garmin's fitness numbers (sleep and daily health are on Today and Summary)."""
-    return render_template("concepts/score_body.html")
+@app.route("/health")
+def health_page():
+    """Daily health, weight, injuries and Garmin's fitness numbers (one night in full is on Today)."""
+    return render_template("concepts/score_health.html")
 
 
 # Old addresses → their new home (bookmarks and the sport plugins' links keep working)
-OLD_PAGES = {"/calendar": "/", "/plan": "/", "/events": "/races", "/train": "/runs", "/running": "/runs", "/progress": "/summary",
-             "/v/score": "/", "/v/score/runs": "/runs", "/v/score/summary": "/summary", "/v/score/strength": "/strength"}
-OLD_TABS = {"events": "/races", "predictions": "/races#predictions", "pbs": "/races#pbs", "review": "/reviews", "analysis": "/reviews#zones",
-            "strength": "/strength", "overview": "/summary", "runs": "/runs"}
+OLD_PAGES = {"/calendar": "/", "/plan": "/", "/train": "/runs", "/running": "/runs", "/races": "/events", "/summary": "/health", "/body": "/health",
+             "/progress": "/reviews", "/v/score": "/", "/v/score/runs": "/runs", "/v/score/summary": "/health", "/v/score/strength": "/strength"}
+OLD_TABS = {"events": "/events", "predictions": "/runs#predictions", "pbs": "/runs#pbs", "review": "/reviews", "analysis": "/runs#zones",
+            "strength": "/strength", "overview": "/reviews", "runs": "/runs"}
 
 
 def _old_page():

@@ -1,4 +1,4 @@
-// Score → Races: what's coming, what you could run now and the pacing for it, personal bests, then exams.
+// Events (races and the plugin's events, exams) and, on Running, personal bests, predictions and pacing.
 
 const raE = s => grEsc(cText(s)), raId = id => document.getElementById(id), raTime = s => s ? grDuration(s) : 'None';
 const raAway = d => { const n = cDays(cToday(), d); return n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : n < 21 ? `In ${n} days` : `In ${Math.round(n / 7)} weeks`; };
@@ -10,18 +10,18 @@ async function raEvents() {
   const kinds = Object.fromEntries([...raId('evType').options].map(o => [o.value, o.text]));
   box.innerHTML = [...r.events].sort((a, b) => a.event_date < b.event_date ? -1 : 1).map(ev => `<article class="pn"><p class="ss-when"><span class="muted">${cFmt(ev.event_date, {weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'})}</span></p>
       <h2>${raE(cClean(ev.name))}</h2><p class="su-val">${raAway(ev.event_date)}</p><p class="pn-note">${kinds[ev.event_type] || raE(ev.event_type)}, priority ${ev.priority} of 10${ev.notes ? `. ${raE(ev.notes)}` : ''}</p>
-      ${ev.event_type === 'race' ? `<form class="pn-form" onsubmit="raGoal(event, ${ev.id})"><label>Goal time, h:mm <input name="goal_time" value="${raE((ev.goal_time || '').replace(/:00$/, ''))}" placeholder="None" size="8" pattern="\\d{1,2}:\\d{2}(:\\d{2})?" title="Hours and minutes, like 3:36"></label><button class="sc-chip">Save goal</button></form>`
-        : ev.target_weight_kg ? `<p class="pn-note" style="margin-top:10px">Weigh in at ${ev.target_weight_kg} kg. <a href="/body">Weight plan</a></p>` : ''}
+      ${ev.event_type === 'race' ? `<form class="pn-form" onsubmit="raGoal(event, ${ev.id})"><label>Goal time, h:mm <input name="goal_time" value="${raE((ev.goal_time || '').replace(/:00$/, ''))}" placeholder="None" size="8" pattern="\\d{1,2}:\\d{2}(:\\d{2})?" title="Hours and minutes, like 3:36"></label><button class="sc-chip">Save goal</button></form><p class="pn-note" style="margin-top:10px"><a href="/runs#predictions">Prediction and pacing</a></p>`
+        : ev.target_weight_kg ? `<p class="pn-note" style="margin-top:10px">Weigh in at ${ev.target_weight_kg} kg. <a href="/health#weight">Weight plan</a></p>` : ''}
       <div class="pn-links"><button class="sc-link" onclick="raDelete(this, ${ev.id})">Delete</button><span class="warn" role="alert"></span></div></article>`).join('') || '<p class="muted">Nothing coming up.</p>';
 }
 const raLine = b => b.closest('.pn').querySelector('[role="alert"]');
-function raGoal(ev, id) { ev.preventDefault(); const b = ev.submitter; return suSave(b, raLine(b), () => cSend(`/api/events/${id}/goal`, {goal_time: ev.target.goal_time.value}), () => Promise.all([raEvents(), raPredict()])); }
+function raGoal(ev, id) { ev.preventDefault(); const b = ev.submitter; return suSave(b, raLine(b), () => cSend(`/api/events/${id}/goal`, {goal_time: ev.target.goal_time.value}), raEvents); }
 function raDelete(b, id) { if (suSure(b, 'Delete it, and from Outlook')) suSave(b, raLine(b), () => cSend('/api/events/' + id, null, 'DELETE'), raEvents); }
 function raAdd(ev) {
   ev.preventDefault();
   const v = id => raId(id).value.trim(), type = v('evType');
   const notes = typeof grSportEventNotes === 'function' ? grSportEventNotes(type, v('evNotes')) : v('evNotes');   // the sport plugin's extra fields
-  suSave(ev.submitter, raId('raAddMsg'), () => cSend('/api/events', {name: v('evName'), event_date: v('evDate'), event_type: type, priority: +v('evPriority') || 7, notes}), async () => { ev.target.reset(); await Promise.all([raEvents(), raPredict()]); });
+  suSave(ev.submitter, raId('raAddMsg'), () => cSend('/api/events', {name: v('evName'), event_date: v('evDate'), event_type: type, priority: +v('evPriority') || 7, notes}), async () => { ev.target.reset(); await raEvents(); });
 }
 
 // ── Predictions ──
@@ -95,5 +95,4 @@ function raTopic(c) { suSave(c, raLine(c), () => cSend('/api/uni/topic', {course
 function raExamAdd(ev) { ev.preventDefault(); const f = Object.fromEntries(new FormData(ev.target)); suSave(ev.submitter, raId('raExamMsg'), () => cSend('/api/uni/exams', f), async () => { ev.target.reset(); await raExams(); }); }
 function raExamDelete(b, id) { if (suSure(b, 'Delete it')) suSave(b, raLine(b), () => cSend('/api/uni/exams/' + id, null, 'DELETE'), raExams); }
 
-function grRefresh() { cBust(); raEvents(); raPredict(); raPbs(); raExams(); }
-Promise.all([raEvents(), raPredict(), raPbs(), raExams()]).then(() => { const at = location.hash && document.querySelector(location.hash); if (at) at.scrollIntoView(); });
+cPage(['raEvents', raEvents], ['raPbs', raPbs], ['raNow', raPredict], ['raExams', raExams]);

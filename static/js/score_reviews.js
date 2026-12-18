@@ -1,4 +1,4 @@
-// Score → Weekly reviews: one week in full, the rest in a table to pick it from, then zones and running form.
+// Weekly review: one week in full, the rest in a table to pick it from. On Running: heart rate zones and running form.
 
 const RV = {n: 12, i: 0}, rvE = s => grEsc(cText(s));
 async function rvLoad() {
@@ -50,5 +50,4 @@ async function anLoad() {
       key: s.change_pct == null ? '' : s.change_pct === 0 ? 'The same as 8 weeks ago' : `${s.change_pct > 0 ? 'Up' : 'Down'} ${Math.abs(s.change_pct)}% on 8 weeks ago`}; }), fw.map(w => w.week_start), 'by week');
   document.getElementById('anFormNotes').innerHTML = (f.notes || []).length ? `<div class="pn"><ul>${f.notes.map(x => `<li>${rvE(x)}</li>`).join('')}</ul></div>` : '';
 }
-function grRefresh() { cBust(); rvLoad(); anLoad(); }
-Promise.all([rvLoad(), anLoad()]).then(() => { const at = location.hash && document.querySelector(location.hash); if (at) at.scrollIntoView(); });
+cPage(['rvWeek', rvLoad], ['anMix', anLoad]);

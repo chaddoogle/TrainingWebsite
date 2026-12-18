@@ -1,4 +1,4 @@
-// Score → Summary: health, then training, each as a row of numbers over small charts.
+// Daily health (Health) and training so far (Weekly review), each as a row of numbers over small charts.
 // The charts in a group share their dates: point at one and all of them show that day (or week).
 
 // ── Health ──
@@ -42,8 +42,7 @@ async function suTraining() {
   if (!st.period || !rv.weeks) { box.innerHTML = '<p class="warn">Couldn\'t load your training. Reload the page to try again.</p>'; return; }
   const weeks = [...rv.weeks].reverse(), now = weeks[weeks.length - 1], p = st.period, L = st.longest_run, R = st.best_run, B = st.best_lift;
   const on = d => cFmt(d, {day: 'numeric', month: 'short', year: 'numeric'});
-  box.innerHTML = [['This week', `${now.km} km`, `${now.runs} run${now.runs === 1 ? '' : 's'}, ${now.sessions} session${now.sessions === 1 ? '' : 's'}`],
-    ['Last 30 days', `${p.period_km || 0} km`, `${p.run_count || 0} runs, ${p.avg_weekly_km || 0} km a week`], ['All runs', `${suInt(p.total_km || 0)} km`, ''],
+  box.innerHTML = [['Last 30 days', `${p.period_km || 0} km`, `${p.run_count || 0} runs, ${p.avg_weekly_km || 0} km a week`], ['All runs', `${suInt(p.total_km || 0)} km`, ''],
     ['Longest run', L && `${L.distance_km} km`, L ? `${L.name}, ${on(L.date)}` : '', L && `/run/${L.id}`],
     ['Best run', R && `${R.distance} in ${grDuration(R.elapsed_sec)}`, R ? `${R.name}, ${on(R.date)}` : '', R && `/run/${R.id}`],
     ['Best lift', B && grEsc(B.best_set), B ? `${B.name}, ${on(B.date)}` : '', '/strength']].map(suTile).join('');
@@ -54,5 +53,4 @@ async function suTraining() {
     {name: 'Time training a week', kind: 'bar', series: [{cls: 'su-plain', values: col(w => w.time.total_min / 60)}], fmt: suHrs, axis: v => v + 'h', units: 'hours', when}], weeks.map(w => w.week_start), '12 weeks');
 }
 
-function grRefresh() { cBust(); suHealth(); suTraining(); }
-suHealth(); suTraining();
+cPage(['suHealth', suHealth], ['suTraining', suTraining]);

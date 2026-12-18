@@ -44,5 +44,4 @@ async function boFit() {
   const days = boSpan(hist[0][0], hist[hist.length - 1][0]), by = Object.fromEntries(hist);
   suGroup('boVo2', [{name: 'VO2 max', kind: 'line', tight: 2, series: [{cls: '', values: days.map(x => by[x] ?? null)}], fmt: v => v.toFixed(1), axis: v => v, when: suDate, key: 'Maximum oxygen use, estimated by Garmin from your runs'}], days, 'the last year');
 }
-function grRefresh() { cBust(); boWeight(); boInjuries(); boFit(); }
-boWeight(); boInjuries(); boFit();
+cPage(['boWeight', boWeight], ['boInjuries', boInjuries], ['boFit', boFit]);

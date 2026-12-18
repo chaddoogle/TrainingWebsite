@@ -396,7 +396,7 @@ async function scNight(date) {
       <div class="sc-dim" style="margin-left:${x0}px"><span>${at(n.start)}</span><b>${cHours((n.end - n.start) / 1000)}<span class="sc-wide">including time awake</span></b><span>${at(n.end)}</span></div>`
     : all ? `<ul class="nt-sum">${NT_STAGES.filter(([k]) => secs(k)).map(([k, name]) => `<li>${name} ${cHours(secs(k))}</li>`).join('')}</ul>` : ''}
     ${stats.length ? `<details class="sc-parts"${open ? ' open' : ''}><summary>More sleep data</summary><div class="nt-stats">${stats.map(([k, t]) => `<div class="sc-row"><span>${k}</span><span>${t}</span></div>`).join('')}</div></details>` : ''}`;
-  SC.night = pts && {date: day, pts, n, at, at0: SC.night && SC.night.date === day ? SC.night.at0 : 0};
+  SC.night = pts && {date: day, left: el.querySelector('.nt-draw').getBoundingClientRect().left, pts, n, at, at0: SC.night && SC.night.date === day ? SC.night.at0 : 0};
   const draw = el.querySelector('.nt-draw');
   if (draw && pts) {
     draw.onpointermove = ev => { SC.night.hold = Math.max(0, Math.min(1, (ev.clientX - draw.getBoundingClientRect().left - x0) / (W - x0))); if (SC.still) scNightAt(SC.night.hold, 0); };
@@ -415,7 +415,9 @@ function scNightAt(f, dt) {
   const fade = N.hold != null ? 1 : Math.min(1, f * 30, (1 - f) * 30), ring = dot.firstChild;
   dot.style.transform = `translate(${x}px, ${a[1] + (b[1] - a[1]) * g}px) scale(${1 + .4 * Math.exp(-7 * N.beat)})`; dot.style.opacity = fade;
   ring.style.transform = `scale(${1 + 2.6 * N.beat})`; ring.style.opacity = .55 * (1 - N.beat) ** 2;
-  el.querySelector('.n-hair').style.cssText = `transform:translateX(${x}px);opacity:${fade * .5}`;
+  // whole screen pixels: at 70 % zoom a 1px line between two of them isn't drawn at all in some frames (Firefox)
+  const d = devicePixelRatio || 1;
+  el.querySelector('.n-hair').style.cssText = `width:${Math.max(1, Math.round(d)) / d}px;transform:translateX(${Math.round((N.left + x) * d) / d - N.left}px);opacity:${fade * .5}`;
   lit.style.transform = `translateX(${x - NT.trail}px)`; lit.style.opacity = fade; lit.firstChild.style.transform = `translateX(${NT.trail - x}px)`;
   const ms = N.n.start + f * (N.n.end - N.n.start), st = N.n.stages.find(s => s[0] <= ms && ms < s[1]), says = `${N.at(ms)}, ${st ? {deep: 'deep sleep', light: 'light sleep', rem: 'REM', awake: 'awake'}[st[2]] + ', ' : ''}${Math.round(bpm)} bpm`;
   const out = document.getElementById('scNightNow'); if (N.says !== says && (N.hold != null || performance.now() - (N.said || 0) > 400)) { N.says = says; N.said = performance.now(); out.textContent = says; }
@@ -546,7 +548,7 @@ function scOpenRace() {
     ${(P.now && P.now.sources || []).map(s => `<div class="sc-row"><span>${e(s.label || s.name || s.key)}</span><span>${s.seconds ? grDuration(s.seconds) : ''}${s.weight != null ? ' · ' + Math.round(s.weight * 100) + ' %' : ''}</span></div>`).join('')}
     ${(P.notes || []).map(n => `<p class="sc-sub">${e(n)}</p>`).join('')}
     ${w.goal_pace ? `<div class="sc-row"><span>Goal pace</span><span>${e(w.goal_pace)}</span></div>` : ''}
-    <a class="sc-btn" href="/races#predictions">Pacing plan and every distance</a>`, 'detail');
+    <a class="sc-btn" href="/runs#predictions">Pacing plan and every distance</a>`, 'detail');
 }
 
 // Weight: where you are, the target, and the fight-week plan when it's close
@@ -605,5 +607,5 @@ document.addEventListener('visibilitychange', () => {
   else if (Date.now() - SC.left > 15 * 60000 && !SC.busy && SC.view === 'day') grRefresh();
 });
 
-const scToWeight = location.hash === '#weight';   // the link on Body
+const scToWeight = location.hash === '#weight';   // the link on Health
 SC.date = null; const scDay0 = scHero().then(() => scOpenDay(scUrlDay())); Promise.all([scScore(), scDay0]).then(() => { if (scToWeight && SC.data) scOpenWeight(); }); SC.calAt = scUrlDay(); scCalendar(scUrlDay());

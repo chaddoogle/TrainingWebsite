@@ -1,24 +1,16 @@
 {% extends "base.html" %}
-{# Score, Runs and shoes: every pair with its photo, then every run as a card, by month. Shoes come from shoes.js. #}
-{% block title %}Runs and shoes, {{ app_name }}{% endblock %}
-{% block styles %}{% endblock %}
-{% block head %}<script src="{{ url_for('static', filename='js/shoes.js') }}" defer></script>
-  <script src="{{ url_for('static', filename='js/score_runs.js') }}" defer></script>{% endblock %}
+{# Everything about running: runs, shoes (shoes.js), personal bests, predictions and pacing, heart rate zones, running form. #}
+{% block title %}Running, {{ app_name }}{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{{ url_for('static', filename='css/concepts/score_summary.css') }}" />{% endblock %}
+{% block head %}<script src="{{ url_for('static', filename='js/score_charts.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='js/shoes.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='js/score_runs.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='js/score_races.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='js/score_reviews.js') }}" defer></script>{% endblock %}
 {% block body %}
 <main class="sr-main">
-  <section id="shoesCard" aria-label="Shoes">
-    <div class="sr-head">
-      <h1>Shoes</h1>
-      <label><input type="checkbox" id="shoesShowRetired" onchange="renderShoes()"> Show retired</label>
-      <button class="sc-link shoes-sync-btn" onclick="syncShoes(false)" title="Only runs since you last did this. A few seconds.">Update from new runs</button>
-      <button class="sc-link shoes-sync-btn" onclick="syncShoes(true)" title="Every past run, and fixes Garmin to match Strava. Can take a few minutes.">Recheck every run</button>
-    </div>
-    <div id="shoesAdvice"></div>
-    <div id="shoesList" class="shoe-grid"><p class="muted">Loading your shoes…</p></div>
-    <div id="shoesNotice"></div>
-  </section>
-
-  <section aria-label="Runs">
+  <nav class="sr-jump" aria-label="On this page"><a href="#runs">Runs</a><a href="#shoesCard">Shoes</a><a href="#pbs">Personal bests</a><a href="#predictions">Predictions and pacing</a><a href="#zones">Heart rate zones</a><a href="#form">Running form</a></nav>
+  <section aria-label="Runs" id="runs">
     <div class="sr-head">
       <h1>Runs</h1>
       <div class="sr-kinds" id="srKinds" role="group" aria-label="Kind of run"></div>
@@ -38,6 +30,39 @@
       </form>
     </details>
     <div id="activityList"><p class="muted">Loading your runs…</p></div>
+  </section>
+  <section id="shoesCard" aria-label="Shoes">
+    <div class="sr-head">
+      <h1>Shoes</h1>
+      <label><input type="checkbox" id="shoesShowRetired" onchange="renderShoes()"> Show retired</label>
+      <button class="sc-link shoes-sync-btn" onclick="syncShoes(false)" title="Only runs since you last did this. A few seconds.">Update from new runs</button>
+      <button class="sc-link shoes-sync-btn" onclick="syncShoes(true)" title="Every past run, and fixes Garmin to match Strava. Can take a few minutes.">Recheck every run</button>
+    </div>
+    <div id="shoesAdvice"></div>
+    <div id="shoesList" class="shoe-grid"><p class="muted">Loading your shoes…</p></div>
+    <div id="shoesNotice"></div>
+  </section>
+  <section aria-label="Personal bests" id="pbs">
+    <div class="sr-head"><h1>Personal bests</h1><span id="raScan"></span></div>
+    <div class="pn tb-wrap" id="raPbs"><p class="muted">Loading…</p></div>
+  </section>
+  <section aria-label="Predictions" id="predictions">
+    <div class="sr-head"><h1>Predictions</h1><div class="sr-kinds" id="raDist" role="group" aria-label="Distance"></div></div>
+    <div class="su-numbers" id="raNow"><p class="muted">Loading your predictions…</p></div>
+    <div class="su-charts wide" id="raChart"></div>
+    <div class="pn-two" id="raMore"></div>
+    <div id="raPace"></div>
+  </section>
+  <section aria-label="Heart rate zones" id="zones">
+    <div class="sr-head"><h1>Heart rate zones</h1><span id="anZones"></span></div>
+    <div class="su-numbers" id="anMix"><p class="muted">Loading…</p></div>
+    <div class="su-charts wide" id="anChart"></div>
+    <div id="anNotes"></div>
+  </section>
+  <section aria-label="Running form" id="form">
+    <div class="sr-head"><h1>Running form</h1><span>Easy runs at your usual easy pace, averaged by week</span></div>
+    <div class="su-charts" id="anForm"></div>
+    <div id="anFormNotes"></div>
   </section>
 </main>
 {% endblock %}

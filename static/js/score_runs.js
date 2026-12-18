@@ -1,8 +1,8 @@
-// Score → Runs and shoes: every run as a card, grouped by month. Filters and search cover all of them.
+// Running: every run as a card, grouped by month, the latest months first. Filters and search cover all of them.
 // shoes.js draws the shoes and calls loadActivities() whenever a shoe, a filter or a run's shoe changes.
 
 let currentPage = 0;          // shoes.js passes this back to loadActivities; everything is on one page here
-let SR_RUNS = null, SR_KIND = '';
+let SR_RUNS = null, SR_KIND = '', SR_ALL = false;
 const SR_KINDS = {quality: 'Quality', speed: 'Speed', easy: 'Easy', junk: 'Junk'};
 const srKind = a => [SR_KINDS[a.run_kind], a.run_kind === 'quality' && GR_TYPE[a.run_type]].filter(Boolean).join(', ');
 const srMonth = iso => grDate(iso, {month: 'long', year: 'numeric'});
@@ -32,9 +32,11 @@ function srRender() {
     `<button aria-pressed="${SR_KIND === k}" onclick="SR_KIND = '${k}'; srRender()">${l} <span>${k ? pool.filter(a => a.run_kind === k).length : pool.length}</span></button>`).join('');
   const months = {};
   pool.filter(a => !SR_KIND || a.run_kind === SR_KIND).forEach(a => (months[a.date.slice(0, 7)] ||= []).push(a));
-  document.getElementById('activityList').innerHTML = Object.values(months).map(runs => `<section class="sr-month">
+  const picked = words.length || SR_KIND || GR_SHOE_ONLY || GR_SHOE_FILTER, all = Object.values(months), shown = SR_ALL || picked ? all : all.slice(0, 2);
+  document.getElementById('activityList').innerHTML = shown.map(runs => `<section class="sr-month">
     <h2>${srMonth(runs[0].date)} <span>${runs.length} run${runs.length === 1 ? '' : 's'}, ${runs.reduce((s, a) => s + a.distance_km, 0).toFixed(1)} km</span></h2>
     <div class="sr-runs">${runs.map(srCard).join('')}</div></section>`).join('') || '<p class="muted">No runs match.</p>';
+  if (shown.length < all.length) document.getElementById('activityList').insertAdjacentHTML('beforeend', `<button class="sc-chip" style="margin-top:14px" onclick="SR_ALL = true; srRender()">Show all ${pool.length} runs</button>`);
 }
 
 function srCard(a) {
@@ -65,4 +67,4 @@ async function srAdd(e) {
 
 const srToday = () => { document.querySelector('#srAdd [name=date]').value = cToday(); };
 srToday();
-loadActivities();
+cPage(['activityList', loadActivities]);

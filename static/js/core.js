@@ -193,3 +193,20 @@ async function cCalendar(el, opts = {}) {
   const sc = el.querySelector('.cal-scroll'); sc.scrollTop = Math.max(0, y('06:40'));
   if (opts.onDraw) opts.onDraw(items);
 }
+
+// What a page loads: [id of the part it fills, loader]. Scripts are shared between pages, so a part that isn't on this page is skipped.
+const C_PARTS = [];
+function cPage(...parts) {
+  const here = parts.filter(([id]) => document.getElementById(id)).map(p => p[1]);
+  C_PARTS.push(...here);
+  here.forEach(f => f());
+}
+// A link to a section: keep it in place while the parts above it load and grow, until you scroll yourself
+addEventListener('DOMContentLoaded', () => {
+  const to = location.hash.length > 1 && document.getElementById(location.hash.slice(1));
+  if (!to) return;
+  const keep = new ResizeObserver(() => to.scrollIntoView()), stop = () => keep.disconnect();
+  keep.observe(document.body); setTimeout(stop, 10000);
+  ['wheel', 'touchmove', 'keydown', 'pointerdown'].forEach(k => addEventListener(k, stop, {once: true, passive: true}));
+});
+function grRefresh() { cBust(); C_PARTS.forEach(f => f()); }

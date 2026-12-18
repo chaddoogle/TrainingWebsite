@@ -1,29 +1,24 @@
 {% extends "base.html" %}
-{# One week in full, every week in a table to pick it from, then heart rate zones and running form. #}
-{% block title %}Weekly reviews, {{ app_name }}{% endblock %}
+{# One week in full, training over the last 12 weeks, then every week in a table to pick one from. #}
+{% block title %}Weekly review, {{ app_name }}{% endblock %}
 {% block styles %}<link rel="stylesheet" href="{{ url_for('static', filename='css/concepts/score_summary.css') }}" />{% endblock %}
 {% block head %}<script src="{{ url_for('static', filename='js/score_charts.js') }}" defer></script>
-  <script src="{{ url_for('static', filename='js/score_reviews.js') }}" defer></script>{% endblock %}
+  <script src="{{ url_for('static', filename='js/score_reviews.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='js/score_summary.js') }}" defer></script>{% endblock %}
 {% block body %}
 <main class="sr-main">
   <section aria-label="Week">
     <div class="sr-head"><h1 id="rvTitle">This week</h1><div class="sr-kinds"><button onclick="rvStep(1)" id="rvPrev">Week before</button><button onclick="rvStep(-1)" id="rvNext">Week after</button></div></div>
     <div id="rvWeek"><p class="muted">Loading your weeks…</p></div>
   </section>
+  <section aria-label="Training">
+    <div class="sr-head"><h1>Training so far</h1></div>
+    <div class="su-numbers fit" id="suTraining"><p class="muted">Loading your training…</p></div>
+    <div class="su-charts" id="suTrainingCharts"></div>
+  </section>
   <section aria-label="Every week">
     <div class="sr-head"><h1>Every week</h1><div class="sr-kinds" id="rvSpan" role="group" aria-label="How far back"></div></div>
     <div class="pn tb-wrap" id="rvTable"></div>
-  </section>
-  <section aria-label="Heart rate zones" id="zones">
-    <div class="sr-head"><h1>Heart rate zones</h1><span id="anZones"></span></div>
-    <div class="su-numbers" id="anMix"><p class="muted">Loading…</p></div>
-    <div class="su-charts wide" id="anChart"></div>
-    <div id="anNotes"></div>
-  </section>
-  <section aria-label="Running form">
-    <div class="sr-head"><h1>Running form</h1><span>Easy runs at your usual easy pace, averaged by week</span></div>
-    <div class="su-charts" id="anForm"></div>
-    <div id="anFormNotes"></div>
   </section>
 </main>
 {% endblock %}

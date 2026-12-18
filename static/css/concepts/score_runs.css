@@ -45,3 +45,7 @@ input[type="checkbox"] { accent-color: var(--run); vertical-align: -2px; }
   .sr-main { padding: 20px var(--gut) 60px; } .sr-head h1 { width: 100%; } #srSearch { width: 100%; font-size: 16px; }
   .shoe-top { gap: 14px; } .shoe-pic { flex-basis: 116px; height: 100px; } .shoe-pic .shoe-photo { width: 116px !important; height: 116px !important; }
 }
+
+/* Links to a long page's sections */
+.sr-jump { display: flex; flex-wrap: wrap; gap: 6px 24px; margin-bottom: 26px; } .sr-jump a { color: var(--mute); text-underline-offset: 3px; } .sr-jump a:hover { color: var(--ink); }
+.sr-main > section[id] { scroll-margin-top: 16px; }

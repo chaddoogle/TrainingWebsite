@@ -36,3 +36,5 @@ body { --sq: rgb(160 195 255 / .075); --sq2: rgb(170 205 255 / .17);
 .run-map .leaflet-tile-pane { filter: grayscale(1) invert(1) sepia(1) hue-rotate(182deg) saturate(3.2) brightness(.72) contrast(1.1); }
 @media (max-width: 1000px) { .sc-top nav { border-top: 1px solid var(--hair); } .sc-top nav a:first-child { border-left: 0; } .sc-tools .sync-split button { padding-right: 0; } }
 @media (max-width: 600px) { .sc-top nav { gap: 0; } .sc-top nav a { padding: 11px 14px; } .wk .wk-bar { height: 14px; } }
+.sc-tools a { padding: 12px 16px; color: var(--mute); text-decoration: none; } .sc-tools a:hover { color: var(--ink); background: var(--side); } .sc-tools a[aria-current] { background: var(--ink); color: var(--bg); font-weight: 500; }
+@media (max-width: 600px) { .sc-tools { align-items: center; } .sc-tools a { padding: 9px 10px; } }

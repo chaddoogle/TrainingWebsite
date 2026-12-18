@@ -58,6 +58,9 @@ function grCutout(img) {
     const step = (p, q) => Math.hypot(px[p * 4] - px[q * 4], px[p * 4 + 1] - px[q * 4 + 1], px[p * 4 + 2] - px[q * 4 + 2]);
     const grey = p => Math.max(px[p * 4], px[p * 4 + 1], px[p * 4 + 2]) - Math.min(px[p * 4], px[p * 4 + 1], px[p * 4 + 2]) < 22;
 
+    // a pale sole can be as light as the background, but is tinted where studio paper and its shadows are neutral
+    const tinted = p => Math.max(Math.abs(px[p * 4 + 2] - px[p * 4] - bg[2] + bg[0]), Math.abs(px[p * 4 + 1] - px[p * 4] - bg[1] + bg[0])) > 6;
+
     // 2. flood fill
     const isBg = new Uint8Array(N), stack = [];
     for (const p of border) if (dBg(p) < 45) { isBg[p] = 1; stack.push(p); }
@@ -65,7 +68,7 @@ function grCutout(img) {
       const p = stack.pop(), x = p % w, y = (p / w) | 0;
       const nb = [x > 0 ? p - 1 : -1, x < w - 1 ? p + 1 : -1, y > 0 ? p - w : -1, y < h - 1 ? p + w : -1];
       for (const q of nb) {
-        if (q < 0 || isBg[q]) continue;
+        if (q < 0 || isBg[q] || tinted(q)) continue;
         const db = dBg(q), s = step(p, q);
         // close to the background colour, or a gentle step from background
         // (gradients; soft grey shadows up to quite dark)
@@ -92,7 +95,7 @@ function grCutout(img) {
     while (stack.length) {
       const p = stack.pop(), x = p % w, y = (p / w) | 0;
       for (const q of [x > 0 ? p - 1 : -1, x < w - 1 ? p + 1 : -1, y > 0 ? p - w : -1, y < h - 1 ? p + w : -1]) {
-        if (q < 0 || isBg[q] || !isShadow(q) || step(p, q) > 26) continue;
+        if (q < 0 || isBg[q] || tinted(q) || !isShadow(q) || step(p, q) > 26) continue;
         isBg[q] = 1; stack.push(q);
       }
     }

@@ -1,6 +1,6 @@
 {% extends "base.html" %}
-{# Races (with the sport plugin's events), predictions and pacing, personal bests, exams and revision. #}
-{% block title %}{{ events_title }}, {{ app_name }}{% endblock %}
+{# Dates to train for: races and the sport plugin's events, then exams and revision. #}
+{% block title %}Events, {{ app_name }}{% endblock %}
 {% block styles %}<link rel="stylesheet" href="{{ url_for('static', filename='css/concepts/score_summary.css') }}" />{% endblock %}
 {% block head %}<script src="{{ url_for('static', filename='js/score_charts.js') }}" defer></script>
   <script src="{{ url_for('static', filename='js/score_races.js') }}" defer></script>
@@ -22,17 +22,6 @@
         <button class="sc-chip">Save</button> <p id="raAddMsg" role="alert"></p>
       </form>
     </details>
-  </section>
-  <section aria-label="Predictions" id="predictions">
-    <div class="sr-head"><h1>Predictions</h1><div class="sr-kinds" id="raDist" role="group" aria-label="Distance"></div></div>
-    <div class="su-numbers" id="raNow"><p class="muted">Loading your predictions…</p></div>
-    <div class="su-charts wide" id="raChart"></div>
-    <div class="pn-two" id="raMore"></div>
-    <div id="raPace"></div>
-  </section>
-  <section aria-label="Personal bests" id="pbs">
-    <div class="sr-head"><h1>Personal bests</h1><span id="raScan"></span></div>
-    <div class="pn tb-wrap" id="raPbs"><p class="muted">Loading…</p></div>
   </section>
   <section aria-label="Exams and revision" id="exams">
     <div class="sr-head"><h1>Exams and revision</h1><span id="raTerm"></span></div>
