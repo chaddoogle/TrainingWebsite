@@ -1,5 +1,7 @@
 # The Athlete Blueprint
 
+![The Athlete Blueprint](docs/banner.png)
+
 A personal running tracker that runs on your own computer. It plans your training around your races, suggests each day's workout, and tracks readiness, PBs, race predictions, shoes, strength and body stats. It works with **Strava**, and optionally **Garmin Connect** and **Outlook** calendars.
 
 ## Two versions
