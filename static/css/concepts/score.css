@@ -9,7 +9,7 @@ b { font-weight: 600; }
 .warn { color: var(--warn); }
 
 .sc-top { background: var(--bg); display: flex; align-items: baseline; gap: 8px 28px; padding: 12px var(--gut); border-bottom: 1px solid var(--hair); }
-.sc-logo { font-weight: 700; text-decoration: none; }
+.sc-logo { font-weight: 700; text-decoration: none; } .sc-logo img { display: inline-block; height: 1.3em; margin-right: 9px; vertical-align: -.25em; }
 .sc-top nav { display: flex; flex-wrap: wrap; gap: 4px 20px; }
 .sc-top nav a { color: var(--mute); text-decoration: none; } .sc-top nav a:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
 .sc-top nav a[aria-current] { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }

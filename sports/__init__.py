@@ -16,6 +16,7 @@ so a hook the plugin doesn't define just gives the default.
 
 A plugin is a package with any of these (all optional):
   NAV                 [(href, label)] links in the nav bar
+  BRAND               folder in the plugin's static/ with logo.svg, favicon.ico and apple-touch-icon.png (header and tab icon)
   EVENT_TYPES         [(value, label, icon)] event types besides "race"
   RACE_TYPES          event types the running plan treats as a target race
   RUNS_PER_WEEK       default runs a week for the plan
@@ -111,6 +112,7 @@ def template_context():
     return {
         "sport": name(),
         "sport_nav": get("NAV", []),
+        "sport_brand": get("BRAND"),
         "sport_event_types": get("EVENT_TYPES", []),
         "sport_today_scripts": get("TODAY_SCRIPTS", []),
         "sport_score_scripts": get("SCORE_SCRIPTS", []),

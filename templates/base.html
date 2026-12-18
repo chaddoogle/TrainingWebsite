@@ -7,6 +7,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="color-scheme" content="dark" />
   <title>{% block title %}{{ app_name }}{% endblock %}</title>
+  {% if sport_brand %}<link rel="icon" href="{{ url_for('sport.static', filename=sport_brand ~ '/favicon.ico') }}" />
+  <link rel="apple-touch-icon" href="{{ url_for('sport.static', filename=sport_brand ~ '/apple-touch-icon.png') }}" />{% endif %}
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;500;600;700&display=swap" />
@@ -21,7 +23,7 @@
 </head>
 <body>
 <header class="sc-top">
-  <a class="sc-logo" href="/">{{ app_name }}</a>
+  <a class="sc-logo" href="/">{% if sport_brand %}<img src="{{ url_for('sport.static', filename=sport_brand ~ '/logo.svg') }}" alt="" />{% endif %}{{ app_name }}</a>
   <nav>{% for href, label in [('/', 'Today'), ('/runs', 'Running'), ('/strength', 'Strength')] + sport_nav + [('/health', 'Health'), ('/events', 'Events'), ('/reviews', 'Weekly review')] %}<a href="{{ href }}"{% if request.path == href or (href == '/runs' and request.path.startswith('/run/')) %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}</nav>
   <span class="sc-tools"><a href="/settings"{% if request.path == '/settings' %} aria-current="page"{% endif %}>Settings</a><span class="sync-split"><button onclick="grSync()">Sync</button></span></span>
 </header>
