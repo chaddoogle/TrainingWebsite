@@ -24,6 +24,7 @@ from . import attendance
 from .strength import STRENGTH_LIBRARY, STRENGTH_SLOTS, STRENGTH_SESSIONS  # Carrillo-style A/B
 
 NAV = [("/martial-arts", "Martial arts")]
+BRAND = "brand"
 EVENT_TYPES = [("fight", "Fight", "🥊")]
 EVENTS_TITLE = "Fights & races"
 RUNS_PER_WEEK = 5

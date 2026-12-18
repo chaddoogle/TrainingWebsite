@@ -14,6 +14,7 @@ Muay Thai / kickboxing classes alongside running, and fights as events. The rule
 - `templates/martial.html` + `static/martial.js`: the Martial arts page (classes a week, semester dates, every class with went / didn't go and effort). `templates/martial_settings.html` is the "classes vs runs" Settings card.
 - `private/` (git-ignored, only on George's computer): personal add-ons, each a package with a `blueprint` (registered inside the plugin's, so its endpoints are `sport.<name>.*`) and optional `NAV` entries, loaded by `_load_private()` at the end of `__init__.py`. Without the folder nothing changes. Don't commit anything from it or describe what's in it in tracked files.
 - `static/martial-settings.js`: the "classes vs runs" slider in Settings.
+- `static/brand/` (`BRAND`): the logo (an A with a barbell through it) in the header, the favicon (16 / 32 / 48 px) and the phone icon.
 
 ## Still in shared code (to move here later, through hooks)
 Session records (`sessions.py`, the calendar kind picker in `templates/settings.html`), fight-week planning (`plan.py` fight taper/conditioning, `life.py` weight cut), club runs (`outlook.py`, `schedule.py`, `names.py`) and the Muay Thai pills on Today (`static/js/dashboard.js`). When moving one, add a hook with a do-nothing default so the triathlon branch is unaffected.
