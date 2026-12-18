@@ -5,12 +5,12 @@ how plugins plug in.
 
   attendance.py  classes a week per semester / since tracking started
   strength.py    Nico Carrillo-style Strength A / B (slots and exercises for strength_plan)
-  templates/     the Martial arts page panel, the "classes vs runs" Settings card
-  static/        martial.js: attendance card + the Settings slider
+  templates/     the Martial arts page, the "classes vs runs" Settings card
+  static/        martial.js: the Martial arts page; martial-settings.js: the Settings slider
   private/       add-ons that live only on this computer (git-ignored), loaded if present
 
 Still in shared code for now (moved here in later passes): the sessions
-tracker (sessions.py, training.js), fight-week planning (plan.py, life.py),
+records (sessions.py), fight-week planning (plan.py, life.py),
 club runs (outlook.py, schedule.py, names.py) and Muay Thai pills on Today.
 """
 
@@ -29,7 +29,9 @@ EVENTS_TITLE = "Fights & races"
 RUNS_PER_WEEK = 5
 LOAD_LABEL = "classes & gym"
 SETTINGS_TEMPLATE = "martial_settings.html"
-SETTINGS_SCRIPTS = ["martial.js"]
+SETTINGS_SCRIPTS = ["martial-settings.js"]
+SCORE_SCRIPTS = []          # private add-ons add theirs
+PRIVATE = []                # loaded private add-ons (_load_private)
 
 KINDS = {"muaythai", "kickboxing"}
 FIGHT_RE = re.compile(r"\b(fight|fights|fight night|bout|interclub|inter-club|smoker)\b", re.I)
@@ -41,8 +43,7 @@ blueprint = Blueprint("sport", __name__, template_folder="templates",
 @blueprint.route("/martial-arts")
 def martial_arts():
     """Weekly attendance and the session tracker for Muay Thai and kickboxing."""
-    return render_template("section.html", title="Martial arts", tabs=[("martial", "Martial arts")],
-                           scripts=["training.js", "sport:martial.js"])
+    return render_template("martial.html")
 
 
 @blueprint.route("/api/sessions/attendance")
@@ -64,6 +65,17 @@ def api_set_class_load():
 
 
 # ── Hooks (see sports/__init__.py) ────────────────────────────────────────────
+
+def init():
+    for mod in PRIVATE:
+        if hasattr(mod, "init"):
+            mod.init()
+
+
+def outlook_scopes():
+    """Extra Outlook permissions private add-ons need."""
+    return "".join(mod.outlook_scopes() for mod in PRIVATE if hasattr(mod, "outlook_scopes"))
+
 
 def class_factor(kind):
     """How much a Muay Thai / kickboxing session counts compared with a run
@@ -90,6 +102,17 @@ def club_run_kind(title):
     word = m.group(1).lower()
     return {"quality": False, "intensity": "speed",
             "label": "Hill sprints" if word.startswith("hill") else "Sprints" if word.startswith("sprint") else "Club intervals"}
+
+
+# Training that isn't in a class calendar ("Muay Thai with Nim"), named so shared code takes it as a Muay Thai calendar
+TITLE_SESSIONS = "Other Muay Thai"
+TITLE_RE = re.compile(r"\bmuay\s*thai\b", re.I)
+NOT_TRAINING_RE = re.compile(FIGHT_RE.pattern + r"|\b(championships?|tournament|weigh[- ]?in|cancell?ed)\b", re.I)
+
+
+def is_title_session(subject):
+    """An event with Muay Thai in its title is a training session, unless it's a fight (or cancelled)."""
+    return bool(TITLE_RE.search(subject or "")) and not NOT_TRAINING_RE.search(subject)
 
 
 def classify_event(subject):
@@ -153,7 +176,8 @@ def fuelling_targets(day, t):
 
 # ── Private add-ons ───────────────────────────────────────────────────────────
 # Packages in private/ (git-ignored: they stay on this computer and never go to GitHub). Each one
-# has a `blueprint` (registered inside this plugin's) and may add `NAV` entries. No folder, no change.
+# has a `blueprint` (registered inside this plugin's) and may have `NAV` entries, `SCORE_SCRIPTS`,
+# `init()` and `outlook_scopes()`. No folder, no change.
 def _load_private():
     import importlib
     import os
@@ -170,6 +194,8 @@ def _load_private():
         if getattr(mod, "blueprint", None) is not None:
             blueprint.register_blueprint(mod.blueprint)
         NAV.extend(getattr(mod, "NAV", []))
+        SCORE_SCRIPTS.extend(getattr(mod, "SCORE_SCRIPTS", []))
+        PRIVATE.append(mod)
 
 
 _load_private()

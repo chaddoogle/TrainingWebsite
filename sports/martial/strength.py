@@ -7,9 +7,9 @@ clinch", "explosive movement", "stronger hips and core", hill sprints and energy
 work so you "last every round", resistance bands and mobility so the body "doesn't break
 down in camp". It is a template inspired by that, not his programme.
 
-  A · Power (Carrillo-style)      jump, rotational power, heavy hinge, squat, press
+  A · Power                       jump, rotational power, heavy hinge, squat, press
                                   (bench first), pull, shrugs, then a short all-out sprint finisher.
-  B · Running injury-proofing     the running injuries that stop training: single-leg knee
+  B · Injury prevention           the running injuries that stop training: single-leg knee
                                   control (patellofemoral), calves/soleus and Achilles, glute
                                   med (ITB, knee), hamstrings, adductors, feet/ankles (jump
                                   rope), trunk, shoulders.
@@ -69,12 +69,10 @@ STRENGTH_SLOTS = {        # standard gym lifts where possible (the 4-week rotati
 }
 
 STRENGTH_SESSIONS = {
-    "A": {"title": "Strength A · Power (Carrillo-style)", "minutes": 50,
-          "description": "Nico Carrillo-style: explosive and rotational work first while you're fresh, then heavy compound "
-                         "lifts for harder strikes and a stronger clinch (1–2 reps in reserve), then a short all-out "
-                         "finisher so you last every round."},
-    "B": {"title": "Strength B · Running injury-proofing", "minutes": 40,
-          "description": "The injuries that stop runners: slow single-leg work for the knees, calves and Achilles, glute med "
-                         "for the hips and IT band, hamstrings, adductors, feet and ankles. Controlled tempo, no grinding — "
-                         "it should leave your legs fresh for running."},
+    "A": {"title": "Strength A · Power", "minutes": 50,
+          "description": "Explosive and rotational work, then heavy compound lifts (1–2 reps in reserve), then short "
+                         "conditioning intervals."},
+    "B": {"title": "Strength B · Injury prevention", "minutes": 40,
+          "description": "Slow single-leg work for the knees, calves and Achilles, then glute med, hamstrings, adductors, "
+                         "feet and ankles. Controlled tempo."},
 }

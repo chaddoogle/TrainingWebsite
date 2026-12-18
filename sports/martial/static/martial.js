@@ -1,66 +1,47 @@
-// Martial arts plugin: the weekly attendance card (Martial arts page) and the
-// "classes vs runs" slider (Settings). training.js calls loadAttendance() when it exists.
+// Martial arts plugin: the Martial arts page. Classes a week, then every class with whether you went and how hard it was.
 
-// ── Weekly attendance (Muay Thai & kickboxing) ────────────────────────────────
-let ATT_RANGE = null;
-async function loadAttendance(range) {
-  const el = document.getElementById('attBody');
-  if (!el) return;
-  if (range) ATT_RANGE = range;
-  let d;
-  try { d = await (await fetch(`/api/sessions/attendance${ATT_RANGE ? `?range=${ATT_RANGE}` : ''}`)).json(); }
-  catch (e) { el.innerHTML = '<p class="muted">Couldn\'t load attendance.</p>'; return; }
-  ATT_RANGE = d.range.key;
-  const fmt = iso => grDate(iso, {day: 'numeric', month: 'short'});
-  document.getElementById('attSub').innerHTML =
-    `<select class="att-range" onchange="loadAttendance(this.value)">${d.ranges.map(r =>
-      `<option value="${r.key}"${r.key === d.range.key ? ' selected' : ''}>${grEsc(r.label)}</option>`).join('')}</select>
-     <span>${fmt(d.range.start)} – ${fmt(d.range.end)}</span>
-     <a href="#" onclick="toggleSemesterEdit(); return false;">semester dates</a>`;
-  el.innerHTML = ['muaythai', 'kickboxing'].map(key => d.kinds[key]).filter(Boolean).map(k => {
-    const max = Math.max(3, ...k.per_week);
-    const bars = k.per_week.map((n, i) => `<div class="att-bar${i === k.per_week.length - 1 && k.this_week != null ? ' is-now' : ''}" title="w/c ${fmt(d.weeks[i])}: ${n} class${n === 1 ? '' : 'es'}">
-        <div style="height:${Math.round(n / max * 100)}%"></div><span>${n || ''}</span></div>`).join('');
-    return `<div class="att-kind">
-      <div class="att-head">${k.icon} <strong>${grEsc(k.label)}</strong></div>
-      <div class="att-big">${k.avg ?? '—'}<small> / week</small></div>
-      <div class="muted att-sub">last 4 weeks ${k.last4 ?? '—'}${k.this_week != null ? ` · this week ${k.this_week}` : ''} · ${k.total} class${k.total === 1 ? '' : 'es'} (${k.confirmed} confirmed)</div>
-      <div class="att-bars">${bars}</div>
-    </div>`;
-  }).join('') + `<div id="semEdit" class="att-sem" style="display:none;">${d.semesters.map((s, i) => `
-      <div class="att-sem-row"><input class="form-input" value="${grEsc(s.name)}" data-k="name" data-i="${i}">
-        <input class="form-input" type="date" value="${s.start}" data-k="start" data-i="${i}">
-        <input class="form-input" type="date" value="${s.end}" data-k="end" data-i="${i}"></div>`).join('')}
-      <button class="btn btn-primary btn-sm" onclick="saveSemesters()">Save dates</button> <span class="muted" id="semMsg"></span></div>`;
+const MT = {days: 60, cal: ''}, mtE = s => grEsc(cText(s));
+
+async function attLoad(range) {
+  if (range) MT.range = range;
+  const d = await cGet('/api/sessions/attendance' + (MT.range ? '?range=' + MT.range : ''));
+  if (!d.kinds) { document.getElementById('attNow').innerHTML = suFail('your classes'); return; }
+  MT.range = d.range.key;
+  document.getElementById('attRange').innerHTML = d.ranges.map(r => `<button aria-pressed="${r.key === d.range.key}" onclick="attLoad('${r.key}')">${mtE(r.label)}</button>`).join('');
+  const kinds = ['muaythai', 'kickboxing'].map(k => d.kinds[k]).filter(Boolean);
+  document.getElementById('attNow').innerHTML = kinds.flatMap(k => [[mtE(k.label), `${k.avg ?? 0} a week`, `${k.total} classes, ${k.confirmed} confirmed`], [`${mtE(k.label)}, last 4 weeks`, `${k.last4 ?? 0} a week`, k.this_week != null ? `${k.this_week} this week` : '']]).map(suTile).join('');
+  suGroup('attCharts', kinds.map((k, i) => ({name: mtE(k.label), kind: 'bar', series: [{cls: i ? 'mt-kick' : 'su-class', values: k.per_week}], fmt: n => `${n} class${n === 1 ? '' : 'es'}`, when: suWeek})), d.weeks, d.range.label);
+  document.getElementById('attDates').innerHTML = d.semesters.map((s, i) => `<label>Name <input name="name" value="${mtE(s.name)}"></label><label>From <input type="date" name="start" value="${s.start}"></label><label>To <input type="date" name="end" value="${s.end}"></label><i style="width:100%"></i>`).join('') + '<button class="sc-chip">Save dates</button> <p role="alert"></p>';
+}
+function attSave(ev) {
+  ev.preventDefault();
+  const f = new FormData(ev.target), [names, starts, ends] = ['name', 'start', 'end'].map(k => f.getAll(k));
+  suSave(ev.submitter, ev.target.querySelector('[role="alert"]'), () => cSend('/api/settings/semesters', {semesters: names.map((name, i) => ({name, start: starts[i], end: ends[i]}))}), attLoad);
 }
 
-function toggleSemesterEdit() {
-  const e = document.getElementById('semEdit');
-  if (e) e.style.display = e.style.display === 'none' ? '' : 'none';
+async function mtLoad() {
+  document.getElementById('mtSpan').innerHTML = [30, 60, 90].map(d => `<button aria-pressed="${MT.days === d}" onclick="MT.days = ${d}; mtLoad()">${d} days</button>`).join('');
+  const days = MT.days, d = await cGet('/api/sessions?days=' + days), box = document.getElementById('mtList');
+  if (days !== MT.days) return;
+  if (!d.sessions) { box.innerHTML = suFail('your classes'); return; }
+  MT.list = d.sessions; const cals = [...new Set(d.sessions.map(s => s.calendar_name))];
+  if (MT.cal && !cals.includes(MT.cal)) MT.cal = '';
+  document.getElementById('mtCals').innerHTML = cals.length < 2 ? '' : ['', ...cals].map(c => { const s = (d.stats || {})[c]; return `<button aria-pressed="${MT.cal === c}" data-cal="${mtE(c)}" onclick="MT.cal = this.dataset.cal; mtLoad()">${mtE(c) || 'All'}${s && s.attendance_rate != null ? ` <span>${Math.round(s.attendance_rate * 100)}%</span>` : ''}</button>`; }).join('');
+  const now = cToday(), past = MT.list.map((s, i) => [s, i]).filter(([s]) => s.session_date <= now && (!MT.cal || s.calendar_name === MT.cal)).sort(([a], [b]) => (a.session_date + (a.session_time || '')) < (b.session_date + (b.session_time || '')) ? 1 : -1);
+  const row = ([s, i]) => {
+    const went = s.attended ?? s.assumed_attended, sure = s.attended != null, rate = s.rating ?? s.assumed_rating;
+    return `<tr class="${went ? '' : 'mt-off'}"><th scope="row">${cFmt(s.session_date)}<small>${s.session_time || ''}</small></th><td>${mtE(s.title || s.calendar_name)}<small>${mtE(s.calendar_name)}${s.duration_min ? `, ${cDur(s.duration_min)}` : ''}</small></td>
+      <td><span class="mt-went"><button class="sc-chip${sure && went ? ' lit' : ''}" aria-pressed="${sure && !!went}" onclick="mtWent(this, ${i}, true)">Went</button><button class="sc-chip${sure && !went ? ' lit' : ''}" aria-pressed="${sure && !went}" onclick="mtWent(this, ${i}, false)">Didn't go</button></span>${sure || went == null ? '' : `<small>${went ? 'Probably went' : "Probably didn't go"}</small>`}</td>
+      <td>${went ? `<select aria-label="Effort, 1 to 10" onchange="mtRate(this, ${i})"><option value="">None</option>${Array.from({length: 19}, (_, k) => 1 + k / 2).map(n => `<option${n === rate ? ' selected' : ''}>${n}</option>`).join('')}</select>${s.rating == null && rate != null ? '<small>Estimate</small>' : ''}` : ''}</td>
+      <td>${went ? s.re_score ?? '' : ''}</td><td class="muted">${went ? mtE(s.recovery_label || '') : ''}<small class="warn" role="alert"></small></td></tr>`; };
+  box.innerHTML = past.length ? `<table class="tb mt-tb"><thead><tr><th>Date</th><th>Class</th><th>Did you go?</th><th>How hard, of 10</th><th>Effort</th><th>Recovery</th></tr></thead><tbody>${past.map(row).join('')}</tbody></table>`
+    : MT.list.length ? '<p class="muted">No classes in this time.</p>' : '<p class="muted">No class calendars yet. Choose them in <a href="/settings">Settings</a>, under Outlook.</p>';
 }
+const mtUrl = i => `/api/sessions/${encodeURIComponent(MT.list[i].event_id)}`, mtLine = b => b.closest('tr').querySelector('[role="alert"]');
+const mtAgain = () => Promise.all([mtLoad(), attLoad()]);
+// Pressing the one that's already lit takes your answer back
+function mtWent(b, i, went) { const on = b.getAttribute('aria-pressed') === 'true'; suSave(b, mtLine(b), () => cSend(mtUrl(i) + '/attendance', {attended: on ? null : went}), mtAgain); }
+function mtRate(s, i) { suSave(s, mtLine(s), () => cSend(mtUrl(i) + '/rating', {rating: s.value ? +s.value : null}), mtAgain); }
 
-async function saveSemesters() {
-  const rows = {};
-  document.querySelectorAll('#semEdit [data-i]').forEach(inp => { (rows[inp.dataset.i] ||= {})[inp.dataset.k] = inp.value; });
-  const r = await (await fetch('/api/settings/semesters', {method: 'POST', headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({semesters: Object.values(rows)})})).json();
-  if (!r.ok) { document.getElementById('semMsg').textContent = r.error || 'Could not save'; return; }
-  loadAttendance();
-}
-
-// ── Settings: classes vs runs ───────────────────────────────────────────────
-function showClassLoad() {
-  const pct = +document.getElementById('classLoad').value;
-  document.getElementById('classLoadPct').textContent = pct + '%';
-  const load = Math.round(7 / 10 * 1.5 * 100 * pct / 100);
-  document.getElementById('classLoadEx').textContent =
-    `A 90-minute class you rate 7/10 counts as ${load} load` + (pct === 100 ? ' (same scale as a run\'s Relative Effort).' : ` instead of 105.`)
-    + (7 / (pct / 100) > 10 ? ' On Balanced style, a class no longer counts as a hard day from its rating alone.'
-       : ` On Balanced style, a class is a hard day when rated ${(7 / (pct / 100)).toFixed(1).replace('.0', '')}/10 or more.`);
-}
-async function saveClassLoad() {
-  const r = await (await fetch('/api/settings/class-load', {method: 'POST', headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({pct: +document.getElementById('classLoad').value})})).json();
-  document.getElementById('classLoadMsg').textContent = r.ok ? 'Saved' : (r.error || 'Could not save');
-}
-document.addEventListener('DOMContentLoaded', () => { if (document.getElementById('classLoad')) showClassLoad(); });
+function grRefresh() { cBust(); attLoad(); mtLoad(); }
+attLoad(); mtLoad();

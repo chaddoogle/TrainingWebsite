@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{# Martial arts: classes a week over a semester, then every class to confirm and rate. #}
+{% block title %}Martial arts, {{ app_name }}{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{{ url_for('static', filename='css/concepts/score_summary.css') }}" />{% endblock %}
+{% block head %}<script src="{{ url_for('static', filename='js/score_charts.js') }}" defer></script>
+  <script src="{{ url_for('sport.static', filename='martial.js') }}" defer></script>{% endblock %}
+{% block body %}
+<main class="sr-main">
+  <section aria-label="Classes a week">
+    <div class="sr-head"><h1>Classes a week</h1><div class="sr-kinds" id="attRange" role="group" aria-label="Period"></div></div>
+    <div class="su-numbers" id="attNow"><p class="muted">Loading your classes…</p></div>
+    <div class="su-charts two" id="attCharts"></div>
+    <details class="sr-add" style="margin-top:14px"><summary>Semester dates</summary><form onsubmit="attSave(event)" id="attDates"></form></details>
+  </section>
+  <section aria-label="Every class">
+    <div class="sr-head"><h1>Every class</h1><div class="sr-kinds" id="mtCals" role="group" aria-label="Club"></div><div class="sr-kinds" id="mtSpan" role="group" aria-label="How far back"></div></div>
+    <div class="pn tb-wrap" id="mtList"><p class="muted">Loading…</p></div>
+  </section>
+</main>
+{% endblock %}
