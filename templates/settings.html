@@ -5,6 +5,13 @@
 <div class="sr-head"><h1>Settings</h1></div>
 <div class="pg-cards">
 
+<!-- Full refresh -->
+<div class="card">
+  <h2 class="card-title">Full refresh</h2>
+  <p style="color:var(--text-muted); margin-bottom:0.8rem;">Runs every sync step, like the one when the app starts (Strava, Garmin, Outlook, Hevy), then reloads your other open tabs, except any you've typed in.</p>
+  <button class="btn btn-primary" onclick="this.disabled = true; grSync().finally(() => { this.disabled = false; })">Full refresh</button>
+</div>
+
 <!-- App name -->
 <div class="card">
   <h2 class="card-title">App name</h2>

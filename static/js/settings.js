@@ -17,7 +17,7 @@ async function setPrimary(accountId, btn) {
   btn.disabled = true;
   btn.textContent = '...';
   const res = await fetch(`/api/calendar/accounts/${accountId}/set-primary`, {method: 'POST'});
-  if ((await res.json()).ok) location.reload();
+  if ((await res.json()).ok) grReload();
   else { btn.disabled = false; btn.textContent = 'Set Primary'; }
 }
 
@@ -26,7 +26,7 @@ async function syncCalendars(accountId, btn) {
   btn.textContent = 'Refreshing...';
   const res = await fetch(`/api/calendar/accounts/${accountId}/sync-calendars`, {method: 'POST'});
   const data = await res.json();
-  if (data.ok) location.reload();
+  if (data.ok) grReload();
   else { btn.disabled = false; btn.textContent = '⟳ Refresh'; alert('Error: ' + data.error); }
 }
 
@@ -96,7 +96,7 @@ function setStyle(key, btn) {
 async function setAppName() {
   const r = await (await fetch('/api/settings/app-name', {method: 'POST', headers: {'Content-Type': 'application/json'},
     body: JSON.stringify({name: document.getElementById('appName').value})})).json();
-  if (r.ok) location.reload();
+  if (r.ok) grReload();
 }
 
 async function setProfile() {
@@ -140,14 +140,14 @@ async function hevyConnect() {
       body: JSON.stringify({key: document.getElementById('hevyKey').value})})).json();
     if (!r.ok) { msg.textContent = r.error || 'Could not connect'; btn.disabled = false; return; }
     msg.textContent = `Connected: ${r.workouts} workouts, ${r.sets_added} sets imported.`;
-    setTimeout(() => location.reload(), 1200);
+    setTimeout(() => grReload(), 1200);
   } catch (e) { msg.textContent = 'Could not connect'; btn.disabled = false; }
 }
 
 async function hevyDisconnect() {
   if (!confirm('Disconnect Hevy? Workouts already imported stay.')) return;
   await fetch('/api/hevy/key', {method: 'DELETE'});
-  location.reload();
+  grReload();
 }
 
 async function saveHevyPush() {

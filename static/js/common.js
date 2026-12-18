@@ -86,6 +86,16 @@ function grToggleSyncMenu(e) {
 }
 document.addEventListener('click', () => document.querySelectorAll('.sync-menu.open').forEach(m => m.classList.remove('open')));
 
+// Typed something since the page loaded: a sync must not reload the page and lose it
+let grEdited = false;
+document.addEventListener('input', () => { grEdited = true; });
+
+// Reload from a script. Only your own F5 starts the quick sync, so tell the next load to skip it.
+function grReload() {
+  try { sessionStorage.setItem('grSkipAutoSync', '1'); } catch (e) {}
+  window.location.reload();
+}
+
 // opts.auto: the quiet quick sync run on F5 — only the steps in app.QUICK_STEPS; no reload unless new
 // activities came in. The Sync button (and its one-app menu) runs every step.
 async function grSync(apps, opts = {}) {
@@ -138,13 +148,11 @@ async function grSync(apps, opts = {}) {
   }
   btns.forEach(b => b.disabled = false);
   try { localStorage.setItem('grLastSync', String(Date.now())); } catch (e) {}
-  const reload = () => {
-    try { sessionStorage.setItem('grSkipAutoSync', '1'); } catch (e) {}   // the reload itself shouldn't sync again
-    window.location.reload();
-  };
-  if (!auto) { setTimeout(reload, errors.length ? 5000 : 1200); return; }
-  const typing = document.activeElement && document.activeElement.matches('input, textarea, select');
-  if (summary.length && !typing) { setTimeout(reload, 1200); return; }
+  if (!auto) {
+    if (grSyncChannel) grSyncChannel.postMessage('synced');   // other open tabs reload too (a channel never hears its own message)
+    setTimeout(grReload, errors.length ? 5000 : 1200); return;
+  }
+  if (summary.length && !grEdited) { setTimeout(grReload, 1200); return; }
   if (summary.length) label.textContent += ' — refresh to see them';
   else if (typeof grRefresh === 'function') grRefresh();   // page re-runs its loaders in place
   setTimeout(() => ui.classList.remove('show'), errors.length ? 6000 : 2500);
@@ -178,11 +186,7 @@ async function grWatchBootSync() {
   ui.classList.add(st && st.errors && st.errors.length ? 'failed' : 'done');
   label.textContent = st && st.errors && st.errors.length ? `Start-up sync finished with problems — ${st.errors.join(' · ')}`
     : `Start-up sync done${st && st.added ? ` — +${st.added} new` : ''}`;
-  const typing = document.activeElement && document.activeElement.matches('input, textarea, select');
-  if (st && st.added && !typing) {
-    try { sessionStorage.setItem('grSkipAutoSync', '1'); } catch (e) {}
-    setTimeout(() => window.location.reload(), 1200); return;
-  }
+  if (st && st.added && !grEdited) { setTimeout(grReload, 1200); return; }
   if (typeof grRefresh === 'function') grRefresh();
   setTimeout(() => ui.classList.remove('show'), st && st.errors && st.errors.length ? 6000 : 2500);
 }
@@ -208,3 +212,9 @@ document.addEventListener('DOMContentLoaded', function () {
   const want = new URLSearchParams(location.search).get('tab');
   if (want && names.includes(want)) show(want);
 });
+
+// A full sync in another tab: show its results here too
+const grSyncChannel = (() => { try { return new BroadcastChannel('gr-sync'); } catch (e) { return null; } })();
+if (grSyncChannel) {
+  grSyncChannel.onmessage = () => { if (!grEdited) grReload(); };
+}
