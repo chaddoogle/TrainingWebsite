@@ -30,7 +30,6 @@ function rvCard(w) {
       ${rvStat('Longest run', w.longest_km ? `${w.longest_km} km` : '—')}
       ${rvStat('Martial arts', `${w.sessions}`, `${w.sessions_hard} hard${w.session_rating ? ` · avg ${w.session_rating}/10` : ''}`)}
       ${rvStat('Strength', `${w.strength_days}`, 'sessions logged')}
-      ${w.food ? rvStat('Food', `${w.food.kcal.toLocaleString()} kcal`, `target ${w.food.kcal_target.toLocaleString()} · carbs ${w.food.carbs_gkg}/${w.food.carbs_target} g/kg · protein ${w.food.protein_gkg} g/kg${w.food.under ? ` · ${w.food.under} training day${w.food.under === 1 ? '' : 's'} short on carbs` : ''} (${w.food.days} days logged)`) : ''}
       ${rvStat('Sleep', w.sleep_h ? `${w.sleep_h} h` : '—', [w.sleep_score ? `score ${w.sleep_score}` : '', w.sleep_debt_h ? `${w.sleep_debt_h} h debt vs 8 h` : ''].filter(Boolean).join(' · '))}
       ${rvStat('Weight', w.weight_kg ? `${w.weight_kg} kg` : '—', w.weight_change != null ? `${w.weight_change > 0 ? '+' : ''}${w.weight_change} kg` : '')}
     </div>

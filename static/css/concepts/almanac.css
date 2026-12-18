@@ -1,0 +1,105 @@
+/* Almanac (after groundhog-day.com, made dark): a reference book. Plain underlined links, a light uppercase
+   countdown headline, sections headed by a rule, square box cards with a corner triangle and a verdict bar.
+   Triangle colours mean one thing each: yellow = quality / good, blue = easy, red = junk / missed / low,
+   orange = waiting for you, paper = done. Figtree throughout. */
+:root { --bg: #0e0e0d; --ink: #edebe4; --mute: #a5a39b; --line: #edebe4; --soft: #34332f;
+  --y: #f1df4b; --b: #7cc8ec; --r: #ef6a4c; --o: #f0a043; }
+body { background: var(--bg); color: var(--ink); font: 400 17px/1.55 Figtree, system-ui, sans-serif; }
+a { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+a:hover { text-decoration-thickness: 2px; }
+b { font-weight: 700; }
+
+.al-head { display: flex; align-items: baseline; justify-content: space-between; gap: 20px; margin: 30px 36px 0; padding-bottom: 6px; border-bottom: 1.5px solid var(--line); }
+.al-brand { display: flex; align-items: center; gap: 10px; font-size: 30px; font-weight: 500; letter-spacing: -.01em; text-decoration: none; }
+.al-mark { width: 22px; height: 22px; border: 2px solid var(--ink); border-radius: 50% 50% 4px 4px; }
+.al-tag { font-size: 17px; }
+
+.al-wrap { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 36px; padding: 0 36px; }
+.al-index { position: sticky; top: 0; align-self: start; height: 100vh; display: flex; flex-direction: column; padding: 30px 0 32px; font-size: 18px; line-height: 1.75; }
+.al-index > a.on { text-decoration-thickness: 2px; font-weight: 700; }
+.al-index-foot { margin-top: auto; display: flex; flex-direction: column; line-height: 2.1; }
+
+.al-main { padding: 120px 0 120px; max-width: 1180px; outline: none; }
+.al-loading { color: var(--mute); }
+.al-h1 { font-size: clamp(36px, 4.6vw, 60px); font-weight: 400; line-height: 1.08; letter-spacing: -.01em; text-transform: uppercase; margin-bottom: 20px; max-width: 18ch; }
+.al-h1 a { text-decoration-thickness: 3px; text-underline-offset: 6px; }
+.al-crumbs { margin-bottom: 18px; color: var(--mute); }
+.al-sec { margin-top: 96px; }
+.al-sec h2 { font-size: 30px; font-weight: 500; letter-spacing: -.01em; padding-bottom: 2px; border-bottom: 1px solid var(--line); margin-bottom: 18px; }
+.al-prose { max-width: 70ch; margin-bottom: 18px; }
+.al-prose + .al-prose { margin-top: -4px; }
+.al-sub { color: var(--mute); font-size: 15px; }
+.al-foot { margin-top: 18px; }
+
+/* Box cards: the content decides the count; the grid only sets a minimum width */
+.al-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 18px; }
+.al-grid.two { grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); }
+.al-grid.four { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+.al-grid.seven { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 10px; }
+.al-card { position: relative; display: flex; flex-direction: column; border: 2px solid var(--line); text-decoration: none; min-width: 0; }
+a.al-card:hover .al-card-title { text-decoration-thickness: 2px; }
+.al-card::after { content: ""; position: absolute; top: -2px; right: -2px; width: 26px; height: 26px; clip-path: polygon(0 0, 100% 0, 100% 100%); }
+.tri-lit::after { background: var(--y); } .tri-cool::after { background: var(--b); } .tri-hot::after { background: var(--r); }
+.tri-warm::after { background: var(--o); } .tri-ink::after { background: var(--ink); } .tri-none::after { display: none; }
+.al-card-top { flex: 1; display: flex; flex-direction: column; gap: 6px; padding: 16px 30px 18px 14px; }
+.al-card-title { font-size: 22px; line-height: 1.2; overflow-wrap: anywhere; }
+a.al-card .al-card-title { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+.al-big { font-size: 40px; font-weight: 500; line-height: 1; letter-spacing: -.02em; }
+.al-card-sub { font-size: 16px; color: var(--ink); }
+.al-bar { display: block; padding: 8px 14px; border-top: 2px solid var(--line); font-size: 14px; }
+.al-bar.dark { background: var(--ink); color: var(--bg); }
+.al-grid.seven .al-card-top { padding: 10px 24px 12px 10px; } .al-grid.seven .al-card-title { font-size: 18px; }
+.al-grid.seven .al-card-sub { font-size: 14px; color: var(--mute); } .al-grid.seven .al-bar { padding: 6px 10px; font-size: 13px; }
+.al-card.focus { outline: 2px solid var(--ink); outline-offset: 4px; }
+.al-item .al-card-top { gap: 10px; }
+
+/* The calendar: Outlook's layout inside the almanac's square ruled frame */
+.al-main .cal { --cal-bg: var(--bg); --cal-line: var(--soft); --cal-ink: var(--ink); --cal-mute: var(--mute); --cal-now: var(--y); }
+.al-main .cal-grid { border: 2px solid var(--line); }
+.al-main .cal-nav { border-width: 1.5px; }
+
+/* Controls: square, bordered, inverted when on */
+.al-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 4px; }
+.al-btn { padding: 8px 14px; border: 1.5px solid var(--line); font-size: 15px; text-align: left; }
+.al-btn small { display: block; color: var(--mute); font-size: 13px; }
+.al-btn:hover, .al-btn.on { background: var(--ink); color: var(--bg); } .al-btn:hover small, .al-btn.on small { color: #4a4943; }
+.al-btn.ghost { border-color: var(--soft); color: var(--mute); } .al-btn.ghost:hover { background: none; color: var(--ink); border-color: var(--ink); }
+.al-btn:active, .al-mini:active, .al-rate button:active { transform: translateY(1px); }
+.al-btn:disabled { opacity: .5; cursor: wait; }
+.al-link { text-decoration: underline; text-underline-offset: 3px; }
+.al-rate { display: grid; grid-template-columns: repeat(10, 1fr); gap: 4px; max-width: 420px; }
+.al-rate.wide { max-width: none; }
+.al-rate button { padding: 6px 0; border: 1.5px solid var(--soft); font-size: 14px; } .al-rate button:hover { border-color: var(--ink); }
+.al-rate button.on { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.al-rate select { background: var(--bg); border: 1.5px solid var(--soft); padding: 4px; }
+.al-mini { padding: 2px 10px; border: 1.5px solid var(--soft); font-size: 14px; } .al-mini.on { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.al-mini:hover { border-color: var(--ink); }
+.al-pick { cursor: pointer; text-align: left; }
+
+.al-dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 18px; font-size: 15px; }
+.al-dl dt { color: var(--mute); }
+.al-dl.wide { font-size: 17px; gap: 8px 28px; max-width: 900px; margin-bottom: 18px; } .al-dl.wide b { font-size: 20px; margin-right: 8px; } .al-dl .warn { color: var(--r); }
+.al-steps { display: flex; height: 12px; gap: 2px; border: 1.5px solid var(--line); padding: 2px; }
+.al-steps span { background: var(--soft); } .al-steps .st-rep, .al-steps .st-tempo, .al-steps .st-threshold, .al-steps .st-vo2, .al-steps .st-mp { background: var(--y); }
+.al-pager { display: flex; justify-content: space-between; margin-top: 72px; }
+
+/* Tables for the long lists (classes, nights, weeks, shoes) */
+.al-table { width: 100%; border-collapse: collapse; font-size: 16px; font-variant-numeric: tabular-nums; }
+.al-table th { text-align: left; font-weight: 500; font-size: 14px; color: var(--mute); padding: 0 12px 8px 0; border-bottom: 1.5px solid var(--line); }
+.al-table td { padding: 10px 12px 10px 0; border-bottom: 1px solid var(--soft); vertical-align: middle; }
+.al-table tr:hover td { background: #171716; }
+.al-tri { display: inline-block; width: 12px; height: 12px; margin-right: 8px; clip-path: polygon(0 0, 100% 0, 100% 100%); vertical-align: 1px; }
+.al-tri.tri-lit { background: var(--y); } .al-tri.tri-cool { background: var(--b); } .al-tri.tri-hot { background: var(--r); }
+.al-tri.tri-warm { background: var(--o); } .al-tri.tri-ink { background: var(--ink); } .al-tri.tri-none { background: none; }
+
+@media (max-width: 900px) {
+  .al-head { margin: 18px 16px 0; } .al-brand { font-size: 22px; } .al-tag { display: none; }
+  .al-wrap { grid-template-columns: 1fr; gap: 0; padding: 0 16px; }
+  .al-index { position: static; height: auto; flex-direction: row; flex-wrap: wrap; gap: 0 16px; padding: 14px 0; font-size: 16px; border-bottom: 1px solid var(--soft); }
+  .al-index-foot { display: none; }
+  .al-main { padding-top: 48px; }
+  .al-grid.two { grid-template-columns: 1fr; }
+  .al-grid.seven { grid-template-columns: 1fr; }
+  .al-sec { margin-top: 64px; }
+  .al-table { font-size: 14px; } .al-table th:nth-child(n+5), .al-table td:nth-child(n+5) { display: none; }
+}

@@ -153,10 +153,15 @@ async function loadTodayPlan() {
   (d.uni || []).forEach(u => rows.push([u.time || '00:00', todayRow(u.kind === 'exam' ? '📚' : '📝', grEsc(u.title),
     u.kind === 'exam' ? 'Exam' : 'Deadline', u.time)]));
   rows.sort((x, y) => x[0].localeCompare(y[0]));
-  el.innerHTML = `<div class="eyebrow">Today</div>
-    ${rows.length ? `<div class="today-list">${rows.map(r => r[1]).join('')}</div>` : '<p class="muted" style="margin:0.4rem 0;">Rest day — nothing planned.</p>'}
-    <div class="today-actions"><button class="btn btn-ghost btn-sm" onclick="openTodayDetail()">Details ↓</button>
-      <a href="/calendar" class="btn btn-ghost btn-sm">Calendar →</a></div>`;
+  // "Next up": the first session not done whose time hasn't passed (else the first not done) leads the card
+  const now = new Date().toTimeString().slice(0, 5), open = rows.filter(r => !r[1].includes('is-done'));
+  const next = open.find(r => r[0] >= now) || open[0];
+  if (next) next[1] = next[1].replace('class="today-row', 'class="today-row is-next');
+  el.innerHTML = `<div class="eyebrow">${next ? 'Next up' : 'Today'}</div>
+    ${rows.length ? `<div class="today-list">${(next ? [next, ...rows.filter(r => r !== next)] : rows).map(r => r[1]).join('')}</div>`
+      : '<p class="rest-day">Rest day. Nothing planned.</p>'}
+    <div class="today-actions"><button class="btn btn-ghost btn-sm" onclick="openTodayDetail()">Open today</button>
+      <a href="/plan" class="btn btn-ghost btn-sm">Plan</a></div>`;
 }
 
 // ── Week strip + day detail ─────────────────────────────────────────────────
@@ -1000,37 +1005,6 @@ async function loadBriefing() {
     ${b.lines.length ? `<div class="brief-lines">${b.lines.map(l => `<span>${l.icon} ${grEsc(l.text)}</span>`).join('')}</div>` : ''}`;
 }
 
-// ── Fuelling: Cronometer food vs training (fuelling.py) — Today line and Body card ──
-async function loadFuelling() {
-  const line = document.getElementById('fuelLine'), card = document.getElementById('fuelCard');
-  const r = await (await fetch('/api/fuelling?days=14')).json();
-  if (!r.connected) { if (line) line.style.display = 'none'; if (card) card.style.display = 'none'; return; }
-  const y = r.yesterday;
-  if (line && y) {
-    line.style.display = '';
-    line.className = 'fuel-line' + (y.under ? ' under' : '');
-    line.innerHTML = `&#127860; Yesterday ${y.kcal.toLocaleString()} kcal (target ${y.kcal_target.toLocaleString()}) · carbs ${y.carbs_gkg} g/kg`
-      + ` (target ${y.carbs_target} for a ${grEsc(y.label)}) · protein ${y.protein_gkg} g/kg`;
-  }
-  if (!card) return;
-  card.style.display = '';
-  const days = r.days || [];
-  const logged = days.filter(d => d.eaten && !d.today);
-  const under = logged.filter(d => d.under).length;
-  document.getElementById('fuelSub').textContent = logged.length
-    ? `${logged.length} days logged · ${under} training day${under === 1 ? '' : 's'} short on carbs` : 'No food logged in Cronometer yet';
-  const bar = (pct) => `<span class="fuel-bar"><span style="width:${Math.min(pct || 0, 130) / 1.3}%"></span><i style="left:${100 / 1.3}%"></i></span>`;
-  document.getElementById('fuelBody').innerHTML = `<div class="fuel-rows">${days.slice().reverse().map(d => {
-    const t = d.target || {};
-    return `<div class="fuel-row${d.under ? ' under' : ''}">
-      <span class="fuel-day">${grDate(d.date)}${d.today ? ' · so far' : ''}<span class="muted">${grEsc(t.label || '')}${(t.what || []).length ? ' · ' + grEsc(t.what.join(', ')) : ''}</span>
-        ${t.cut ? `<span class="fuel-cut" title="${grEsc((t.notes || []).join(' '))}">${grEsc(t.cut)}${t.fibre_max_g && d.eaten ? ` · fibre ${Math.round(d.eaten.fibre_g || 0)}/${t.fibre_max_g} g · salt ${Math.round(d.eaten.sodium_mg || 0)}/${t.sodium_max_mg} mg` : ''}${t.water_l ? ` · water ${t.water_l} L` : ''}</span>` : ''}</span>
-      ${d.eaten ? `<span class="fuel-metric">${Math.round(d.eaten.kcal).toLocaleString()} <small>/ ${(t.kcal || 0).toLocaleString()} kcal</small>${bar(d.kcal_pct)}</span>
-      <span class="fuel-metric">${d.carbs_gkg} <small>/ ${t.carbs_gkg} g/kg carbs</small>${bar(d.carbs_pct)}</span>
-      <span class="fuel-metric">${d.protein_gkg} <small>g/kg protein</small></span>` : '<span class="muted">nothing logged</span>'}
-    </div>`; }).join('')}</div>`;
-}
-
 // ── Recovery: "consider swapping" when sleep / HRV / load look poor (recovery.py) ──
 async function loadRecovery() {
   const card = document.getElementById('recoveryCard');
@@ -1072,11 +1046,9 @@ for (const [name, id] of Object.entries(GR_LOADERS)) {
 }
 Object.keys(GR_LOADERS).forEach(name => window[name]());
 if (document.getElementById('weightCard') || document.getElementById('weekStrip')) loadWeight();
-if (document.getElementById('fuelLine') || document.getElementById('fuelCard')) loadFuelling();
 // Called by the on-load sync when nothing new needs a full reload (wellness, calendar)
 function grRefresh() {
   Object.keys(GR_LOADERS).forEach(name => window[name]());
   if (document.getElementById('weightCard') || document.getElementById('weekStrip')) loadWeight();
-  if (document.getElementById('fuelLine') || document.getElementById('fuelCard')) loadFuelling();
-  if (document.getElementById('recentRuns')) loadRecentRunsForDashboard();
+    if (document.getElementById('recentRuns')) loadRecentRunsForDashboard();
 }

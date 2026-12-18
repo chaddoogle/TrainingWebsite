@@ -75,12 +75,6 @@ ol, ul { padding-left: 1.5rem; }
 .theme-toggle:hover { color: var(--text); background: var(--surface-2); }
 .nav-toggle { display: none; background: none; border: none; color: var(--text); font-size: 1.4rem; cursor: pointer; margin-left: auto; }
 
-@media (max-width: 640px) {
-  .nav-toggle { display: block; }
-  .nav-links { display: none; position: absolute; top: 60px; left: 0; right: 0; background: var(--surface); border-bottom: 1px solid var(--border); flex-direction: column; padding: 0.5rem; gap: 0.25rem; }
-  .nav-links.open { display: flex; }
-}
-
 /* ── Layout ────────────────────────────────────────────────────────────────── */
 .page-container { max-width: 1100px; margin: 0 auto; padding: 1.5rem 1.25rem 3rem; }
 .page-header { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 1rem; margin-bottom: 1.5rem; }
@@ -852,31 +846,6 @@ button.sleep-col, button.bal-col { background: none; border: none; padding: 0; f
 .recovery-why { margin: 0.3rem 0 0.6rem; font-size: 0.92rem; }
 .recovery-opts { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .recovery-opts .muted { font-weight: 400; }
-
-/* Fuelling (Cronometer) */
-.fuel-line { margin-top: 0.7rem; font-size: 0.85rem; color: var(--text-muted); }
-.fuel-line.under { color: var(--warning, #f5a524); }
-.fuel-rows { display: flex; flex-direction: column; gap: 0.35rem; }
-.fuel-row { display: grid; grid-template-columns: minmax(10rem, 1.4fr) repeat(3, minmax(0, 1fr)); gap: 0.8rem; align-items: center;
-            padding: 0.4rem 0.6rem; border-radius: 8px; background: var(--surface-2); font-size: 0.88rem; }
-.fuel-row.under { box-shadow: inset 3px 0 0 var(--warning, #f5a524); }
-.fuel-day { display: flex; flex-direction: column; }
-.fuel-day .muted { font-size: 0.75rem; }
-.fuel-metric small { color: var(--text-muted); }
-.fuel-bar { display: block; position: relative; height: 5px; border-radius: 3px; background: var(--border); margin-top: 3px; }
-.fuel-bar span { position: absolute; inset: 0 auto 0 0; border-radius: 3px; background: var(--gradient); }
-.fuel-bar i { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--text-muted); }
-@media (max-width: 700px) { .fuel-row { grid-template-columns: 1fr 1fr; } }
-.fuel-cut { font-size: 0.75rem; color: var(--accent, #8b6cff); }
-.recovery-card.travel { border-color: color-mix(in srgb, #22d3ee 45%, var(--border)); }
-.rv-next-days { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: 0.4rem; margin: 0.5rem 0; }
-.rv-next-day { display: flex; flex-direction: column; gap: 0.1rem; background: var(--surface-2); border-radius: 8px; padding: 0.45rem 0.6rem; font-size: 0.85rem; }
-.rv-next-dow { font-weight: 700; font-size: 0.78rem; text-transform: uppercase; color: var(--text-muted); }
-.shoe-advice { margin: 0.4rem 0 0.8rem; }
-.shoe-wear-row { display: flex; flex-wrap: wrap; gap: 0.4rem; }
-.shoe-wear { background: var(--surface-2); border-radius: 8px; padding: 0.3rem 0.6rem; font-size: 0.82rem; }
-.shoe-wear.soon { box-shadow: inset 3px 0 0 var(--warning, #f5a524); }
-.shoe-notes { margin: 0.5rem 0 0; padding-left: 1.1rem; font-size: 0.88rem; }
 
 /* Morning briefing (Today) */
 .briefing-card { padding: 1rem 1.25rem; }

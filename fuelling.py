@@ -1,5 +1,5 @@
 """
-Fuelling: what you ate (Cronometer, `nutrition_daily`) vs what the day's training needed.
+Fuelling: how much to eat for each day's training.
 
 Targets per day, from body weight (latest weigh-in) and that day's training:
   carbs (g/kg)   rest 3.5 · light training 5 · quality run / hard class 6.5 · long run ≥ 90 min 8
@@ -133,52 +133,3 @@ def targets(d, training=None):
     except Exception as e:
         print(f"[fuelling] plugin: {e}")
     return out
-
-
-def history(days=14):
-    """Last `days` days (to yesterday, plus today so far): actuals vs targets."""
-    import cronometer
-    end = date.today()
-    start = end - timedelta(days=days - 1)
-    eaten = cronometer.daily(start.isoformat(), end.isoformat())
-    done = _done(start.isoformat(), (end - timedelta(days=1)).isoformat())
-    w = weight()
-    rows = []
-    for i in range(days):
-        d = start + timedelta(days=i)
-        t = targets(d, None if d >= end else done.get(d.isoformat()) or {"kind": "rest", "ex_kcal": 0, "what": []})
-        e = eaten.get(d.isoformat())
-        row = {"date": d.isoformat(), "target": t, "eaten": e, "today": d == end}
-        if e and t and w:
-            row["carbs_gkg"] = round((e.get("carbs_g") or 0) / w, 1)
-            row["protein_gkg"] = round((e.get("protein_g") or 0) / w, 1)
-            row["carbs_pct"] = round(100 * (e.get("carbs_g") or 0) / t["carbs_g"]) if t["carbs_g"] else None
-            row["kcal_pct"] = round(100 * (e.get("kcal") or 0) / t["kcal"]) if t["kcal"] else None
-            row["under"] = d < end and t["kind"] in ("quality", "long", "carb_load") and (row["carbs_pct"] or 0) < 80
-        rows.append(row)
-    return rows
-
-
-def underfuelled_streak():
-    """A reason line when the last two days with food logged were quality/long days well short on carbs."""
-    try:
-        import cronometer
-        if not cronometer.is_connected():
-            return None
-    except Exception:
-        return None
-    rows = [r for r in history(4) if r.get("eaten") and not r["today"]][-2:]
-    if len(rows) == 2 and all(r.get("under") for r in rows):
-        return f"carbs under target two training days running ({rows[-1]['carbs_gkg']} vs {rows[-1]['target']['carbs_gkg']} g/kg)"
-    return None
-
-
-def yesterday():
-    """One line for Today: yesterday's food vs its target, or None."""
-    rows = [r for r in history(2) if not r["today"]]
-    r = rows[-1] if rows else None
-    if not r or not r.get("eaten") or not r.get("target"):
-        return None
-    e, t = r["eaten"], r["target"]
-    return {"kcal": round(e.get("kcal") or 0), "kcal_target": t["kcal"], "carbs_gkg": r["carbs_gkg"],
-            "carbs_target": t["carbs_gkg"], "protein_gkg": r["protein_gkg"], "label": t["label"], "under": r.get("under")}

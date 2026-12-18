@@ -153,8 +153,6 @@ names.init_table()
 import sports
 sports.register(app)      # the sport plugin (sports/martial or sports/triathlon): its pages, API and tables
 run_detail.init_table()
-import cronometer
-cronometer.init_table()
 app.jinja_env.globals['guess_kind'] = db.guess_session_kind
 
 
@@ -178,7 +176,13 @@ def _brand():
     first, _, last = name.rpartition(" ")
     if not first and "." in name.strip(".") :          # "George.com" → George + gradient ".com"
         first, last = name[:name.rindex(".")], name[name.rindex("."):]
-    return {"app_name": name, "brand_first": first, "brand_last": last, **sports.template_context()}
+    path = request.path
+    group = ("plan" if path == "/plan" else "train" if path == "/train" or path.startswith("/run/")
+             or any(path == h for h, _ in sports.get("NAV", [])) else "progress" if path == "/progress"
+             else "body" if path == "/body" else "settings" if path == "/settings" else "today" if path == "/" else "")
+    return {"app_name": name, "brand_first": first, "brand_last": last, "nav_group": group,
+            # shortcut: UI_STYLE env picks one of the five looks while George compares them; hard-code the winner after
+            "ui_style": os.environ.get("UI_STYLE", "nodeops"), **sports.template_context()}
 
 
 # ── Page routes ────────────────────────────────────────────────────────────────
@@ -202,8 +206,10 @@ def dashboard():
 
 
 # ── Top-level sections (templates/section.html + templates/panels/<tab>.html) ──
-RUNNING_TABS = [("runs", "&#127939; Runs"), ("overview", "&#128200; Overview"), ("predictions", "&#127919; Predictions"),
-                ("pbs", "&#127942; PBs"), ("review", "&#128197; Weekly review"), ("analysis", "&#128202; Analysis")]
+# Five places: Today (/), Plan, Train, Progress, Body; the sport plugin's pages (NAV) sit under Train.
+PROGRESS_TABS = [("overview", "Overview"), ("predictions", "Predictions"), ("pbs", "PBs"),
+                 ("review", "Weekly review"), ("analysis", "Analysis")]
+RUN_SCRIPTS = ["app.js", "dashboard.js", "review.js", "pbs.js", "predictions.js", "activities.js", "shoes.js", "analysis.js"]
 
 
 @app.route("/body")
@@ -212,37 +218,71 @@ def body():
     return render_template("body.html", garmin_connected=garmin.is_connected())
 
 
-@app.route("/calendar")
-def calendar():
-    """Week view of runs, classes and events (Outlook)."""
+@app.route("/plan")
+def plan_page():
+    """What's coming: the week / calendar, then races, fights and exams."""
     _sync_events()
     connected = outlook.is_connected()
-    return render_template("section.html", title="Calendar", tabs=[("calendar", "Calendar")],
-                           outlook_connected=connected,
-                           scripts=["training.js"] + (["training-calendar.js"] if connected else []))
+    return render_template("section.html", title="Plan", tabs=[("calendar", "Week & calendar"), ("events", sports.get("EVENTS_TITLE", "Races") + " & exams")],
+                           outlook_connected=connected, upcoming_events=db.get_events(include_past=False),
+                           scripts=["training.js"] + (["training-calendar.js"] if connected else []) + ["events.js", "uni.js"]
+                           + ["sport:" + s for s in sports.get("EVENTS_SCRIPTS", [])])
 
 
-@app.route("/running")
-def running():
-    """Tabs: runs (+ shoes), overview (stats, charts, PRs, balance), marathon, PBs, weekly review."""
-    return render_template("section.html", title="Running", tabs=RUNNING_TABS,
-                           scripts=["app.js", "dashboard.js", "review.js", "pbs.js", "predictions.js", "activities.js", "shoes.js", "analysis.js"])
+@app.route("/train")
+def train_page():
+    """Log and look back: runs (+ shoes) and strength; the sport plugin's pages are linked beside them."""
+    return render_template("section.html", title="Train", tabs=[("runs", "Runs"), ("strength", "Strength")],
+                           scripts=["app.js", "dashboard.js", "activities.js", "shoes.js", "training.js", "strength.js"])
 
 
-@app.route("/strength")
-def strength_page():
-    """Lift log, import and the muscle map."""
-    return render_template("section.html", title="Strength", tabs=[("strength", "Strength")],
-                           scripts=["training.js", "strength.js"])
+@app.route("/progress")
+def progress_page():
+    """Am I getting better: overview, race predictions, PBs, weekly review, analysis."""
+    return render_template("section.html", title="Progress", tabs=PROGRESS_TABS, scripts=RUN_SCRIPTS)
+
+
+# Three concept UIs to compare (templates/concepts/<name>.html): by time, by record, by intent
+CONCEPTS = ("score", "almanac", "console")
+
+
+@app.route("/v/<name>")
+def concept_page(name):
+    if name not in CONCEPTS:
+        return redirect("/v/score")
+    marks = _marks()
+    def last(prefix):
+        ts = [v for k, v in marks.items() if k.startswith(prefix)]
+        return max(ts) if ts else None
+    # Hevy without the API still arrives through Strava (Hevy posts each workout there; sync step hevy_strava)
+    hevy_api = hevy.is_connected()
+    sources = [{"key": k, "name": n, "connected": c, "last": last(p), "via": v} for k, n, c, p, v in [
+        ("strava", "Strava", strava.is_connected(), "strava_", ""), ("garmin", "Garmin", garmin.is_connected(), "garmin_", ""),
+        ("outlook", "Outlook", outlook.is_connected(), "outlook_", ""),
+        ("hevy" if hevy_api else "strava", "Hevy", hevy_api or strava.is_connected(), "hevy", "" if hevy_api else "via Strava")]]
+    return render_template(f"concepts/{name}.html", concept=name, garmin_connected=garmin.is_connected(), sources=sources)
+
+
+# Old addresses → their new home (links in the scripts and bookmarks keep working)
+@app.route("/calendar")
+def calendar():
+    return redirect("/plan")
 
 
 @app.route("/events")
 def events_page():
-    """Fights and races (two-way with Outlook)."""
-    _sync_events()
-    return render_template("section.html", title="Events", tabs=[("events", sports.get("EVENTS_TITLE", "Races"))],
-                           upcoming_events=db.get_events(include_past=False),
-                           scripts=["events.js", "uni.js"] + ["sport:" + s for s in sports.get("EVENTS_SCRIPTS", [])])
+    return redirect("/plan?tab=events")
+
+
+@app.route("/strength")
+def strength_page():
+    return redirect("/train?tab=strength")
+
+
+@app.route("/running")
+def running():
+    tab = request.args.get("tab", "runs")
+    return redirect("/train" if tab == "runs" else f"/progress?tab={tab}")
 
 
 @app.route("/api/review")
@@ -284,7 +324,6 @@ def settings():
         **(sports.hook("settings_context") or {}),
         credentials_set=credentials_set,
         garmin_connected=garmin_connected,
-        cronometer_connected=cronometer.is_connected(), cronometer_email=db.get_setting("cronometer_email", ""),
         outlook_accounts=outlook_accounts,
     )
 
@@ -388,42 +427,6 @@ def auth_garmin():
     except Exception as e:
         flash(f"Failed to connect to Garmin: {e}", "error")
     return redirect(url_for("settings"))
-
-
-@app.route("/auth/cronometer", methods=["POST"])
-def auth_cronometer():
-    email = request.form.get("cronometer_email", "").strip()
-    password = request.form.get("cronometer_password", "")
-    if not email or not password:
-        flash("Email and password are required.", "error")
-        return redirect(url_for("settings"))
-    try:
-        cronometer.save_credentials(email, password)
-        try:
-            n = cronometer.sync(days=30, force=True).get("days", 0)
-            flash(f"Connected to Cronometer: {n} days of food read.", "success")
-        except Exception as e:
-            flash(f"Connected to Cronometer, but reading your food failed: {e}", "error")
-    except Exception as e:
-        flash(f"Failed to connect to Cronometer: {e}", "error")
-    return redirect(url_for("settings"))
-
-
-@app.route("/auth/cronometer/disconnect", methods=["POST"])
-def auth_cronometer_disconnect():
-    cronometer.disconnect()
-    flash("Disconnected from Cronometer. Food already read stays.", "info")
-    return redirect(url_for("settings"))
-
-
-@app.route("/api/fuelling")
-def api_fuelling():
-    """Food vs training: last N days (Body card) and yesterday's line (Today)."""
-    import fuelling
-    if not cronometer.is_connected():
-        return jsonify({"ok": True, "connected": False})
-    days = min(int(request.args.get("days", 14)), 60)
-    return jsonify({"ok": True, "connected": True, "days": fuelling.history(days), "yesterday": fuelling.yesterday()})
 
 
 @app.route("/auth/garmin/disconnect", methods=["POST"])
@@ -1237,6 +1240,13 @@ def api_balance():
     return jsonify({"weeks": life.balance(weeks), "sleep": life.sleep_consistency()})
 
 
+@app.route("/api/loads")
+def api_loads():
+    """Relative effort per day (runs, and classes + gym), for timelines."""
+    days = max(7, min(365, int(request.args.get("days", 84))))
+    return jsonify({"ok": True, "days": rd.daily_loads(days)})
+
+
 @app.route("/api/readiness")
 def api_readiness():
     result = rd.get_readiness()
@@ -1960,7 +1970,7 @@ def api_calendar_delete_event(event_id):
 # F5 runs the quick sync (new activities, last few days of health, calendar ticks); the Sync button,
 # its one-app menu and the start-up sync run everything.
 QUICK_STEPS = {"strava_activities", "treadmill", "hevy_strava", "strength_garmin", "garmin_activities", "garmin_health",
-               "outlook_runs", "outlook_gym", "outlook_plan", "names", "hevy_workouts", "cronometer"}   # meal reminders: full sync
+               "outlook_runs", "outlook_gym", "outlook_plan", "names", "hevy_workouts"}   # meal reminders: full sync
 
 
 def _sync_steps(apps, quick=False):
@@ -2000,8 +2010,6 @@ def _sync_steps(apps, quick=False):
     if "strava" in apps and strava.is_connected():
         steps.append({"id": "names", "label": "Run names (club runs, Garmin follows Strava)"})
         steps.append({"id": "pbs", "label": "Personal bests"})
-    if "cronometer" in apps and cronometer.is_connected():
-        steps.append({"id": "cronometer", "label": "Cronometer food"})
     if "hevy" in apps and hevy.is_connected():
         steps.append({"id": "hevy_workouts", "label": "Hevy workouts"})
         if hevy.push_enabled():
@@ -2014,11 +2022,10 @@ def _sync_steps(apps, quick=False):
 
 @app.route("/api/sync/steps")
 def api_sync_steps():
-    apps = [a for a in (request.args.get("apps") or "strava,garmin,outlook,hevy,cronometer").split(",") if a]
+    apps = [a for a in (request.args.get("apps") or "strava,garmin,outlook,hevy").split(",") if a]
     return jsonify({"steps": _sync_steps(apps, quick=request.args.get("quick") == "1"),
                     "connected": {"strava": strava.is_connected(), "garmin": garmin.is_connected(),
-                                  "outlook": outlook.is_connected(), "hevy": hevy.is_connected(),
-                                  "cronometer": cronometer.is_connected()}})
+                                  "outlook": outlook.is_connected(), "hevy": hevy.is_connected()}})
 
 
 # When each sync step last finished cleanly (`sync_marks` {step: epoch}); the quick (F5) sync only
@@ -2137,8 +2144,6 @@ def _run_sync_step(step, data):
             return jsonify({"ok": True, **hevy.sync()})
         if step == "hevy_routines":
             return jsonify({"ok": True, **hevy.push_plan()})
-        if step == "cronometer":
-            return jsonify({"ok": True, **cronometer.sync(days=(_since_days(step) or 3) if quick else 30, force=not quick)})
         if step == "hevy_strava":
             import hevy_strava
             r = hevy_strava.sync(after=_since(step) if quick else None)
@@ -2201,7 +2206,7 @@ def _boot_sync():
     try:
         client = app.test_client()
         with app.app_context():
-            steps = _sync_steps(["strava", "garmin", "outlook", "hevy", "cronometer"])
+            steps = _sync_steps(["strava", "garmin", "outlook", "hevy"])
         remove_missed = any(s["id"].endswith("_activities") for s in steps)
         for s in steps:
             BOOT_SYNC["step"] = s["label"]

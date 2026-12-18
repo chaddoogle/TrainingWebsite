@@ -196,7 +196,7 @@ function syncAll() { return grSync(); }
 document.addEventListener('DOMContentLoaded', function () {
   const bar = document.querySelector('.page-tabs');
   if (!bar) return;
-  const btns = [...bar.querySelectorAll('.tab-btn')];
+  const btns = [...bar.querySelectorAll('button.tab-btn')];   // <a> tabs are links to other pages
   const names = btns.map(b => b.dataset.tab);
   function show(tab) {
     names.forEach(t => { const p = document.getElementById(`tab-${t}`); if (p) p.style.display = t === tab ? '' : 'none'; });

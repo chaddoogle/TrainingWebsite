@@ -2,72 +2,63 @@
 {% block title %}Today — {{ app_name }}{% endblock %}
 
 {% block content %}
-<div class="page-header">
-  <div>
+<header class="page-header today-header">
+  <div class="page-heading">
     <h1 class="page-title">Today</h1>
-    <p class="page-subtitle">{% if athlete_name %}Welcome back, {{ athlete_name }}{% endif %}<span id="weekKm" class="muted"></span></p>
+    <p class="page-subtitle">{% if athlete_name %}Hi {{ athlete_name.split(' ')[0] }}{% endif %}<span id="weekKm"></span></p>
   </div>
-  <div style="display:flex; gap:0.75rem; align-items:center; flex-wrap:wrap;">
-    <div class="sync-split">
-      <button class="btn btn-primary" onclick="grSync()">&#8635; Sync All</button>
-      <button class="btn btn-primary sync-caret" onclick="grToggleSyncMenu(event)" aria-label="Sync one app">&#9662;</button>
-      <div class="sync-menu">
-        <button onclick="grSync(['garmin'])">Garmin only</button>
-        <button onclick="grSync(['strava'])">Strava only</button>
-        <button onclick="grSync(['outlook'])">Outlook only</button>
+</header>
+
+{# Top: what to do next (huge) beside how ready you are #}
+<div class="today-top">
+  <section class="card next-up" id="todayPlan">
+    <div class="eyebrow">Next up</div>
+    <div class="loading-text">Loading…</div>
+  </section>
+
+  <section class="card readiness-hero">
+    <div class="ring-wrap">
+      <svg viewBox="0 0 120 120" class="ring">
+        <circle cx="60" cy="60" r="52" class="ring-track"/>
+        <circle cx="60" cy="60" r="52" class="ring-fill" id="rdRing" stroke-dasharray="0 327"/>
+      </svg>
+      <div class="ring-center">
+        <div class="ring-score" id="rdScore">—</div>
+        <div class="ring-label" id="rdLabel">Readiness</div>
       </div>
     </div>
-  </div>
-</div>
-
-<!-- Sessions to log -->
-<!-- Morning briefing (briefing.py) -->
-<section class="card briefing-card" id="briefingCard" style="display:none;"></section>
-
-<section class="card pending-card" id="pendingCard" style="display:none;">
-  <div class="card-header-row" style="margin-bottom:0.6rem;">
-    <div><div class="eyebrow">To log</div><div class="pending-title" id="pendingTitle"></div></div>
-    <button class="btn btn-ghost btn-sm" onclick="document.getElementById('pendingCard').style.display='none'">Later</button>
-  </div>
-  <div id="pendingList"></div>
-</section>
-
-<!-- Readiness hero -->
-<section class="card readiness-hero">
-  <div class="ring-wrap">
-    <svg viewBox="0 0 120 120" class="ring">
-      <circle cx="60" cy="60" r="52" class="ring-track"/>
-      <circle cx="60" cy="60" r="52" class="ring-fill" id="rdRing" stroke-dasharray="0 327"/>
-    </svg>
-    <div class="ring-center">
-      <div class="ring-score" id="rdScore">—</div>
-      <div class="ring-label" id="rdLabel">Readiness</div>
+    <div class="readiness-body">
+      <div class="eyebrow">Readiness</div>
+      <h2 class="readiness-advice" id="rdAdvice">Loading…</h2>
+      <p class="why-line" id="rdWhy"></p>
+      <div class="rd-flags" id="rdFlags"></div>
+      <div class="rd-parts" id="rdParts"></div>
     </div>
-  </div>
-  <div class="readiness-body">
-    <div class="eyebrow">Today's readiness</div>
-    <h2 class="readiness-advice" id="rdAdvice">Loading…</h2>
-    <p class="why-line" id="rdWhy"></p>
-    <div class="rd-flags" id="rdFlags"></div>
-    <div class="rd-parts" id="rdParts"></div>
-    <div class="fuel-line" id="fuelLine" style="display:none;"></div>
-  </div>
-  <div class="today-plan" id="todayPlan">
-    <div class="eyebrow">Suggested today</div>
-    <div class="loading-text">Loading…</div>
-  </div>
-</section>
+  </section>
+</div>
 
 <!-- Recovery: "consider swapping" (recovery.py), hidden unless there's a prompt -->
 <section class="card recovery-card" id="recoveryCard" style="display:none;"></section>
 
-<!-- This week -->
+{# Middle: the day's timeline and anything waiting to be logged #}
+<div class="today-mid">
+  <section class="card briefing-card" id="briefingCard" style="display:none;"></section>
+  <section class="card pending-card" id="pendingCard" style="display:none;">
+    <div class="card-header-row">
+      <div><div class="eyebrow">To log</div><div class="pending-title" id="pendingTitle"></div></div>
+      <button class="btn btn-ghost btn-sm" onclick="document.getElementById('pendingCard').style.display='none'">Later</button>
+    </div>
+    <div id="pendingList"></div>
+  </section>
+</div>
+
+{# The week: days down the side, the chosen day opens beside them #}
 <section class="card week-card">
-  <div class="card-header-row">
+  <div class="card-header-row week-head">
     <div>
       <div class="week-nav">
         <button class="btn btn-ghost btn-sm" onclick="shiftDashWeek(-1)" aria-label="Previous week">&#8249;</button>
-        <div class="eyebrow" id="weekTitle" style="margin:0;">This week</div>
+        <div class="eyebrow" id="weekTitle">This week</div>
         <button class="btn btn-ghost btn-sm" onclick="shiftDashWeek(1)" aria-label="Next week">&#8250;</button>
         <button class="btn btn-ghost btn-sm" id="weekTodayBtn" onclick="shiftDashWeek(0)" style="display:none;">Today</button>
       </div>
@@ -76,8 +67,10 @@
     <div class="week-progress"><div class="week-progress-fill" id="weekProgress"></div></div>
   </div>
   <div class="plan-bar" id="planBar" style="display:none;"></div>
-  <div class="week-strip" id="weekStrip"></div>
-  <div class="day-detail" id="dayDetail" style="display:none;"></div>
+  <div class="week-split">
+    <div class="week-strip" id="weekStrip"></div>
+    <div class="day-detail" id="dayDetail" style="display:none;"></div>
+  </div>
 </section>
 
 {% endblock %}

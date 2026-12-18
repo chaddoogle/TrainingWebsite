@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+{# Almanac: the app as a reference database of you. After groundhog-day.com: a plain underlined index on the left,
+   a countdown headline, rule-headed sections, box cards with a corner triangle (category) and a verdict bar,
+   "Showing 3 of N · All →", and a page for every record. Pages are hash routes (#/run/133), so moving is instant. #}
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="dark" />
+  <title>{{ app_name }}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;700&display=swap" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/concepts/base.css') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/concepts/almanac.css') }}" />
+  <script src="{{ url_for('static', filename='js/common.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/core.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/almanac.js') }}" defer></script>
+</head>
+<body>
+{% include "concepts/_switch.html" %}
+<header class="al-head">
+  <a class="al-brand" href="#/">{{ app_name|upper }}</a>
+  <span class="al-tag">The leading data source on one athlete</span>
+</header>
+<div class="al-wrap">
+  <nav class="al-index" aria-label="Index">
+    <a href="#/">Today</a><a href="#/days">Days</a><a href="#/runs">Runs</a><a href="#/classes">Classes</a><a href="#/strength">Strength</a>
+    <a href="#/nights">Nights</a><a href="#/weeks">Weeks</a><a href="#/races">Races</a><a href="#/records">Records</a><a href="#/shoes">Shoes</a>
+    <div class="al-index-foot">
+      <a href="#" onclick="grSync(); return false;">Sync now</a><a href="/settings">Settings</a>
+      {% for href, label in sport_nav %}<a href="{{ href }}">{{ label }}</a>{% endfor %}
+      <a href="#top" onclick="scrollTo(0, 0); return false;">Back to top ↑</a>
+    </div>
+  </nav>
+  <main class="al-main" id="alMain" tabindex="-1"><p class="al-loading">Opening the almanac…</p></main>
+</div>
+</body>
+</html>

@@ -1,0 +1,63 @@
+/* Shared by the three concepts: reset, the sync bar and the concept switcher. Everything else is each concept's own. */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html { color-scheme: dark; -webkit-text-size-adjust: 100%; }
+body { min-height: 100vh; -webkit-font-smoothing: antialiased; }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; background: none; border: 0; }
+a { color: inherit; }
+img, svg { display: block; }
+:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
+
+.sync-progress { position: fixed; left: 0; right: 0; top: 0; z-index: 900; transform: translateY(-120%); opacity: 0;
+  transition: transform .2s, opacity .2s; background: #000; color: #fff; font-size: 12px; }
+.sync-progress.show { transform: none; opacity: 1; }
+.sync-bar { height: 3px; background: #222; }
+.sync-fill { height: 100%; width: 0; background: #fff; transition: width .4s; }
+.sync-label { padding: 6px 16px; }
+
+/* A thin strip above everything, only while the three are compared */
+.concept-switch { display: flex; gap: 18px; padding: 7px 20px; background: #000; border-bottom: 1px solid #222; font: 13px/1.3 system-ui, sans-serif; }
+.concept-switch a { color: #999; text-decoration: none; }
+.concept-switch a small { color: #666; margin-left: 4px; }
+.concept-switch a[aria-current] { color: #fff; text-decoration: underline; text-underline-offset: 3px; }
+@media (max-width: 760px) { .concept-switch small { display: none; } }
+
+/* Week calendar, laid out like Outlook: hour grid, a block per event in its category colour.
+   Each concept sets --cal-bg / --cal-line / --cal-ink / --cal-mute / --cal-now to match itself. */
+.cal { --done: #3aa8f5; --plan: #8a9bb3; --class: #f2626f; --kick: #3fcf98; --gym: #ae8cf8; --travel: #2fc8e0; --meal: #f0a23a; --study: #8d95f2; --race: #f3cd5a; --other: #9c9a93; }
+.cal-bar { display: flex; align-items: center; gap: 6px; margin-bottom: 10px; }
+.cal-bar b { margin-left: 10px; font-weight: 600; }
+.cal-nav { min-width: 32px; padding: 4px 10px; border: 1px solid var(--cal-line); color: var(--cal-ink); }
+.cal-nav:hover { border-color: var(--cal-mute); }
+.cal-grid { border: 1px solid var(--cal-line); background: var(--cal-bg); }
+.cal-head, .cal-allday { display: grid; grid-template-columns: 52px repeat(7, minmax(0, 1fr)); border-bottom: 1px solid var(--cal-line); overflow-y: hidden; scrollbar-gutter: stable; }
+.cal-day { padding: 6px 8px; text-align: left; font-size: 20px; font-weight: 600; color: var(--cal-ink); border-left: 1px solid var(--cal-line); line-height: 1.1; }
+.cal-day small { display: block; font-size: 12px; font-weight: 400; color: var(--cal-mute); }
+.cal-day.is-today { color: var(--cal-now); } .cal-day.is-today small { color: var(--cal-now); }
+.cal-allday { min-height: 26px; } .cal-allday > span { font-size: 11px; color: var(--cal-mute); text-align: right; padding: 5px 6px 0 0; }
+.cal-allday > div { border-left: 1px solid var(--cal-line); padding: 2px; display: flex; flex-direction: column; gap: 2px; }
+.cal-allday .cal-ev { position: static; height: auto; width: 100%; }
+.cal-scroll { max-height: 560px; overflow-y: auto; scrollbar-gutter: stable; }
+.cal-body { position: relative; display: grid; grid-template-columns: 52px repeat(7, minmax(0, 1fr));
+  background-image: repeating-linear-gradient(to bottom, var(--cal-line) 0 1px, transparent 1px 44px); }
+.cal-hours { position: relative; } .cal-hours span { position: absolute; right: 6px; transform: translateY(-50%); font-size: 11px; color: var(--cal-mute); }
+.cal-hours span:first-child { transform: none; }
+.cal-col { position: relative; border-left: 1px solid var(--cal-line); }
+.cal-col.is-today { background: color-mix(in srgb, var(--cal-now) 6%, transparent); }
+.cal-ev { position: absolute; overflow: hidden; display: flex; flex-direction: column; gap: 1px; padding: 2px 5px 2px 6px; text-align: left; font-size: 12px; line-height: 1.25;
+  color: var(--cal-ink); background: color-mix(in srgb, var(--c, var(--other)) 26%, var(--cal-bg)); border-left: 3px solid var(--c, var(--other)); border-radius: 3px; }
+.cal-ev b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .cal-ev span { color: var(--cal-ink); opacity: .75; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cal-ev:hover { background: color-mix(in srgb, var(--c, var(--other)) 40%, var(--cal-bg)); }
+.k-done { --c: var(--done); } .k-class { --c: var(--class); } .k-kick { --c: var(--kick); } .k-gym { --c: var(--gym); } .k-travel { --c: var(--travel); }
+.k-meal { --c: var(--meal); } .k-study { --c: var(--study); } .k-race { --c: var(--race); } .k-other { --c: var(--other); }
+.k-plan { --c: var(--plan); background: transparent; border: 1px dashed var(--plan); border-left: 3px solid var(--plan); }
+.cal-ev.s-missed { opacity: .45; } .cal-ev.s-missed b { text-decoration: line-through; }
+.cal-col.is-past .cal-ev:not(.k-done) { filter: saturate(.6); }
+.cal-now { position: absolute; left: 0; right: 0; height: 2px; background: var(--cal-now); z-index: 2; pointer-events: none; }
+.cal-now::before { content: ""; position: absolute; left: -4px; top: -3px; width: 8px; height: 8px; border-radius: 50%; background: var(--cal-now); }
+@media (max-width: 760px) {
+  .cal-head, .cal-allday, .cal-body { grid-template-columns: 34px repeat(7, minmax(0, 1fr)); }
+  .cal-day { font-size: 15px; padding: 4px; } .cal-ev { font-size: 10.5px; padding: 1px 2px 1px 3px; } .cal-ev span { display: none; }
+  .cal-hours span { font-size: 9.5px; right: 2px; } .cal-bar b { font-size: 13px; }
+}

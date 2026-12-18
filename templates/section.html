@@ -4,21 +4,25 @@
 {% block content %}
 {# One top-level section (Calendar, Running, Martial arts, Strength, Events): its tabs are
    panels from templates/panels/<key>.html; common.js switches them (?tab=<key> opens one). #}
-<div class="page-header">
-  <div>
+<header class="page-header">
+  <div class="page-heading">
     <h1 class="page-title">{{ title }}</h1>
     {% if subtitle %}<p class="page-subtitle">{{ subtitle }}</p>{% endif %}
   </div>
-  <div style="display:flex; gap:0.75rem; align-items:center; flex-wrap:wrap;">
-    {% if tabs|length > 1 %}
-    <div class="tab-switcher page-tabs">
-      {% for key, label in tabs %}<button class="tab-btn{% if loop.first %} active{% endif %}" data-tab="{{ key }}">{{ label|safe }}</button>
-      {% endfor %}
-    </div>
+  {# Train's tabs plus the sport plugin's pages, which sit under Train too #}
+  {% set links = sport_nav if nav_group == 'train' else [] %}
+  {% if tabs|length > 1 or links %}
+  <div class="tab-switcher page-tabs" role="tablist">
+    {% if request.path in ('/train', '/plan', '/progress') %}
+    {% for key, label in tabs %}<button class="tab-btn{% if loop.first %} active{% endif %}" data-tab="{{ key }}">{{ label|safe }}</button>
+    {% endfor %}
+    {% else %}{# a sport page: Train's tabs are links back #}
+    <a class="tab-btn" href="/train">Runs</a><a class="tab-btn" href="/train?tab=strength">Strength</a>
     {% endif %}
-{% include "panels/_sync.html" %}
+    {% for href, label in links %}<a class="tab-btn{% if request.path == href %} active{% endif %}" href="{{ href }}">{{ label }}</a>{% endfor %}
   </div>
-</div>
+  {% endif %}
+</header>
 
 {% for key, label in tabs %}
 <div id="tab-{{ key }}" class="tab-panel"{% if not loop.first %} style="display:none;"{% endif %}>

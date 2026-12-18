@@ -1,0 +1,24 @@
+/* T72T: charcoal and mint, editorial. Thin rules instead of boxes, an oversized readiness number. */
+:root { --font: Manrope, system-ui, sans-serif;
+  --bg: #111312; --surface: #161918; --surface-2: #1d2120; --border: #2c3230; --text: #eef2ef; --text-muted: #8c9590;
+  --accent: #6ff0a6; --accent-hover: #98f6c0; --accent-dim: rgba(111,240,166,.12); --accent-2: #6ff0a6;
+  --gradient: linear-gradient(90deg, #6ff0a6, #6ff0a6); --radius: 6px; --title-size: clamp(3.4rem, 7vw, 7.8rem); --score-size: 5.5rem; }
+.brand-mark { border-radius: 6px; background: var(--accent); transform: rotate(45deg) scale(.72); }
+.nav-link { border-radius: 6px; }
+.nav-link.active { background: none; color: var(--accent); box-shadow: inset 0 -2px 0 var(--accent); border-radius: 0; }
+.page-title { color: var(--accent); letter-spacing: -.055em; font-weight: 800; }
+/* editorial: cards are open sections under a rule, not boxes */
+.card { background: transparent; border: 0; border-top: 1px solid var(--border); border-radius: 0; padding-left: 0; padding-right: 0; box-shadow: none; }
+.next-up, .today-top .readiness-hero { padding-left: 0; padding-right: 0; background: transparent; }
+.today-top .readiness-hero .ring { display: none; }   /* no ring: just the number, huge */
+.today-top .readiness-hero .ring-wrap { width: auto; height: auto; }
+.today-top .ring-center { position: static; display: flex; align-items: baseline; gap: .75rem; }
+.today-top .ring-score { line-height: .9; color: var(--accent); }
+.btn-primary { background: var(--accent); color: #111312; font-weight: 700; }
+.tab-btn.active { background: var(--accent); color: #111312; }
+.day-cell { background: var(--surface); }
+.day-cell.is-today, .day-cell.is-selected { border-color: var(--accent); }
+.next-up .is-next .today-title { font-size: clamp(2.2rem, 4vw, 4.6rem); }
+@media (min-width: 1100px) { .today-top { grid-template-columns: minmax(0, 1.9fr) minmax(300px, 1fr); gap: 3rem; }
+  .today-top .readiness-hero { border-left: 1px solid var(--border); padding-left: 2rem; border-top: 0; } }
+body::after { content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 300; opacity: .04; background: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>"); }

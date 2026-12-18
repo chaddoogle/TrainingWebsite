@@ -158,25 +158,6 @@ def weeks(n=12):
             "weight_kg": round(mean(wk_w), 1) if wk_w else None,
         })
 
-    # Food (Cronometer): average per logged day vs that day's targets (fuelling.py)
-    try:
-        import cronometer
-        import fuelling
-        if cronometer.is_connected():
-            hist = {r["date"]: r for r in fuelling.history(min((today - first).days + 1, 7 * (shown + 1)))}
-            for w in out:
-                days = [r for d, r in hist.items() if w["week_start"] <= d <= w["week_end"] and r.get("eaten") and not r["today"]]
-                if days:
-                    w["food"] = {"days": len(days),
-                                 "kcal": round(mean(r["eaten"]["kcal"] or 0 for r in days)),
-                                 "kcal_target": round(mean(r["target"]["kcal"] for r in days)),
-                                 "carbs_gkg": round(mean(r["carbs_gkg"] for r in days), 1),
-                                 "carbs_target": round(mean(r["target"]["carbs_gkg"] for r in days), 1),
-                                 "protein_gkg": round(mean(r["protein_gkg"] for r in days), 1),
-                                 "under": sum(1 for r in days if r.get("under"))}
-    except Exception as e:
-        print(f"[review] food: {e}")
-
     for i, w in enumerate(out):
         prev = out[i - 1] if i else None
         # A week in progress isn't comparable with a full one

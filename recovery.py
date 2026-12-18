@@ -7,7 +7,6 @@ Reasons come from readiness and last night's Garmin data:
   - HRV ≥ 10 % under its 7-night baseline two nights running
   - resting HR ≥ 5 bpm over its baseline
   - 7-day relative effort ≥ 1.5 × your usual week
-  - (fuelling.py) two quality / long days in a row well under your carb target
 The prompt is for the first of today / tomorrow that has a quality run or a strength A/B planned,
 and offers (George's picks): an easy run instead, moving the quality run to a later easy day this
 week, and the lighter strength session. Nothing changes until you pick one; "Not today" hides it
@@ -26,7 +25,7 @@ DISMISS_KEY = "recovery_dismissed"
 
 def reasons():
     """Readiness's red flags (short sleep, low HRV, raised resting HR, a training-load spike), a low
-    readiness score, HRV down two nights running and under-fuelled training days."""
+    readiness score and HRV down two nights running."""
     import readiness
     try:
         r = readiness.get_readiness()
@@ -41,13 +40,6 @@ def reasons():
         base = mean(v for _, v in hrv[-9:-2])
         if all(v <= base * 0.9 for _, v in hrv[-2:]) and hrv[-1][0] >= (date.today() - timedelta(days=1)).isoformat():
             out.append(f"HRV {round(hrv[-1][1])} vs usual {round(base)} two nights running")
-    try:
-        import fuelling
-        f = fuelling.underfuelled_streak()
-        if f:
-            out.append(f)
-    except Exception:
-        pass
     return out
 
 

@@ -187,9 +187,6 @@ def t_weekly_review(weeks=4):
                    f"longest {w['longest_km']} km · relative effort {w['load']['total']} (usual {w.get('chronic_load')}) · "
                    f"classes {w['sessions']} ({w['sessions_hard']} hard) · strength {w['strength_days']} · "
                    f"sleep {w.get('sleep_h') or '—'} h (debt {w.get('sleep_debt_h') or 0} h) · weight {w.get('weight_kg') or '—'} kg")
-        if w.get("food"):
-            f = w["food"]
-            out.append(f"   food: {f['kcal']} kcal (target {f['kcal_target']}), carbs {f['carbs_gkg']}/{f['carbs_target']} g/kg, protein {f['protein_gkg']} g/kg")
         for c in w.get("changes", []):
             out.append(f"   tip: {c}")
         if w.get("next_week"):
@@ -221,21 +218,17 @@ def t_race():
     return "\n".join(out) or "No target race set."
 
 
-def t_fuelling(days=7):
-    import cronometer
+def t_fuelling(days=3):
+    """Carbs / protein / kcal targets from training, today and the next days."""
     import fuelling
-    if not cronometer.is_connected():
-        t = fuelling.targets(date.today())
-        return ("Cronometer isn't connected. " + (f"Today's targets: {t['carbs_g']} g carbs ({t['carbs_gkg']} g/kg, {t['label']}), "
-                                                   f"{t['protein_g']} g protein, ~{t['kcal']} kcal" if t else ""))
     out = []
-    for r in fuelling.history(max(1, min(int(days or 7), 30))):
-        t, e = r["target"] or {}, r.get("eaten")
-        out.append(f"{_d(r['date'])}{' (so far)' if r['today'] else ''} [{t.get('label')}]: "
-                   + (f"{round(e['kcal'] or 0)}/{t.get('kcal')} kcal, carbs {r['carbs_gkg']}/{t.get('carbs_gkg')} g/kg, protein {r['protein_gkg']} g/kg"
-                      + (" — short on carbs" if r.get("under") else "") if e else "nothing logged")
-                   + (f" · {t['cut']}" if t.get("cut") else ""))
-    return "\n".join(out)
+    for k in range(max(1, min(int(days or 3), 7))):
+        d = date.today() + timedelta(days=k)
+        t = fuelling.targets(d)
+        if t:
+            out.append(f"{_d(d.isoformat())} [{t['label']}]: {t['carbs_g']} g carbs ({t['carbs_gkg']} g/kg), {t['protein_g']} g protein, ~{t['kcal']} kcal"
+                       + (f" · {t['cut']}" if t.get("cut") else ""))
+    return "\n".join(out) or "No body weight yet, so no targets."
 
 
 def t_uni():
@@ -296,11 +289,11 @@ TOOLS = [
     ("run", "One run in detail: auto splits (warm-up / reps / recoveries, loops or per km), weather, best efforts.",
      {"run_id": {"type": "integer", "description": "The run's id (from recent_runs)"}}, t_run),
     ("weekly_review", "Week-by-week review: km, run mix, longest run, relative effort vs usual, classes, strength, sleep, "
-                      "food, tips, and next week's plan with things to check.",
+                      "tips, and next week's plan with things to check.",
      {"weeks": {"type": "integer", "description": "How many weeks (1–12, default 4)", "default": 4}}, t_weekly_review),
     ("race", "Target race, marathon estimate and its sources, and the pacing plan for the goal and predicted times.", {}, t_race),
-    ("fuelling", "Food (Cronometer) vs each day's carb / protein / kcal targets from training, incl. fight-week targets.",
-     {"days": {"type": "integer", "description": "How many days back (default 7)", "default": 7}}, t_fuelling),
+    ("fuelling", "Carb / protein / kcal targets from training for today and the next days, incl. fight-week targets.",
+     {"days": {"type": "integer", "description": "How many days from today (default 3)", "default": 3}}, t_fuelling),
     ("uni", "University: current term period, next exam diet, exams and revision progress by topic.", {}, t_uni),
     ("strength", "Strength sessions planned or done this week and next (exercises, gym time) and next-session targets.",
      {}, t_strength),

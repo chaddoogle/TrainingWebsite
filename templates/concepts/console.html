@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+{# Console: the app organised by what you came to do. After nodeops.network: a two-tone statement, a row of
+   intents sitting on top of a working app window (sources down the side, the flow in the middle), a figure strip
+   split by hairlines, and a list of questions that open in place. #}
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="dark" />
+  <title>{{ app_name }}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/concepts/base.css') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/concepts/console.css') }}" />
+  <script src="{{ url_for('static', filename='js/common.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/core.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/console.js') }}" defer></script>
+</head>
+<body>
+{% include "concepts/_switch.html" %}
+<header class="co-top">
+  <a class="co-logo" href="/v/console">{{ app_name }}</a>
+  <nav><a href="/progress?tab=review">Reviews</a><a href="/progress?tab=predictions">Race</a><a href="/body">Body</a><a href="/settings">Settings</a></nav>
+</header>
+
+<main>
+  <h1 class="co-title"><span id="coLine1">Reading your day…</span><span class="co-grey" id="coLine2"></span></h1>
+
+  <section class="co-frame" aria-label="Console">
+    <div class="co-intents" role="tablist" aria-label="Today I want to">
+      <span class="co-intents-label">Today I want to</span>
+      {% for key, name in [("train", "Train"), ("recover", "Recover"), ("plan", "Plan"), ("log", "Log"), ("review", "Review")] %}
+      <a role="tab" class="co-intent" href="#{{ key }}" data-intent="{{ key }}"><b>{{ name }}</b><small id="coSub-{{ key }}">&nbsp;</small></a>
+      {% endfor %}
+    </div>
+    <div class="co-window">
+      <aside class="co-side">
+        <div class="co-side-h">Sources</div>
+        {% for s in sources %}
+        <button class="co-src{{ '' if s.connected else ' off' }}" {% if s.connected %}onclick="coSync(this, '{{ s.key }}')"{% else %}onclick="location.href='/settings'"{% endif %} data-last="{{ s.last if s.connected and s.last else '' }}">
+          <span class="co-src-name">{{ s.name }}{% if s.via %} <small>{{ s.via }}</small>{% endif %}</span><span class="co-src-when">{{ 'Not connected' if not s.connected else '' }}</span>
+        </button>
+        {% endfor %}
+        <button class="co-sync-all" onclick="grSync()">Sync everything</button>
+        <div class="co-side-foot" id="coSideFoot"></div>
+      </aside>
+      <div class="co-main" id="coMain" role="tabpanel"><p class="co-loading">Loading…</p></div>
+    </div>
+    <p class="co-caption"><span id="coCaption"></span><a id="coMore" href="/train">Open the full page ↗</a></p>
+  </section>
+
+
+  <section class="co-why">
+    <h2>Why is it<br>like this?</h2>
+    <div class="co-qs" id="coQs"></div>
+  </section>
+</main>
+
+<footer class="co-foot">
+  <a href="/train">Runs and shoes</a><a href="/train?tab=strength">Strength</a>{% for href, label in sport_nav %}<a href="{{ href }}">{{ label }}</a>{% endfor %}
+  <a href="/plan">Calendar and races</a><a href="/progress">Progress</a><a href="/body">Body</a><a href="/settings">Settings</a>
+</footer>
+</body>
+</html>
